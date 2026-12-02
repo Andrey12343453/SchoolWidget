@@ -13,3 +13,5 @@ Android-приложение с ручным расписанием и изме�
 ## Автоматическая сборка
 
 GitHub Actions устанавливает Android SDK и собирает debug APK командой `gradle assembleDebug`. Готовый файл `app-debug.apk` прикрепляется к успешному запуску в разделе Artifacts.
+
+<!-- build workflow refreshed -->
