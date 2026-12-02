@@ -89,65 +89,51 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
-            val main = current ?: future.firstOrNull()
+            // The large left section always highlights the next upcoming lesson.
+            // The right panel independently shows the lesson happening now and the
+            // lesson after the highlighted one, matching the classic widget layout.
+            val main = future.firstOrNull() ?: current
             if (main == null) {
-                views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ")
+                views.setTextViewText(R.id.widget_title, "СЛЕДУЮЩИЙ УРОК")
                 views.setTextViewText(R.id.widget_icon, "✦")
                 views.setTextViewText(R.id.widget_next_subject, "Отдыхаем")
-                views.setTextViewText(R.id.widget_next_day, if (beforeMorningSwitch) "Новое расписание появится в 06:00" else "Все занятия на сегодня завершены")
+                views.setTextViewText(R.id.widget_next_day, "На сегодня занятий больше нет")
                 views.setTextViewText(R.id.widget_main_time, "—")
-                views.setTextViewText(R.id.widget_countdown, if (beforeMorningSwitch) "Расписание на сегодня — в 06:00" else "Следующее расписание — завтра в 06:00")
-                views.setTextViewText(R.id.widget_now_subject, "Занятий на сегодня нет")
-                views.setTextViewText(R.id.widget_now_time, "Можно отдыхать")
-                views.setTextViewText(R.id.widget_later_subject, "Пока пусто")
-                views.setTextViewText(R.id.widget_later_time, "Новых занятий нет")
+                views.setTextViewText(R.id.widget_countdown, if (beforeMorningSwitch) "Новое расписание в 06:00" else "Следующее расписание — завтра")
+                views.setTextViewText(R.id.widget_now_subject, current?.let { cleanName(it.lesson.subject) } ?: "Свободное время")
+                views.setTextViewText(R.id.widget_now_time, current?.let { "${it.lesson.start} — ${it.lesson.end}" } ?: "Занятий сейчас нет")
+                views.setTextViewText(R.id.widget_later_subject, "На сегодня всё")
+                views.setTextViewText(R.id.widget_later_time, "Больше занятий нет")
             } else {
                 val lesson = main.lesson
-                views.setTextViewText(
-                    R.id.widget_title,
-                    if (current != null) "ТЕКУЩЕЕ ЗАНЯТИЕ" else "СЛЕДУЮЩИЙ УРОК"
-                )
+                views.setTextViewText(R.id.widget_title, "СЛЕДУЮЩИЙ УРОК")
                 views.setTextViewText(R.id.widget_icon, iconFor(lesson.subject))
                 views.setTextViewText(R.id.widget_next_subject, cleanName(lesson.subject))
-                views.setTextViewText(
-                    R.id.widget_next_day,
-                    if (main.dayOffset == 0) schoolType(lesson.subject)
-                    else "${dayNames[main.dayNumber]} · ${schoolType(lesson.subject)}"
-                )
-                views.setTextViewText(
-                    R.id.widget_main_time,
-                    "${lesson.start} — ${lesson.end}"
-                )
+                views.setTextViewText(R.id.widget_next_day, schoolType(lesson.subject))
+                views.setTextViewText(R.id.widget_main_time, "${lesson.start} — ${lesson.end}")
 
-                val countdown = if (current != null) {
-                    "идёт ещё ${formatDuration((toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0))}"
-                } else if (main.dayOffset == 0) {
+                val countdown = if (future.isNotEmpty()) {
                     "через ${formatDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
-                } else if (main.dayOffset == 1) {
-                    "завтра · ${lesson.start}"
                 } else {
-                    "${dayNames[main.dayNumber]} · ${lesson.start}"
+                    "сейчас идёт занятие"
                 }
                 views.setTextViewText(R.id.widget_countdown, countdown)
 
-                if (current != null) {
-                    views.setTextViewText(R.id.widget_now_subject, cleanName(current.lesson.subject))
-                    views.setTextViewText(
-                        R.id.widget_now_time,
-                        "${current.lesson.start} — ${current.lesson.end}"
-                    )
-                } else {
-                    views.setTextViewText(R.id.widget_now_subject, "Свободное время")
-                    views.setTextViewText(R.id.widget_now_time, "Занятий сейчас нет")
-                }
+                views.setTextViewText(
+                    R.id.widget_now_subject,
+                    current?.let { cleanName(it.lesson.subject) } ?: "Свободное время"
+                )
+                views.setTextViewText(
+                    R.id.widget_now_time,
+                    current?.let { "до ${it.lesson.end} · каб. ${it.lesson.room}" } ?: "Занятий сейчас нет"
+                )
 
-                val later = if (current != null) future.firstOrNull() else future.getOrNull(1)
+                val later = future.getOrNull(1)
                 if (later != null) {
                     views.setTextViewText(R.id.widget_later_subject, cleanName(later.lesson.subject))
-                    val dayPrefix = if (later.dayOffset == 0) "" else "${dayNames[later.dayNumber]} · "
                     views.setTextViewText(
                         R.id.widget_later_time,
-                        "$dayPrefix${later.lesson.start} — ${later.lesson.end}"
+                        "${later.lesson.start} — ${later.lesson.end} · каб. ${later.lesson.room}"
                     )
                 } else {
                     views.setTextViewText(R.id.widget_later_subject, "На сегодня всё")
