@@ -185,12 +185,13 @@
             android:maxLines="1"
             android:ellipsize="end" />
 
-        <View
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="7dp"
-            android:background="#55FFFFFF" />
+            android:background="#55FFFFFF"
+            android:text="" />
 
         <TextView
             android:layout_width="match_parent"
