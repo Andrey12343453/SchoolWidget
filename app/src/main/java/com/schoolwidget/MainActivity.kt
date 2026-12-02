@@ -20,6 +20,7 @@ class MainActivity:Activity() {
  private var appGlassOpacity=42
  private var appBackground=0
  private var appCompact=false
+ private var appCornerStyle=1
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this) }
  private fun requestClockPermissionIfNeeded() {
@@ -43,6 +44,7 @@ class MainActivity:Activity() {
   appGlassOpacity=p.getInt("glass",42).coerceIn(15,85)
   appBackground=p.getInt("background",0).coerceIn(0,2)
   appCompact=p.getBoolean("compact",false)
+  appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
  }
  private fun appBackgroundColors()=when(appBackground) {
   1 -> intArrayOf(0xFF081B27.toInt(),0xFF102C3A.toInt(),0xFF101C2B.toInt())
@@ -91,7 +93,7 @@ class MainActivity:Activity() {
 
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(4),0,dp(10))}
   root.addView(dayBar)
-  info=label("",13f,0xFFB8A9FF.toInt(),true).apply{setPadding(dp(4),dp(4),dp(4),dp(8))}
+  info=label("",13f,appAccent,true).apply{setPadding(dp(4),dp(4),dp(4),dp(8))}
   root.addView(info)
   val add=glassButton("+  Добавить занятие",true).apply{setOnClickListener{addLesson()}}
   root.addView(add,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(10)})
@@ -139,7 +141,7 @@ class MainActivity:Activity() {
     setPadding(dp(14),dp(if(appCompact)10 else 14),dp(10),dp(if(appCompact)10 else 14))
     background=glassBackground(0x35FFFFFF,19f)
    }
-   val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)0xFF9B83FF.toInt() else 0xFF65708D.toInt(),4f)}
+   val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
    row.addView(label("${l.start}–${l.end}\n${l.subject}",15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
@@ -249,7 +251,7 @@ class MainActivity:Activity() {
   val colorNames=arrayOf("Лавандовый","Голубой","Мятный","Янтарный","Розовый","Серебро")
   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
   colors.forEachIndexed{idx,c->
-   val chip=TextView(this).apply{text="●";textSize=24f;gravity=Gravity.CENTER;setTextColor(c);contentDescription=colorNames[idx];setOnClickListener{appAccent=c;refresh()}}
+   val chip=TextView(this).apply{text="●";textSize=24f;gravity=Gravity.CENTER;setTextColor(c);contentDescription=colorNames[idx];setOnClickListener{appAccent=c;wheel.setSelectedColorFromOutside(c);refresh()}}
    row.addView(chip,LinearLayout.LayoutParams(0,dp(48),1f))
   }
   panel.addView(row)
@@ -271,10 +273,14 @@ class MainActivity:Activity() {
    bgGroup.addView(RadioButton(this).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
   }
   panel.addView(bgGroup)
+  panel.addView(heading("СКРУГЛЕНИЕ КАРТОЧЕК"))
+  val cornerGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
+  arrayOf("Мягкое","Обычное","Сильное").forEachIndexed{idx,t->cornerGroup.addView(RadioButton(this).apply{text=t;textSize=12f;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=6000+idx;isChecked=appCornerStyle==idx})}
+  panel.addView(cornerGroup)
   panel.addView(heading("ПЛОТНОСТЬ ИНТЕРФЕЙСА"))
   val compactSwitch=Switch(this).apply{text="Компактные карточки";setTextColor(Color.WHITE);isChecked=appCompact}
   panel.addView(compactSwitch)
-  fun refresh(){preview.background=glassBackground(0x55FFFFFF,20f);preview.alpha=1f}
+  fun refresh(){preview.background=glassBackground(appAccent,20f);preview.alpha=1f;preview.invalidate()}
   val scroll=ScrollView(this).apply{addView(panel)}
   val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
