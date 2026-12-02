@@ -89,76 +89,78 @@ class MainActivity:Activity() {
  }
  private fun showWidgetSettings() {
   val prefs=getSharedPreferences("school_widget_prefs", MODE_PRIVATE)
-  val names= arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
-  val keys= arrayOf("amber","blue","purple","emerald","graphite")
-  val current=prefs.getString("widget_theme","amber") ?: "amber"
-  val selected=keys.indexOf(current).coerceAtLeast(0)
-  val panel=LinearLayout(this).apply {
-   orientation=LinearLayout.VERTICAL
-   setPadding(dp(20),dp(8),dp(20),dp(4))
+  val names=arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
+  val keys=arrayOf("amber","blue","purple","emerald","graphite")
+  val colors=intArrayOf(0xFFD49A35.toInt(),0xFF3986D8.toInt(),0xFF8055D9.toInt(),0xFF269B78.toInt(),0xFF555565.toInt())
+  var selectedTheme=prefs.getString("widget_theme","amber") ?: "amber"
+  var selectedColor=prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
+  var customChosen=selectedTheme=="custom"
+  var glassEnabled=prefs.getBoolean("widget_glass",true)
+  var textSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
+  fun rounded(view:android.view.View,color:Int,radius:Float=18f) {
+   val d=android.graphics.drawable.GradientDrawable();d.setColor(color);d.cornerRadius=dp(radius.toInt()).toFloat();view.background=d
   }
-  panel.addView(label("ЦВЕТ ВИДЖЕТА",12f,0xFF888899.toInt(),true))
-  val group=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+  fun section(text:String)=label(text,11f,0xFF9292A8.toInt(),true).apply{setPadding(0,dp(14),0,dp(7))}
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(18))}
+  val preview=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(14))}
+  val previewTop=label("●  SCHOOL WIDGET",10f,Color.WHITE,true)
+  val previewSubject=label("Математика",17f,Color.WHITE,true)
+  val previewTime=label("08:30 — 09:15",23f,Color.WHITE,true)
+  val previewBottom=label("Начнётся через 12 минут",12f,Color.WHITE)
+  preview.addView(previewTop);preview.addView(previewSubject,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)});preview.addView(previewTime,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)});preview.addView(previewBottom,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  rounded(preview,selectedColor,22f)
+  panel.addView(section("ПРЕДПРОСМОТР"));panel.addView(preview,LinearLayout.LayoutParams(-1,-2))
+  val previewHex=label("",11f,0xFFB8B8C8.toInt()).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,0)}
+  panel.addView(previewHex)
+  panel.addView(section("ГОТОВЫЕ ЦВЕТА"))
+  val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+  val wheel=ColorWheelView(this,selectedColor)
+  val hex=EditText(this).apply{hint="#RRGGBB";setSingleLine();textSize=14f;setTextColor(Color.WHITE);setHintTextColor(0xFF777788.toInt());setPadding(dp(12),0,dp(12),0);inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS;rounded(this,0xFF242430.toInt(),12f)}
+  fun refreshPreview() {
+   val c=if(customChosen) selectedColor else colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
+   val bg=if(glassEnabled) Color.argb(190,Color.red(c),Color.green(c),Color.blue(c)) else c
+   rounded(preview,bg,22f)
+   previewHex.text=String.format("Цвет: #%06X",0xFFFFFF and c)
+   if(hex.hasFocus().not()) hex.setText(String.format("#%06X",0xFFFFFF and selectedColor))
+   preview.alpha=1f
+  }
   names.forEachIndexed{index,name->
-   val radio=RadioButton(this).apply{
-    text=name
-    textSize=15f
-    setTextColor(Color.WHITE)
-    id=1000+index
-    isChecked=index==selected
-   }
-   group.addView(radio)
+   val chip=TextView(this).apply{text="●";textSize=20f;gravity=Gravity.CENTER;setTextColor(colors[index]);setPadding(dp(8),dp(6),dp(8),dp(6));contentDescription=name;setOnClickListener{selectedTheme=keys[index];customChosen=false;refreshPreview();swatches.children.forEachIndexed{idx,v->v.alpha=if(idx==index)1f else 0.55f}}}
+   swatches.addView(chip,LinearLayout.LayoutParams(0,dp(46),1f))
+   chip.alpha=if(selectedTheme==keys[index]&&!customChosen)1f else 0.55f
   }
-  panel.addView(group)
-  panel.addView(label("СВОЙ ЦВЕТ",12f,0xFF888899.toInt(),true))
-  val savedCustom=prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
-  val colorWheel=ColorWheelView(this,savedCustom)
-  panel.addView(colorWheel,LinearLayout.LayoutParams(-1,dp(230)).apply{topMargin=dp(8);bottomMargin=dp(8)})
-  val colorPreview=label("Выбранный цвет",13f,Color.WHITE,true).apply{gravity=Gravity.CENTER;setPadding(dp(8),dp(10),dp(8),dp(10));setBackgroundColor(savedCustom)}
-  colorWheel.onColorChanged={color->colorPreview.setBackgroundColor(color);colorPreview.text=String.format("#%06X",0xFFFFFF and color)}
-  panel.addView(colorPreview,LinearLayout.LayoutParams(-1,dp(42)))
-  val glass=CheckBox(this).apply{
-   text="Жидкое стекло"
-   textSize=15f
-   setTextColor(Color.WHITE)
-   isChecked=prefs.getBoolean("widget_glass",true)
-  }
-  panel.addView(glass)
-  panel.addView(label("Выключи стекло, чтобы получить более матовый и спокойный фон.",12f,0xFF9999A8.toInt()))
-  panel.addView(label("РАЗМЕР ТЕКСТА",12f,0xFF888899.toInt(),true))
-  val sizeGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
-  val sizes=arrayOf("Компактный","Обычный","Крупный")
-  val savedSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
-  sizes.forEachIndexed{index,name->
-   sizeGroup.addView(RadioButton(this).apply{
-    text=name
-    textSize=14f
-    setTextColor(Color.WHITE)
-    id=2000+index
-    isChecked=index==savedSize
-   })
+  panel.addView(swatches)
+  panel.addView(section("СВОЙ ЦВЕТ · ПОВЕРНИ КРУГ"))
+  panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(220)))
+  wheel.onColorChanged={c->selectedColor=c;selectedTheme="custom";customChosen=true;refreshPreview()}
+  val hexRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  val hexApply=Button(this).apply{text="Применить";textSize=12f;setTextColor(Color.WHITE);setBackgroundColor(0xFF41417A.toInt());setOnClickListener{
+   val raw=hex.text.toString().trim().removePrefix("#")
+   try { if(!raw.matches(Regex("[0-9A-Fa-f]{6}"))) throw IllegalArgumentException();selectedColor=Color.parseColor("#$raw");selectedTheme="custom";customChosen=true;refreshPreview();wheel.setSelectedColorFromOutside(selectedColor) } catch(_:Exception){Toast.makeText(this@MainActivity,"Введи цвет в формате #RRGGBB",Toast.LENGTH_SHORT).show()}
+  }}
+  hexRow.addView(hex,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)});hexRow.addView(hexApply,LinearLayout.LayoutParams(-2,dp(46)))
+  panel.addView(hexRow);refreshPreview()
+  panel.addView(section("ЭФФЕКТ ФОНА"))
+  val glassRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(8),dp(8));rounded(this,0xFF1D1D28.toInt(),14f)}
+  val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
+  val glass=Switch(this).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
+  glassRow.addView(glassText,LinearLayout.LayoutParams(0,-2,1f));glassRow.addView(glass);panel.addView(glassRow)
+  panel.addView(section("РАЗМЕР ТЕКСТА"))
+  val sizeGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
+  arrayOf("Маленький","Обычный","Крупный").forEachIndexed{index,name->
+   sizeGroup.addView(RadioButton(this).apply{text=name;textSize=11f;setTextColor(Color.WHITE);id=3000+index;isChecked=index==textSize;buttonTintList=android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())})
   }
   panel.addView(sizeGroup)
-
-  AlertDialog.Builder(this)
-   .setTitle("Кастомизация виджета")
-   .setView(panel)
-   .setNegativeButton("Отмена",null)
-   .setPositiveButton("Применить"){_,_->
-    val editor=prefs.edit()
-    if(colorWheel.hasUserSelection) {
-     val chosen=colorWheel.selectedColor
-     editor.putString("widget_theme","custom").putString("widget_custom_color",String.format("#%06X",0xFFFFFF and chosen)).putInt("widget_custom_color_value",chosen)
-    } else {
-     val index=(group.checkedRadioButtonId-1000).coerceIn(0,keys.lastIndex)
-     editor.putString("widget_theme",keys[index])
-    }
-    editor.putBoolean("widget_glass",glass.isChecked)
-     .putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-2000).coerceIn(0,2))
-     .apply()
-    ScheduleWidget.updateAll(this)
-    Toast.makeText(this,"Внешний вид виджета обновлён",Toast.LENGTH_SHORT).show()
-   }.show()
+  val scroll=ScrollView(this).apply{isFillViewport=false;addView(panel)}
+  val dialog=AlertDialog.Builder(this).setTitle("Настройка виджета").setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create()
+  dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+   val editor=prefs.edit()
+   editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
+   if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
+   editor.putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2)).apply()
+   ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
+  }}
+  dialog.show()
  }
 
 
