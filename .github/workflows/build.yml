@@ -3,16 +3,6 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      channel:
-        description: "Канал стабильного обновления"
-        required: true
-        type: choice
-        default: shared
-        options:
-          - migration
-          - personal
-          - shared
 
 permissions:
   contents: write
@@ -21,7 +11,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      RELEASE_CHANNEL: ${{ github.event_name == 'push' && 'shared' || inputs.channel || 'shared' }}
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
@@ -77,12 +66,11 @@ jobs:
       - name: Publish update release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.RELEASE_CHANNEL == 'migration' && format('v1.0.{0}', github.run_number) || format('schoolwidget-{0}-v1.0.{1}', env.RELEASE_CHANNEL, github.run_number) }}
-          name: ${{ env.RELEASE_CHANNEL == 'migration' && format('School Widget 1.0.{0}', github.run_number) || format('School Widget {0} 1.0.{1}', env.RELEASE_CHANNEL, github.run_number) }}
+          tag_name: ${{ format('schoolwidget-v1.0.{0}', github.run_number) }}
+          name: ${{ format('School Widget 1.0.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           body: |
-            Канал обновлений: ${{ env.RELEASE_CHANNEL }}
-            Тип: стабильный релиз
-          make_latest: ${{ env.RELEASE_CHANNEL == 'migration' }}
+            Общая стабильная версия для всех пользователей.
+          make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
