@@ -160,10 +160,10 @@ class MainActivity:Activity() {
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   }
 
-  val summaryTitle=label("УРОКИ ДНЯ · \${days[selectedDay-1].uppercase()}",10f,0xFFB8A9FF.toInt(),true)
+  val summaryTitle=label("УРОКИ ДНЯ · ${days[selectedDay-1].uppercase()}",10f,0xFFB8A9FF.toInt(),true)
   summaryTitle.setPadding(dp(4),dp(18),dp(4),dp(7))
   list.addView(summaryTitle)
-  val summaryText=if(lessons.isEmpty()) "Отдыхаем" else lessons.joinToString("   •   "){"\${it.start} \${it.subject}"}
+  val summaryText=if(lessons.isEmpty()) "Отдыхаем" else lessons.joinToString("   •   "){"${it.start} ${it.subject}"}
   val summaryCard=LinearLayout(this).apply{
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER_VERTICAL
