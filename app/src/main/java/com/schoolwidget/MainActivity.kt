@@ -242,7 +242,7 @@ class MainActivity:Activity() {
   } catch (_: Exception) { "неизвестно" }
   val versionCode = try {
    val packageInfo = packageManager.getPackageInfo(packageName, 0)
-   if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode.toString() else @Suppress("DEPRECATION") packageInfo.versionCode.toString()
+   if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode.toString() else packageInfo.versionCode.toString()
   } catch (_: Exception) { "—" }
   val versionCard = glassCard(18f).apply {
    orientation = LinearLayout.HORIZONTAL
