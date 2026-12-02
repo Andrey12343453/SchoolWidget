@@ -95,6 +95,7 @@ class MainActivity:Activity() {
   var selectedTheme=prefs.getString("widget_theme","amber") ?: "amber"
   var selectedColor=prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
   var customChosen=selectedTheme=="custom"
+  if(!customChosen) selectedColor=colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
   var glassEnabled=prefs.getBoolean("widget_glass",true)
   var textSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
   fun rounded(view:android.view.View,color:Int,radius:Float=18f) {
