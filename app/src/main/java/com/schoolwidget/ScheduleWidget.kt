@@ -148,6 +148,8 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
+            WidgetTheme.apply(context, views)
+
             // Highlight the current weekday in the seven-dot progress row.
             val dots = (1..7).joinToString("  ") { day ->
                 if (day == today) "●" else "·"

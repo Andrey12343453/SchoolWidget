@@ -1,6 +1,10 @@
 package com.schoolwidget
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.os.Build
+import android.util.TypedValue
 import android.widget.RemoteViews
 
 object WidgetTheme {
@@ -18,9 +22,29 @@ object WidgetTheme {
         val glass = prefs.getBoolean("widget_glass", true)
         val resources = themes[key] ?: themes.getValue("amber")
         val offset = if (glass) 0 else 3
+
         views.setInt(R.id.widget_root, "setBackgroundResource", resources[offset])
         views.setInt(R.id.widget_side_panel, "setBackgroundResource", resources[offset + 1])
         views.setInt(R.id.widget_icon, "setBackgroundResource", resources[offset + 2])
+
+        if (key == "custom") {
+            val color = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
+            val alpha = if (glass) 150 else 255
+            val panelAlpha = if (glass) 105 else 220
+            val iconAlpha = if (glass) 125 else 235
+            val rootTint = ColorStateList.valueOf(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)))
+            val panelTint = ColorStateList.valueOf(Color.argb(panelAlpha, Color.red(color), Color.green(color), Color.blue(color)))
+            val iconTint = ColorStateList.valueOf(Color.argb(iconAlpha, Color.red(color), Color.green(color), Color.blue(color)))
+            if (Build.VERSION.SDK_INT >= 31) {
+                views.setColorStateList(R.id.widget_root, "setBackgroundTintList", rootTint)
+                views.setColorStateList(R.id.widget_side_panel, "setBackgroundTintList", panelTint)
+                views.setColorStateList(R.id.widget_icon, "setBackgroundTintList", iconTint)
+            } else {
+                views.setInt(R.id.widget_root, "setBackgroundColor", color)
+                views.setInt(R.id.widget_side_panel, "setBackgroundColor", Color.argb(230, Color.red(color), Color.green(color), Color.blue(color)))
+                views.setInt(R.id.widget_icon, "setBackgroundColor", Color.argb(240, Color.red(color), Color.green(color), Color.blue(color)))
+            }
+        }
 
         val textScale = when (prefs.getInt("widget_text_size", 1).coerceIn(0, 2)) {
             0 -> 0.88f
@@ -37,7 +61,7 @@ object WidgetTheme {
             R.id.widget_later_time to 10f
         )
         textViews.forEach { (id, baseSize) ->
-            views.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, baseSize * textScale)
+            views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, baseSize * textScale)
         }
     }
 }

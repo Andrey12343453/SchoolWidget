@@ -87,6 +87,17 @@ class MainActivity:Activity() {
    group.addView(radio)
   }
   panel.addView(group)
+  panel.addView(label("СВОЙ ЦВЕТ",12f,0xFF888899.toInt(),true))
+  val customColor=EditText(this).apply {
+   hint="#RRGGBB, например #7C4DFF"
+   setSingleLine()
+   setTextColor(Color.WHITE)
+   setHintTextColor(0xFF888899.toInt())
+   setText(prefs.getString("widget_custom_color",""))
+   setPadding(dp(12),dp(10),dp(12),dp(10))
+   setBackgroundColor(0xFF252530.toInt())
+  }
+  panel.addView(customColor,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(5);bottomMargin=dp(8)})
   val glass=CheckBox(this).apply{
    text="Жидкое стекло"
    textSize=15f
@@ -115,8 +126,25 @@ class MainActivity:Activity() {
    .setView(panel)
    .setNegativeButton("Отмена",null)
    .setPositiveButton("Применить"){_,_->
-    val index=(group.checkedRadioButtonId-1000).coerceIn(0,keys.lastIndex)
-    prefs.edit().putString("widget_theme",keys[index]).putBoolean("widget_glass",glass.isChecked).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-2000).coerceIn(0,2)).apply()
+    val typedColor=customColor.text.toString().trim()
+    val editor=prefs.edit()
+    if(typedColor.isNotEmpty()) {
+     try {
+      val parsed=Color.parseColor(if(typedColor.startsWith("#")) typedColor else "#$typedColor")
+      editor.putString("widget_theme","custom")
+       .putString("widget_custom_color",if(typedColor.startsWith("#")) typedColor else "#$typedColor")
+       .putInt("widget_custom_color_value",parsed)
+     } catch(_:IllegalArgumentException) {
+      Toast.makeText(this,"Введи цвет в формате #RRGGBB",Toast.LENGTH_LONG).show()
+      return@setPositiveButton
+     }
+    } else {
+     val index=(group.checkedRadioButtonId-1000).coerceIn(0,keys.lastIndex)
+     editor.putString("widget_theme",keys[index])
+    }
+    editor.putBoolean("widget_glass",glass.isChecked)
+     .putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-2000).coerceIn(0,2))
+     .apply()
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,"Внешний вид виджета обновлён",Toast.LENGTH_SHORT).show()
    }.show()
@@ -190,11 +218,13 @@ class MainActivity:Activity() {
     data=restored
     persist()
     root.optJSONObject("widgetSettings")?.let { settings ->
-     val themes=setOf("amber","blue","purple","emerald","graphite")
+     val themes=setOf("amber","blue","purple","emerald","graphite","custom")
      val theme=settings.optString("theme","amber").let{if(it in themes) it else "amber"}
      val textSize=settings.optInt("textSize",1).coerceIn(0,2)
      getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit()
       .putString("widget_theme",theme)
+      .putString("widget_custom_color",settings.optString("customColor",""))
+      .putInt("widget_custom_color_value",settings.optInt("customColorValue",0))
       .putBoolean("widget_glass",settings.optBoolean("glass",true))
       .putInt("widget_text_size",textSize).apply()
      ScheduleWidget.updateAll(this)
