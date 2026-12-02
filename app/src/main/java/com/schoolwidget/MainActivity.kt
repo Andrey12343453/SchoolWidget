@@ -22,6 +22,8 @@ class MainActivity:Activity() {
  private var appCompact=false
  private var appCornerStyle=1
  private var updateChannel="shared"
+ private var schedulePhotoUri:Uri?=null
+ private val PHOTO_REQUEST=7314
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); updateChannel=getSharedPreferences("school_update_settings",MODE_PRIVATE).getString("channel","shared") ?: "shared"; window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this) }
  private fun requestClockPermissionIfNeeded() {
@@ -93,7 +95,9 @@ class MainActivity:Activity() {
   root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
 
   val channelButton=glassButton("⇄  Канал обновлений: "+if(updateChannel=="personal")"Личный" else "Общий").apply{setOnClickListener{showUpdateChannelSettings()}}
-  root.addView(channelButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
+  root.addView(channelButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+  val photoButton=glassButton("▧  Фото расписания").apply{setOnClickListener{showSchedulePhotoMenu()}}
+  root.addView(photoButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
 
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(4),0,dp(10))}
   root.addView(dayBar)
@@ -154,6 +158,75 @@ class MainActivity:Activity() {
    }
    row.addView(del)
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  }
+
+  val summaryTitle=label("УРОКИ ДНЯ · \${days[selectedDay-1].uppercase()}",10f,0xFFB8A9FF.toInt(),true)
+  summaryTitle.setPadding(dp(4),dp(18),dp(4),dp(7))
+  list.addView(summaryTitle)
+  val summaryText=if(lessons.isEmpty()) "Отдыхаем" else lessons.joinToString("   •   "){"\${it.start} \${it.subject}"}
+  val summaryCard=LinearLayout(this).apply{
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER_VERTICAL
+   setPadding(dp(14),dp(13),dp(14),dp(13))
+   background=glassBackground(0x33FFFFFF,16f)
+  }
+  val summaryScroll=HorizontalScrollView(this).apply{
+   isHorizontalScrollBarEnabled=false
+   addView(label(summaryText,13f,Color.WHITE,true))
+  }
+  summaryCard.addView(summaryScroll,LinearLayout.LayoutParams(-1,-2))
+  list.addView(summaryCard,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2);bottomMargin=dp(12)})
+ }
+
+ private fun showSchedulePhotoMenu() {
+  val saved=getSharedPreferences("school_schedule_photo",MODE_PRIVATE).getString("uri",null)
+  val choices=if(saved.isNullOrBlank()) arrayOf("Загрузить фотографию") else arrayOf("Посмотреть фотографию","Заменить фотографию","Удалить фотографию")
+  AlertDialog.Builder(this).setTitle("Фото расписания").setItems(choices){_,which->
+   if(saved.isNullOrBlank() || (saved.isNotBlank() && which==1)) chooseSchedulePhoto()
+   else if(which==0) showSchedulePhoto(Uri.parse(saved))
+   else if(which==2) {
+    getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().remove("uri").apply()
+    schedulePhotoUri=null
+    Toast.makeText(this,"Фотография удалена",Toast.LENGTH_SHORT).show()
+   }
+  }.setNegativeButton("Закрыть",null).show()
+ }
+ private fun chooseSchedulePhoto() {
+  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+   addCategory(Intent.CATEGORY_OPENABLE)
+   type="image/*"
+   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+  }
+  startActivityForResult(intent,PHOTO_REQUEST)
+ }
+ @Deprecated("Deprecated in Android")
+ override fun onActivityResult(requestCode:Int,resultCode:Int,dataIntent:Intent?) {
+  super.onActivityResult(requestCode,resultCode,dataIntent)
+  if(requestCode==PHOTO_REQUEST && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   try { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch(_:Exception) {}
+   getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().putString("uri",uri.toString()).apply()
+   schedulePhotoUri=uri
+   showSchedulePhoto(uri)
+   Toast.makeText(this,"Фотография расписания сохранена",Toast.LENGTH_SHORT).show()
+  }
+ }
+ private fun showSchedulePhoto(uri:Uri) {
+  try {
+   val image=ImageView(this).apply{
+    setImageURI(uri)
+    adjustViewBounds=true
+    scaleType=android.widget.ImageView.ScaleType.FIT_CENTER
+    maxHeight=dp(620)
+   }
+   val scroll=ScrollView(this).apply{
+    setPadding(dp(8),dp(8),dp(8),dp(8))
+    addView(image,LinearLayout.LayoutParams(-1,-2))
+   }
+   AlertDialog.Builder(this).setTitle("Моё расписание").setView(scroll)
+    .setPositiveButton("Закрыть",null).setNeutralButton("Заменить"){_,_->chooseSchedulePhoto()}.show()
+  } catch(_:Exception) {
+   Toast.makeText(this,"Не удалось открыть фото. Загрузи его ещё раз.",Toast.LENGTH_LONG).show()
   }
  }
  private fun addLesson() {
