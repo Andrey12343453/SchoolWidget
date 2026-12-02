@@ -38,11 +38,12 @@ object UpdateChecker {
                     }
                 }
 
-                val tag = release?.optString("tag_name").orEmpty()
+                val selectedRelease = release
+                val tag = selectedRelease?.optString("tag_name").orEmpty()
                 val latestCode = tag.substringAfterLast(".").toIntOrNull() ?: 0
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
                 val currentCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
-                val assets = release?.optJSONArray("assets")
+                val assets = selectedRelease?.optJSONArray("assets")
                 var apkUrl: String? = null
                 if (assets != null) for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
@@ -53,7 +54,7 @@ object UpdateChecker {
                 }
 
                 if (latestCode > currentCode && !apkUrl.isNullOrBlank()) {
-                    val notes = release?.optString("body").orEmpty().take(1200)
+                    val notes = selectedRelease?.optString("body").orEmpty().take(1200)
                     (context as? android.app.Activity)?.runOnUiThread {
                         AlertDialog.Builder(context)
                             .setTitle("Доступно обновление")
@@ -65,7 +66,7 @@ object UpdateChecker {
                     }
                 } else if (manual) {
                     (context as? android.app.Activity)?.runOnUiThread {
-                        val message = if (release == null) {
+                        val message = if (selectedRelease == null) {
                             "В канале «" + channelLabel(channel) + "» пока нет опубликованных обновлений."
                         } else {
                             "У тебя установлена последняя версия канала «" + channelLabel(channel) + "»."
