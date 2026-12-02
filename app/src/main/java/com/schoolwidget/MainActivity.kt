@@ -236,7 +236,23 @@ class MainActivity:Activity() {
   content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
   setting("Фото расписания","Посмотреть, заменить или удалить фото"){showSchedulePhotoMenu()}
   setting("Проверить обновления","Установить последнюю версию School Widget"){UpdateChecker.check(this@MainActivity,true)}
-  content.addView(label("SCHOOL WIDGET  •  Сделано для удобного планирования",10f,0xFF8994AA.toInt()).apply{gravity=Gravity.CENTER;setPadding(0,dp(16),0,dp(12))})
+  val versionName = try {
+   val packageInfo = packageManager.getPackageInfo(packageName, 0)
+   packageInfo.versionName ?: "неизвестно"
+  } catch (_: Exception) { "неизвестно" }
+  val versionCode = try {
+   val packageInfo = packageManager.getPackageInfo(packageName, 0)
+   if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode.toString() else @Suppress("DEPRECATION") packageInfo.versionCode.toString()
+  } catch (_: Exception) { "—" }
+  val versionCard = glassCard(18f).apply {
+   orientation = LinearLayout.HORIZONTAL
+   gravity = Gravity.CENTER_VERTICAL
+   setPadding(dp(15), dp(12), dp(15), dp(12))
+   addView(label("Версия приложения", 13f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+   addView(label("v$versionName  ·  сборка $versionCode", 11f, 0xFFB7C0D3.toInt(), true))
+  }
+  content.addView(versionCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(4) })
+  content.addView(label("SCHOOL WIDGET  •  Сделано для удобного планирования",10f,0xFF8994AA.toInt()).apply{gravity=Gravity.CENTER;setPadding(0,dp(12),0,dp(12))})
   scroll.addView(content)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   return page
