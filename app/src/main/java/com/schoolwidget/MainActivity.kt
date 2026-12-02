@@ -1,6 +1,10 @@
 package com.schoolwidget
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -25,6 +29,20 @@ class MainActivity:Activity() {
    setOnClickListener{showWidgetSettings()}
   }
   root.addView(settings,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(12)})
+  val backupRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  val export=Button(this).apply{
+   text="↓ Экспорт"
+   setTextColor(Color.WHITE);setBackgroundColor(0xFF303044.toInt())
+   setOnClickListener{exportBackup()}
+  }
+  val import=Button(this).apply{
+   text="↑ Импорт"
+   setTextColor(Color.WHITE);setBackgroundColor(0xFF303044.toInt())
+   setOnClickListener{importBackup()}
+  }
+  backupRow.addView(export,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(6)})
+  backupRow.addView(import,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(6)})
+  root.addView(backupRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
   dayBar=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(18),0,dp(12)) };root.addView(dayBar)
   info=label("",13f,0xFF55D98A.toInt());root.addView(info)
   val add=Button(this).apply { text="+ Добавить урок";setTextColor(Color.WHITE);setBackgroundColor(0xFF34345A.toInt());setOnClickListener{addLesson()} }
@@ -102,6 +120,91 @@ class MainActivity:Activity() {
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,"Внешний вид виджета обновлён",Toast.LENGTH_SHORT).show()
    }.show()
+ }
+
+
+ private fun exportBackup() {
+  val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+   addCategory(Intent.CATEGORY_OPENABLE)
+   type="application/json"
+   putExtra(Intent.EXTRA_TITLE,"schoolwidget-backup.json")
+  }
+  startActivityForResult(intent,4101)
+ }
+ private fun importBackup() {
+  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+   addCategory(Intent.CATEGORY_OPENABLE)
+   type="application/json"
+  }
+  startActivityForResult(intent,4102)
+ }
+ override fun onActivityResult(requestCode:Int,resultCode:Int,result:Intent?) {
+  super.onActivityResult(requestCode,resultCode,result)
+  if(resultCode!=RESULT_OK) return
+  val uri=result?.data ?: return
+  try {
+   if(requestCode==4101) {
+    val root=JSONObject()
+    root.put("format","school-widget-backup")
+    root.put("version",1)
+    root.put("exportedAt",System.currentTimeMillis())
+    val schedule=JSONObject()
+    for(day in 1..7) {
+     val arr=JSONArray()
+     (data[day] ?: emptyList()).forEach { lesson ->
+      arr.put(JSONObject().put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end))
+     }
+     schedule.put(day.toString(),arr)
+    }
+    root.put("schedule",schedule)
+    val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
+    root.put("widgetSettings",JSONObject()
+     .put("theme",prefs.getString("widget_theme","amber"))
+     .put("glass",prefs.getBoolean("widget_glass",true))
+     .put("textSize",prefs.getInt("widget_text_size",1)))
+    contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray(Charsets.UTF_8)) }
+     ?: throw IllegalStateException("Не удалось открыть файл для записи")
+    Toast.makeText(this,"Резервная копия сохранена",Toast.LENGTH_LONG).show()
+   } else if(requestCode==4102) {
+    val raw=contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}
+     ?: throw IllegalStateException("Не удалось прочитать файл")
+    val root=JSONObject(raw)
+    if(root.optString("format")!="school-widget-backup") throw IllegalArgumentException("Это не файл резервной копии School Widget")
+    val schedule=root.optJSONObject("schedule") ?: throw IllegalArgumentException("В файле нет расписания")
+    val restored=mutableMapOf<Int,MutableList<Lesson>>()
+    for(day in 1..7) {
+     val arr=schedule.optJSONArray(day.toString()) ?: JSONArray()
+     if(arr.length()>40) throw IllegalArgumentException("Слишком много уроков в одном дне")
+     val lessons=mutableListOf<Lesson>()
+     for(i in 0 until arr.length()) {
+      val item=arr.optJSONObject(i) ?: throw IllegalArgumentException("Повреждена запись урока")
+      val subject=item.optString("subject").trim()
+      val start=item.optString("start")
+      val end=item.optString("end")
+      if(subject.isEmpty() || !valid(start) || !valid(end) || start>=end)
+       throw IllegalArgumentException("Проверь название и время урока в файле")
+      lessons.add(Lesson(subject,start,end))
+     }
+     restored[day]=lessons.sortedBy{it.start}.toMutableList()
+    }
+    data=restored
+    persist()
+    root.optJSONObject("widgetSettings")?.let { settings ->
+     val themes=setOf("amber","blue","purple","emerald","graphite")
+     val theme=settings.optString("theme","amber").let{if(it in themes) it else "amber"}
+     val textSize=settings.optInt("textSize",1).coerceIn(0,2)
+     getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit()
+      .putString("widget_theme",theme)
+      .putBoolean("widget_glass",settings.optBoolean("glass",true))
+      .putInt("widget_text_size",textSize).apply()
+     ScheduleWidget.updateAll(this)
+    }
+    render()
+    Toast.makeText(this,"Расписание и настройки восстановлены",Toast.LENGTH_LONG).show()
+   }
+  } catch(e:Exception) {
+   Toast.makeText(this,"Не удалось обработать файл: ${e.message ?: "ошибка формата"}",Toast.LENGTH_LONG).show()
+  }
  }
 
  private fun valid(v:String)=Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(v)
