@@ -27,7 +27,13 @@ class MainActivity:Activity() {
  private lateinit var bottomBar:LinearLayout
  private var schedulePhotoUri:Uri?=null
  private val PHOTO_REQUEST=7314
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded() }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded() }
+ private fun restoreLegacyWidgetGlassOnce() {
+  val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
+  if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
+   prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
+  }
+ }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false) }
  private fun requestClockPermissionIfNeeded() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
