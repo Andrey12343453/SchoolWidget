@@ -21,6 +21,9 @@ class MainActivity:Activity() {
  private var appBackground=0
  private var appCompact=false
  private var appCornerStyle=1
+ private var currentTab=0
+ private lateinit var pageHost:FrameLayout
+ private lateinit var bottomBar:LinearLayout
  private var schedulePhotoUri:Uri?=null
  private val PHOTO_REQUEST=7314
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
@@ -54,62 +57,174 @@ class MainActivity:Activity() {
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
- private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
+ private fun glassBackground(fill:Int=0x44FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
   val baseAlpha=Color.alpha(fill)
-  val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
+  val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(12,205)
   val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
+  val bottom=Color.argb((alpha*0.42f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill))
   return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-   intArrayOf(c,Color.argb((alpha*0.58f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill)))
-  ).apply { cornerRadius=dp(radius.toInt()).toFloat(); setStroke(dp(1),0x66FFFFFF) }
+   intArrayOf(Color.argb((alpha*1.22f).toInt().coerceAtMost(235),Color.red(fill),Color.green(fill),Color.blue(fill)),c,bottom)
+  ).apply {
+   cornerRadius=dp(radius.toInt()).toFloat()
+   setStroke(dp(1),0x99FFFFFF.toInt())
+  }
+ }
+ private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
+  orientation=LinearLayout.VERTICAL
+  background=glassBackground(0x3DFFFFFF,radius)
+  elevation=dp(8).toFloat()
+  clipToPadding=false
  }
  private fun glassButton(textValue:String,accent:Boolean=false)=Button(this).apply {
   text=textValue;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE)
-  background=glassBackground(if(accent) appAccent else 0x332D344A,16f)
-  stateListAnimator=null;elevation=dp(3).toFloat()
+  background=glassBackground(if(accent) appAccent else 0x443B4560,17f)
+  foreground=android.graphics.drawable.RippleDrawable(
+   android.content.res.ColorStateList.valueOf(0x44FFFFFF),null,null)
+  stateListAnimator=null;elevation=dp(5).toFloat()
+  setPadding(dp(14),dp(8),dp(14),dp(8))
+  setOnTouchListener { view,event ->
+   when(event.action) {
+    android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.975f).scaleY(0.975f).setDuration(90).start()
+    android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+   }
+   false
+  }
  }
  private fun buildUi() {
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
-   setPadding(dp(18),dp(18),dp(18),dp(14))
-   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,appBackgroundColors())
+   setPadding(dp(14),dp(10),dp(14),dp(10))
+   background=android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,appBackgroundColors())
   }
-  val header=LinearLayout(this).apply {
-   orientation=LinearLayout.VERTICAL
-   setPadding(dp(18),dp(18),dp(18),dp(18))
-   background=glassBackground(0x552C3150,24f)
+  pageHost=FrameLayout(this)
+  root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
+  bottomBar=LinearLayout(this).apply {
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER
+   background=glassBackground(0x55FFFFFF,23f)
+   elevation=dp(12).toFloat()
+   setPadding(dp(5),dp(5),dp(5),dp(5))
   }
-  header.addView(label("SCHOOL WIDGET",11f,0xFFB8A9FF.toInt(),true))
-  header.addView(label("Твоё расписание",27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
-  header.addView(label("Уроки, занятия и планы на неделю",13f,0xFFC1C5D4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
-  root.addView(header,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
-
-  val settings=glassButton("⚙  Настроить виджет",true).apply{setOnClickListener{showWidgetSettings()}}
-  root.addView(settings,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-
-  val appearance=glassButton("◈  Внешний вид приложения").apply{setOnClickListener{showAppAppearance()}}
-  root.addView(appearance,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
-
-  val updateButton=glassButton("↻  Проверить обновления").apply{setOnClickListener{UpdateChecker.check(this@MainActivity,true)}}
-  root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
-
-  val photoButton=glassButton("▧  Фото расписания").apply{setOnClickListener{showSchedulePhotoMenu()}}
-  root.addView(photoButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
-
-  dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(4),0,dp(10))}
-  root.addView(dayBar)
-  info=label("",13f,appAccent,true).apply{setPadding(dp(4),dp(4),dp(4),dp(8))}
-  root.addView(info)
+  root.addView(bottomBar,LinearLayout.LayoutParams(-1,dp(66)).apply{topMargin=dp(8)})
+  setContentView(root)
+  showTab(currentTab)
+ }
+ private fun showTab(tab:Int) {
+  currentTab=tab.coerceIn(0,2)
+  val page=when(currentTab) {
+   1 -> buildWidgetPage()
+   2 -> buildSettingsPage()
+   else -> buildSchedulePage()
+  }
+  page.alpha=0f
+  page.translationY=dp(12).toFloat()
+  pageHost.removeAllViews()
+  pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
+  page.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+  bottomBar.removeAllViews()
+  val items=listOf("Расписание" to "▦","Виджет" to "◈","Настройки" to "⚙")
+  items.forEachIndexed { index,item ->
+   val active=index==currentTab
+   val nav=LinearLayout(this).apply {
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
+    background=if(active) glassBackground(appAccent,17f) else null
+    setPadding(dp(3),dp(5),dp(3),dp(4))
+    isClickable=true
+    isFocusable=true
+    setOnClickListener { if(currentTab!=index) showTab(index) }
+   }
+   nav.addView(label(item.second,19f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),true).apply{gravity=Gravity.CENTER})
+   nav.addView(label(item.first,10f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),active).apply{gravity=Gravity.CENTER})
+   bottomBar.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(3);marginEnd=dp(3)})
+  }
+ }
+ private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
+  val header=glassCard(25f).apply{setPadding(dp(18),dp(16),dp(18),dp(16))}
+  header.addView(label(kicker.uppercase(),10f,0xFFC9BEFF.toInt(),true))
+  header.addView(label(title,26f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  return header
+ }
+ private fun buildSchedulePage():android.view.View {
+  val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  page.addView(pageHeader("SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ","Моё расписание","Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
+  page.addView(dayBar)
+  info=label("",11f,appAccent,true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
+  page.addView(info)
   val add=glassButton("+  Добавить занятие",true).apply{setOnClickListener{addLesson()}}
-  root.addView(add,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(10)})
-
-  val scroll=ScrollView(this).apply{clipToPadding=false}
+  page.addView(add,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+  val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
   scroll.addView(list)
-  root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  val hint=label("Добавь School Widget на главный экран: удерживай пустое место → Виджеты → School Widget.",12f,0xFF9EA6BC.toInt()).apply{setPadding(dp(4),dp(10),dp(4),0)}
-  root.addView(hint)
-  setContentView(root)
+  page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  page.addView(label("Удерживай пустое место на главном экране → Виджеты → School Widget.",11f,0xFF9EA6BC.toInt()).apply{setPadding(dp(4),dp(8),dp(4),0)})
+  render()
+  return page
+ }
+ private fun buildWidgetPage():android.view.View {
+  val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  page.addView(pageHeader("ПЕРСОНАЛИЗАЦИЯ","Твой виджет","Настрой внешний вид расписания на главном экране"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+  val scroll=ScrollView(this)
+  val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  val preview=glassCard(25f).apply{setPadding(dp(18),dp(18),dp(18),dp(18))}
+  preview.addView(label("ПРЕДПРОСМОТР",10f,0xFFC9BEFF.toInt(),true))
+  val sample=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(17),dp(16),dp(17),dp(16))
+   background=glassBackground(appAccent,21f)
+   elevation=dp(10).toFloat()
+  }
+  sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
+  sample.addView(label("Математика",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  sample.addView(label("08:30 — 09:15",25f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  sample.addView(label("Следующее занятие",12f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  preview.addView(sample,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val customize=glassButton("◈  Настроить виджет",true).apply{setOnClickListener{showWidgetSettings()}}
+  content.addView(customize,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(10)})
+  val note=glassCard(20f).apply{setPadding(dp(16),dp(15),dp(16),dp(15))}
+  note.addView(label("КАК ДОБАВИТЬ НА ЭКРАН",10f,0xFFC9BEFF.toInt(),true))
+  note.addView(label("Зажми пустое место на рабочем столе телефона, открой «Виджеты» и выбери School Widget.",13f,0xFFE0E3EF.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  content.addView(note)
+  scroll.addView(content)
+  page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  return page
+ }
+ private fun buildSettingsPage():android.view.View {
+  val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  page.addView(pageHeader("ПЕРСОНАЛЬНЫЕ ПАРАМЕТРЫ","Настройки","Всё управление приложением в одном месте"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+  val scroll=ScrollView(this)
+  val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  fun setting(title:String,description:String,action:()->Unit) {
+   val card=glassCard(21f).apply{
+    orientation=LinearLayout.HORIZONTAL
+    gravity=Gravity.CENTER_VERTICAL
+    setPadding(dp(15),dp(14),dp(13),dp(14))
+    isClickable=true
+    isFocusable=true
+    setOnClickListener{action()}
+   }
+   val texts=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+   texts.addView(label(title,15f,Color.WHITE,true))
+   texts.addView(label(description,11f,0xFFB7C0D3.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+   card.addView(texts,LinearLayout.LayoutParams(0,-2,1f))
+   card.addView(label("›",27f,0xFFC9BEFF.toInt(),true))
+   content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+  }
+  content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
+  setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
+  setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
+  content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
+  setting("Фото расписания","Посмотреть, заменить или удалить фото"){showSchedulePhotoMenu()}
+  setting("Проверить обновления","Установить последнюю версию School Widget"){UpdateChecker.check(this@MainActivity,true)}
+  content.addView(label("SCHOOL WIDGET  •  Сделано для удобного планирования",10f,0xFF8994AA.toInt()).apply{gravity=Gravity.CENTER;setPadding(0,dp(16),0,dp(12))})
+  scroll.addView(content)
+  page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  return page
  }
  private fun render() {
   dayBar.removeAllViews()
