@@ -247,6 +247,7 @@ class MainActivity:Activity() {
   preview.addView(label("Полупрозрачные карточки и мягкие блики",12f,0xFFD4D7E5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   panel.addView(heading("ПРЕДПРОСМОТР"));panel.addView(preview)
   panel.addView(heading("АКЦЕНТНЫЙ ЦВЕТ"))
+  val wheel=ColorWheelView(this,appAccent)
   val colors=intArrayOf(0xFF9B83FF.toInt(),0xFF53B7E8.toInt(),0xFF52C7A5.toInt(),0xFFFFB45E.toInt(),0xFFFF7896.toInt(),0xFFE6EAF5.toInt())
   val colorNames=arrayOf("Лавандовый","Голубой","Мятный","Янтарный","Розовый","Серебро")
   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
@@ -255,7 +256,6 @@ class MainActivity:Activity() {
    row.addView(chip,LinearLayout.LayoutParams(0,dp(48),1f))
   }
   panel.addView(row)
-  val wheel=ColorWheelView(this,appAccent)
   panel.addView(heading("СВОЙ ЦВЕТ · ЦВЕТОВОЙ КРУГ"))
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
   wheel.onColorChanged={c->appAccent=c;refresh()}
