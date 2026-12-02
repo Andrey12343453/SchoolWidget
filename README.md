@@ -8,3 +8,8 @@ Android-приложение с ручным расписанием и изме�
 - Размер виджета можно менять на главном экране Android.
 
 Сборка: вкладка Actions → Build School Widget APK. APK будет в Artifacts успешного запуска.
+
+
+## Автоматическая сборка
+
+GitHub Actions устанавливает Android SDK и собирает debug APK командой `gradle assembleDebug`. Готовый файл `app-debug.apk` прикрепляется к успешному запуску в разделе Artifacts.
