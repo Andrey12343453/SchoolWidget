@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.os.Build
 import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -232,7 +233,13 @@ object WidgetClock {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val nextMinute = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
-        alarm.setInexactRepeating(AlarmManager.RTC, nextMinute, INTERVAL, pending)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
+            // Android batches inexact repeating alarms, which can make the clock lag.
+            alarm.setInexactRepeating(AlarmManager.RTC, nextMinute, INTERVAL, pending)
+        } else {
+            // Non-wakeup exact alarm: updates every minute while the device is awake.
+            alarm.setExact(AlarmManager.RTC, nextMinute, pending)
+        }
     }
 
     fun cancel(context: Context) {

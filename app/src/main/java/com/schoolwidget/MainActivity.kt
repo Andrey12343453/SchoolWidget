@@ -7,6 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Build
+import android.provider.Settings
 import android.view.Gravity
 import android.widget.*
 class MainActivity:Activity() {
@@ -16,7 +18,22 @@ class MainActivity:Activity() {
  private lateinit var dayBar:LinearLayout
  private lateinit var info:TextView
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); window.statusBarColor=Color.rgb(11,11,16); window.navigationBarColor=Color.rgb(11,11,16); buildUi(); render(); UpdateChecker.check(this,false) }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); window.statusBarColor=Color.rgb(11,11,16); window.navigationBarColor=Color.rgb(11,11,16); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
+ override fun onResume() { super.onResume(); WidgetClock.schedule(this) }
+ private fun requestClockPermissionIfNeeded() {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+  val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+  if (alarm.canScheduleExactAlarms()) return
+  AlertDialog.Builder(this)
+   .setTitle("Точное обновление часов")
+   .setMessage("Чтобы время в виджете обновлялось каждую минуту, разреши School Widget доступ «Будильники и напоминания». Без него Android может задерживать обновление.")
+   .setPositiveButton("Открыть настройки") { _, _ ->
+    try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+    catch (_: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+   }
+   .setNegativeButton("Позже", null)
+   .show()
+ }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun buildUi() {
