@@ -21,5 +21,23 @@ object WidgetTheme {
         views.setInt(R.id.widget_root, "setBackgroundResource", resources[offset])
         views.setInt(R.id.widget_side_panel, "setBackgroundResource", resources[offset + 1])
         views.setInt(R.id.widget_icon, "setBackgroundResource", resources[offset + 2])
+
+        val textScale = when (prefs.getInt("widget_text_size", 1).coerceIn(0, 2)) {
+            0 -> 0.88f
+            2 -> 1.14f
+            else -> 1.0f
+        }
+        val textViews = listOf(
+            R.id.widget_next_subject to 16f,
+            R.id.widget_main_time to 27f,
+            R.id.widget_countdown to 14f,
+            R.id.widget_now_subject to 13f,
+            R.id.widget_now_time to 10f,
+            R.id.widget_later_subject to 13f,
+            R.id.widget_later_time to 10f
+        )
+        textViews.forEach { (id, baseSize) ->
+            views.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, baseSize * textScale)
+        }
     }
 }

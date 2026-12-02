@@ -77,13 +77,28 @@ class MainActivity:Activity() {
   }
   panel.addView(glass)
   panel.addView(label("Выключи стекло, чтобы получить более матовый и спокойный фон.",12f,0xFF9999A8.toInt()))
+  panel.addView(label("РАЗМЕР ТЕКСТА",12f,0xFF888899.toInt(),true))
+  val sizeGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+  val sizes=arrayOf("Компактный","Обычный","Крупный")
+  val savedSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
+  sizes.forEachIndexed{index,name->
+   sizeGroup.addView(RadioButton(this).apply{
+    text=name
+    textSize=14f
+    setTextColor(Color.WHITE)
+    id=2000+index
+    isChecked=index==savedSize
+   })
+  }
+  panel.addView(sizeGroup)
+
   AlertDialog.Builder(this)
    .setTitle("Кастомизация виджета")
    .setView(panel)
    .setNegativeButton("Отмена",null)
    .setPositiveButton("Применить"){_,_->
     val index=(group.checkedRadioButtonId-1000).coerceIn(0,keys.lastIndex)
-    prefs.edit().putString("widget_theme",keys[index]).putBoolean("widget_glass",glass.isChecked).apply()
+    prefs.edit().putString("widget_theme",keys[index]).putBoolean("widget_glass",glass.isChecked).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-2000).coerceIn(0,2)).apply()
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,"Внешний вид виджета обновлён",Toast.LENGTH_SHORT).show()
    }.show()
