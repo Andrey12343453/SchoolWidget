@@ -50,7 +50,7 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun updateOne(context: Context, manager: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
             val now = Calendar.getInstance()
-            val today = when (now.get(Calendar.DAY_OF_WEEK)) {
+            val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1
                 Calendar.TUESDAY -> 2
                 Calendar.WEDNESDAY -> 3
@@ -59,27 +59,33 @@ class ScheduleWidget : AppWidgetProvider() {
                 Calendar.SATURDAY -> 6
                 else -> 7
             }
-            val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+
+            // Keep the previous day's widget view overnight; switch to the new
+            // day's timetable at 06:00 local time.
+            val beforeMorningSwitch = now.get(Calendar.HOUR_OF_DAY) < 6
+            val scheduleDay = if (beforeMorningSwitch) {
+                if (actualToday == 1) 7 else actualToday - 1
+            } else actualToday
+            val nowMinutes = if (beforeMorningSwitch) 24 * 60
+                else now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
             val schedule = ScheduleStore.load(context)
 
             val dateTime = SimpleDateFormat("d MMM · HH:mm", Locale("ru", "RU")).format(now.time)
-            views.setTextViewText(R.id.widget_date, "${dayNames[today].uppercase()} · $dateTime")
+            views.setTextViewText(R.id.widget_date, "${dayNames[actualToday].uppercase()} · $dateTime")
 
             var current: Entry? = null
             val future = mutableListOf<Entry>()
 
-            // Search the rest of today and the next six days, including music-school lessons.
-            for (offset in 0..6) {
-                val dayNumber = ((today - 1 + offset) % 7) + 1
-                val lessons = schedule[dayNumber].orEmpty().sortedBy { toMinutes(it.start) }
-                for (lesson in lessons) {
-                    val start = toMinutes(lesson.start)
-                    val end = toMinutes(lesson.end)
-                    if (offset == 0 && nowMinutes >= start && nowMinutes < end) {
-                        current = Entry(lesson, offset, dayNumber)
-                    } else if (offset > 0 || nowMinutes < start) {
-                        future.add(Entry(lesson, offset, dayNumber))
-                    }
+            // Show only the selected day's lessons. Tomorrow is not shown
+            // after today's timetable has finished.
+            val lessons = schedule[scheduleDay].orEmpty().sortedBy { toMinutes(it.start) }
+            for (lesson in lessons) {
+                val start = toMinutes(lesson.start)
+                val end = toMinutes(lesson.end)
+                if (nowMinutes >= start && nowMinutes < end) {
+                    current = Entry(lesson, 0, scheduleDay)
+                } else if (nowMinutes < start) {
+                    future.add(Entry(lesson, 0, scheduleDay))
                 }
             }
 
@@ -87,12 +93,12 @@ class ScheduleWidget : AppWidgetProvider() {
             if (main == null) {
                 views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ")
                 views.setTextViewText(R.id.widget_icon, "✦")
-                views.setTextViewText(R.id.widget_next_subject, "Свободная неделя")
-                views.setTextViewText(R.id.widget_next_day, "Занятий пока нет")
+                views.setTextViewText(R.id.widget_next_subject, "Сегодня занятий больше нет")
+                views.setTextViewText(R.id.widget_next_day, "Все занятия на сегодня завершены")
                 views.setTextViewText(R.id.widget_main_time, "—")
-                views.setTextViewText(R.id.widget_countdown, "Можно отдыхать")
-                views.setTextViewText(R.id.widget_now_subject, "Свободное время")
-                views.setTextViewText(R.id.widget_now_time, "Занятий сейчас нет")
+                views.setTextViewText(R.id.widget_countdown, "Следующее расписание — завтра в 06:00")
+                views.setTextViewText(R.id.widget_now_subject, "Занятий на сегодня нет")
+                views.setTextViewText(R.id.widget_now_time, "Можно отдыхать")
                 views.setTextViewText(R.id.widget_later_subject, "Пока пусто")
                 views.setTextViewText(R.id.widget_later_time, "Новых занятий нет")
             } else {
@@ -153,7 +159,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
             // Highlight the current weekday in the seven-dot progress row.
             val dots = (1..7).joinToString("  ") { day ->
-                if (day == today) "●" else "·"
+                if (day == scheduleDay) "●" else "·"
             }
             views.setTextViewText(R.id.widget_day_dots, dots)
 
