@@ -6,75 +6,126 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 object UpdateChecker {
-    private const val API = "https://api.github.com/repos/Andrey12343453/SchoolWidget/releases/latest"
+    private const val API = "https://api.github.com/repos/Andrey12343453/SchoolWidget"
+    private const val PREFIX = "schoolwidget-v1.0."
+    private const val PREFS = "school_widget_updates"
+    private const val CHECK_INTERVAL = 4L * 60L * 60L * 1000L
 
     fun check(context: Context, manual: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.getLong("last_check", 0L) < CHECK_INTERVAL) return
+        prefs.edit().putLong("last_check", now).apply()
+
         Thread {
             try {
-                val prefix = "schoolwidget-v1.0."
-                val connection = URL(API).openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.setRequestProperty("User-Agent", "SchoolWidget-Android")
-                val response = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
-
-                val candidate = JSONObject(response)
-                val release: org.json.JSONObject? =
-                    if (candidate.optString("tag_name").startsWith(prefix) &&
-                        !candidate.optBoolean("draft", false) &&
-                        !candidate.optBoolean("prerelease", false)) candidate else null
-
-                val selectedRelease = release
-                val tag = selectedRelease?.optString("tag_name").orEmpty()
-                val latestCode = tag.substringAfterLast(".").toIntOrNull() ?: 0
+                val release = loadLatestRelease()
+                val tag = release.optString("tag_name")
+                val latestCode = tag.removePrefix(PREFIX).toIntOrNull() ?: 0
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                val currentCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
-                val assets = selectedRelease?.optJSONArray("assets")
+                @Suppress("DEPRECATION")
+                val currentCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
+                val assets = release.optJSONArray("assets")
                 var apkUrl: String? = null
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    if (asset.optString("name").endsWith(".apk", true)) {
-                        apkUrl = asset.optString("browser_download_url")
-                        break
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        if (asset.optString("name").equals("app-release.apk", true)) {
+                            apkUrl = asset.optString("browser_download_url")
+                            break
+                        }
                     }
                 }
 
                 if (latestCode > currentCode && !apkUrl.isNullOrBlank()) {
-                    val notes = selectedRelease?.optString("body").orEmpty().take(1200)
+                    val notes = release.optString("body").take(1000)
                     (context as? android.app.Activity)?.runOnUiThread {
+                        if (context.isFinishing || context.isDestroyed) return@runOnUiThread
                         AlertDialog.Builder(context)
                             .setTitle("Доступно обновление")
-                            .setMessage("Новая версия " + tag.substringAfterLast("v") + ".\n\n" +
-                                (notes.ifBlank { "Исправления и улучшения приложения." }))
+                            .setMessage("Новая версия 1.0." + latestCode + " (установлена 1.0." + currentCode + ").\n\n" +
+                                notes.ifBlank { "Исправления и улучшения приложения." })
                             .setNegativeButton("Позже", null)
-                            .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl!!, tag) }
+                            .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl, tag) }
                             .show()
                     }
                 } else if (manual) {
                     (context as? android.app.Activity)?.runOnUiThread {
-                        val message = if (selectedRelease == null) {
-                            "Пока нет опубликованных обновлений."
-                        } else {
-                            "У тебя установлена последняя версия приложения."
+                        if (context.isFinishing || context.isDestroyed) return@runOnUiThread
+                        val message = when {
+                            latestCode == 0 -> "Не удалось определить номер последней версии. Попробуй позже."
+                            apkUrl.isNullOrBlank() -> "Релиз найден, но APK-файл пока не опубликован."
+                            latestCode > currentCode -> "Обновление найдено, но ссылка на APK недоступна."
+                            else -> "Установлена версия 1.0." + currentCode + ".\nПоследняя версия: 1.0." + latestCode + ".\n\nУ тебя установлена последняя версия."
                         }
-                        AlertDialog.Builder(context).setTitle("Обновления").setMessage(message)
+                        AlertDialog.Builder(context).setTitle("Проверка обновлений").setMessage(message)
                             .setPositiveButton("ОК", null).show()
                     }
                 }
             } catch (e: Exception) {
                 if (manual) (context as? android.app.Activity)?.runOnUiThread {
-                    Toast.makeText(context, "Не удалось проверить обновления. Проверь интернет.", Toast.LENGTH_LONG).show()
+                    if (context.isFinishing || context.isDestroyed) return@runOnUiThread
+                    AlertDialog.Builder(context)
+                        .setTitle("Не удалось проверить обновления")
+                        .setMessage("Ошибка связи с GitHub: " + (e.message ?: "неизвестная ошибка") + "\n\nПроверь интернет и попробуй ещё раз.")
+                        .setPositiveButton("ОК", null).show()
                 }
             }
         }.start()
+    }
+
+    private fun loadLatestRelease(): JSONObject {
+        try {
+            val latest = requestJson("$API/releases/latest")
+            if (isValidRelease(latest)) return latest
+        } catch (_: Exception) { }
+
+        val list = JSONArray(requestJsonText("$API/releases?per_page=30"))
+        var best: JSONObject? = null
+        var bestCode = -1
+        for (i in 0 until list.length()) {
+            val item = list.getJSONObject(i)
+            val code = item.optString("tag_name").removePrefix(PREFIX).toIntOrNull() ?: continue
+            if (isValidRelease(item) && code > bestCode) {
+                best = item
+                bestCode = code
+            }
+        }
+        return best ?: throw IllegalStateException("GitHub не вернул опубликованный стабильный релиз")
+    }
+
+    private fun isValidRelease(release: JSONObject): Boolean {
+        return release.optString("tag_name").startsWith(PREFIX) &&
+            !release.optBoolean("draft", false) &&
+            !release.optBoolean("prerelease", false)
+    }
+
+    private fun requestJson(url: String): JSONObject = JSONObject(requestJsonText(url))
+
+    private fun requestJsonText(url: String): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.useCaches = false
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("User-Agent", "SchoolWidget-Android")
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("GitHub HTTP " + code + ": " + body.take(180))
+            return body
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun download(context: Context, url: String, version: String) {
@@ -88,8 +139,8 @@ object UpdateChecker {
                 .setAllowedOverMetered(true).setAllowedOverRoaming(false)
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.enqueue(request)
-            Toast.makeText(context, "Загрузка началась. Нажми на уведомление после её завершения, чтобы установить обновление.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
+            Toast.makeText(context, "Загрузка началась. После завершения нажми на уведомление, чтобы установить обновление.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
             Toast.makeText(context, "Не удалось начать загрузку обновления.", Toast.LENGTH_LONG).show()
         }
     }
