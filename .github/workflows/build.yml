@@ -21,8 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      RELEASE_CHANNEL: ${{ github.event_name == 'push' && 'migration' || env.RELEASE_CHANNEL || 'shared' }}
-    env:
+      RELEASE_CHANNEL: ${{ github.event_name == 'push' && 'migration' || inputs.channel || 'shared' }}
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
@@ -78,12 +77,12 @@ jobs:
       - name: Publish update release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.RELEASE_CHANNEL == 'migration' && format('v1.0.{0}', github.run_number) || format('schoolwidget-{0}-v1.0.{1}', inputs.channel, github.run_number) }}
-          name: ${{ inputs.channel == 'migration' && format('School Widget 1.0.{0}', github.run_number) || format('School Widget {0} 1.0.{1}', inputs.channel, github.run_number) }}
+          tag_name: ${{ env.RELEASE_CHANNEL == 'migration' && format('v1.0.{0}', github.run_number) || format('schoolwidget-{0}-v1.0.{1}', env.RELEASE_CHANNEL, github.run_number) }}
+          name: ${{ env.RELEASE_CHANNEL == 'migration' && format('School Widget 1.0.{0}', github.run_number) || format('School Widget {0} 1.0.{1}', env.RELEASE_CHANNEL, github.run_number) }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           body: |
-            Канал обновлений: ${{ inputs.channel }}
+            Канал обновлений: ${{ env.RELEASE_CHANNEL }}
             Тип: стабильный релиз
-          make_latest: ${{ inputs.channel == 'migration' }}
+          make_latest: ${{ env.RELEASE_CHANNEL == 'migration' }}
           files: app/build/outputs/apk/release/app-release.apk
