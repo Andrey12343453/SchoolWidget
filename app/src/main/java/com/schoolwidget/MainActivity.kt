@@ -36,48 +36,114 @@ class MainActivity:Activity() {
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
+ private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
+  return android.graphics.drawable.GradientDrawable().apply {
+   setColor(fill)
+   cornerRadius=dp(radius.toInt()).toFloat()
+   setStroke(dp(1),0x44FFFFFF)
+  }
+ }
+ private fun glassButton(textValue:String,accent:Boolean=false)=Button(this).apply {
+  text=textValue
+  textSize=14f
+  isAllCaps=false
+  setTextColor(Color.WHITE)
+  background=glassBackground(if(accent) 0xAA6554C8.toInt() else 0x332D344A,16f)
+  stateListAnimator=null
+  elevation=dp(2).toFloat()
+ }
  private fun buildUi() {
-  val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(20),dp(18),dp(18));setBackgroundColor(Color.rgb(11,11,16)) }
-  root.addView(label("School Widget",27f,Color.WHITE,true));root.addView(label("Твоё расписание — всегда на главном экране",13f,0xFFAAAABB.toInt()))
-  val settings=Button(this).apply {
-   text="⚙ Настроить виджет"
-   setTextColor(Color.WHITE)
-   setBackgroundColor(0xFF34345A.toInt())
-   setOnClickListener{showWidgetSettings()}
+  val root=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(18),dp(18),dp(18),dp(14))
+   background=android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+    intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
+   )
   }
-  root.addView(settings,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(12)})
+  val header=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(18),dp(18),dp(18),dp(18))
+   background=glassBackground(0x332C3150,22f)
+  }
+  header.addView(label("SCHOOL WIDGET",11f,0xFFB8A9FF.toInt(),true))
+  header.addView(label("Твоё расписание",27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  header.addView(label("Уроки, занятия и планы на неделю",13f,0xFFC1C5D4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  root.addView(header,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+
+  val settings=glassButton("⚙  Настроить виджет",true).apply{setOnClickListener{showWidgetSettings()}}
+  root.addView(settings,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+
   val backupRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  val export=Button(this).apply{
-   text="↓ Экспорт"
-   setTextColor(Color.WHITE);setBackgroundColor(0xFF303044.toInt())
-   setOnClickListener{exportBackup()}
-  }
-  val import=Button(this).apply{
-   text="↑ Импорт"
-   setTextColor(Color.WHITE);setBackgroundColor(0xFF303044.toInt())
-   setOnClickListener{importBackup()}
-  }
-  backupRow.addView(export,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(6)})
-  backupRow.addView(import,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(6)})
-  root.addView(backupRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
-  val updateButton=Button(this).apply{
-   text="↻ Проверить обновления"
-   setTextColor(Color.WHITE);setBackgroundColor(0xFF41417A.toInt())
-   setOnClickListener{UpdateChecker.check(this@MainActivity,true)}
-  }
-  root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(6)})
-  dayBar=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(18),0,dp(12)) };root.addView(dayBar)
-  info=label("",13f,0xFF55D98A.toInt());root.addView(info)
-  val add=Button(this).apply { text="+ Добавить урок";setTextColor(Color.WHITE);setBackgroundColor(0xFF34345A.toInt());setOnClickListener{addLesson()} }
-  root.addView(add,LinearLayout.LayoutParams(-1,dp(50)).apply{topMargin=dp(12)})
-  val scroll=ScrollView(this);list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};scroll.addView(list);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  val hint=label("Удерживай пустое место на экране → Виджеты → School Widget. Виджет можно растягивать за края.",12f,0xFF9999A8.toInt());hint.setPadding(0,dp(12),0,0);root.addView(hint);setContentView(root)
+  val export=glassButton("↓  Экспорт").apply{setOnClickListener{exportBackup()}}
+  val import=glassButton("↑  Импорт").apply{setOnClickListener{importBackup()}}
+  backupRow.addView(export,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})
+  backupRow.addView(import,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(5)})
+  root.addView(backupRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+
+  val updateButton=glassButton("↻  Проверить обновления").apply{setOnClickListener{UpdateChecker.check(this@MainActivity,true)}}
+  root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
+
+  dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(4),0,dp(10))}
+  root.addView(dayBar)
+  info=label("",13f,0xFFB8A9FF.toInt(),true).apply{setPadding(dp(4),dp(4),dp(4),dp(8))}
+  root.addView(info)
+  val add=glassButton("+  Добавить занятие",true).apply{setOnClickListener{addLesson()}}
+  root.addView(add,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(10)})
+
+  val scroll=ScrollView(this).apply{clipToPadding=false}
+  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
+  scroll.addView(list)
+  root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  val hint=label("Добавь School Widget на главный экран: удерживай пустое место → Виджеты → School Widget.",12f,0xFF9EA6BC.toInt()).apply{setPadding(dp(4),dp(10),dp(4),0)}
+  root.addView(hint)
+  setContentView(root)
  }
  private fun render() {
   dayBar.removeAllViews()
-  days.forEachIndexed{idx,name->val d=idx+1;val b=label(name,13f,if(d==selectedDay)Color.WHITE else 0xFFAAAAAA.toInt()).apply{gravity=Gravity.CENTER;setPadding(dp(7),dp(10),dp(7),dp(10));setBackgroundColor(if(d==selectedDay)0xFF41417A.toInt() else 0xFF202027.toInt());setOnClickListener{selectedDay=d;render()}};dayBar.addView(b,LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(3)})}
-  list.removeAllViews();val lessons=data[selectedDay]?:mutableListOf();info.text=if(lessons.isEmpty())"Пока нет уроков на этот день" else "Уроков: ${lessons.size}"
-  lessons.forEachIndexed{idx,l->val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(10),dp(8),dp(10));setBackgroundColor(0xFF1B1B23.toInt())};row.addView(label("${l.start}–${l.end}   ${l.subject}",15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f));val del=label("✕",18f,0xFFFF7777.toInt()).apply{setPadding(dp(12),dp(4),dp(8),dp(4));setOnClickListener{data[selectedDay]?.removeAt(idx);persist();render()}};row.addView(del);list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})}
+  days.forEachIndexed{idx,name->
+   val d=idx+1
+   val selected=d==selectedDay
+   val b=label(name,13f,if(selected)Color.WHITE else 0xFFB5B9C9.toInt(),selected).apply{
+    gravity=Gravity.CENTER
+    background=glassBackground(if(selected)0xAA6554C8.toInt() else 0x22FFFFFF,13f)
+    setPadding(dp(5),dp(11),dp(5),dp(11))
+    setOnClickListener{selectedDay=d;render()}
+   }
+   dayBar.addView(b,LinearLayout.LayoutParams(0,dp(42),1f).apply{marginEnd=dp(4)})
+  }
+  list.removeAllViews()
+  val lessons=data[selectedDay]?:mutableListOf()
+  info.text=if(lessons.isEmpty())"ПОКА НЕТ ЗАНЯТИЙ НА ЭТОТ ДЕНЬ" else "ЗАНЯТИЯ · ${lessons.size}"
+  if(lessons.isEmpty()){
+   val empty=LinearLayout(this).apply{
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
+    setPadding(dp(18),dp(28),dp(18),dp(28))
+    background=glassBackground(0x22FFFFFF,20f)
+   }
+   empty.addView(label("✦",28f,0xFFB8A9FF.toInt(),true).apply{gravity=Gravity.CENTER})
+   empty.addView(label("Свободный день",17f,Color.WHITE,true).apply{gravity=Gravity.CENTER})
+   empty.addView(label("Можно немного передохнуть",13f,0xFFB5B9C9.toInt()).apply{gravity=Gravity.CENTER})
+   list.addView(empty,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  }
+  lessons.forEachIndexed{idx,l->
+   val row=LinearLayout(this).apply{
+    orientation=LinearLayout.HORIZONTAL
+    gravity=Gravity.CENTER_VERTICAL
+    setPadding(dp(14),dp(14),dp(10),dp(14))
+    background=glassBackground(0x25FFFFFF,17f)
+   }
+   val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)0xFF9B83FF.toInt() else 0xFF65708D.toInt(),4f)}
+   row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
+   row.addView(label("${l.start}–${l.end}\n${l.subject}",15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
+   val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
+    setPadding(dp(12),dp(8),dp(8),dp(8))
+    setOnClickListener{data[selectedDay]?.removeAt(idx);persist();render()}
+   }
+   row.addView(del)
+   list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  }
  }
  private fun addLesson() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0)}
