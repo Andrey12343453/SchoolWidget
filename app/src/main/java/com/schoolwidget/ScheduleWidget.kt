@@ -1,17 +1,30 @@
 package com.schoolwidget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import java.text.SimpleDateFormat
+import android.os.SystemClock
 import java.util.Calendar
 import java.util.Locale
 
 class ScheduleWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetClock.schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        WidgetClock.cancel(context)
+        super.onDisabled(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { updateOne(context, manager, it) }
     }
@@ -48,8 +61,8 @@ class ScheduleWidget : AppWidgetProvider() {
             val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
             val schedule = ScheduleStore.load(context)
 
-            val date = SimpleDateFormat("d MMM", Locale("ru", "RU")).format(now.time)
-            views.setTextViewText(R.id.widget_date, "${dayNames[today].uppercase()} · $date")
+            val dateTime = SimpleDateFormat("d MMM · HH:mm", Locale("ru", "RU")).format(now.time)
+            views.setTextViewText(R.id.widget_date, "${dayNames[today].uppercase()} · $dateTime")
 
             var current: Entry? = null
             val future = mutableListOf<Entry>()
@@ -100,9 +113,9 @@ class ScheduleWidget : AppWidgetProvider() {
                 )
 
                 val countdown = if (current != null) {
-                    "идёт ещё ${(toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0)} мин"
+                    "идёт ещё ${formatDuration((toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0))}"
                 } else if (main.dayOffset == 0) {
-                    "через ${(toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0)} мин"
+                    "через ${formatDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
                 } else if (main.dayOffset == 1) {
                     "завтра · ${lesson.start}"
                 } else {
@@ -152,6 +165,25 @@ class ScheduleWidget : AppWidgetProvider() {
             manager.updateAppWidget(id, views)
         }
 
+        private fun formatDuration(totalMinutes: Int): String {
+            val hours = totalMinutes / 60
+            val minutes = totalMinutes % 60
+            if (hours == 0) return "$minutes ${plural(minutes, "минута", "минуты", "минут")}"
+            val hourText = "$hours ${plural(hours, "час", "часа", "часов")}"
+            return if (minutes == 0) hourText
+            else "$hourText $minutes ${plural(minutes, "минута", "минуты", "минут")}"
+        }
+
+        private fun plural(value: Int, one: String, few: String, many: String): String {
+            val n = value % 100
+            return when {
+                n in 11..14 -> many
+                value % 10 == 1 -> one
+                value % 10 in 2..4 -> few
+                else -> many
+            }
+        }
+
         private fun toMinutes(time: String): Int {
             val parts = time.split(":")
             return parts[0].toInt() * 60 + parts[1].toInt()
@@ -180,6 +212,51 @@ class ScheduleWidget : AppWidgetProvider() {
                 value.contains("музык") -> "🎵"
                 else -> "✦"
             }
+        }
+    }
+}
+
+
+/** Keeps the launcher widget synchronized with the phone's local clock. */
+object WidgetClock {
+    private const val ACTION_MINUTE_TICK = "com.schoolwidget.ACTION_MINUTE_TICK"
+    private const val INTERVAL = 60_000L
+
+    fun schedule(context: Context) {
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_MINUTE_TICK)
+        val pending = PendingIntent.getBroadcast(
+            context, 7102, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val nextMinute = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
+        alarm.setInexactRepeating(AlarmManager.RTC, nextMinute, INTERVAL, pending)
+    }
+
+    fun cancel(context: Context) {
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_MINUTE_TICK)
+        val pending = PendingIntent.getBroadcast(
+            context, 7102, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarm.cancel(pending)
+        pending.cancel()
+    }
+
+    fun isMinuteAction(action: String?): Boolean = action == ACTION_MINUTE_TICK
+}
+
+class ClockUpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (WidgetClock.isMinuteAction(intent.action) ||
+            intent.action == Intent.ACTION_TIME_CHANGED ||
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+            intent.action == Intent.ACTION_DATE_CHANGED ||
+            intent.action == Intent.ACTION_BOOT_COMPLETED
+        ) {
+            ScheduleWidget.updateAll(context)
+            WidgetClock.schedule(context)
         }
     }
 }
