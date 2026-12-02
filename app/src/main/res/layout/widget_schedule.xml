@@ -2,18 +2,18 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="horizontal"
-    android:padding="11dp"
+    android:padding="8dp"
     android:background="@drawable/widget_bg">
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.7"
+        android:layout_weight="1.65"
         android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="17dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -24,7 +24,7 @@
                 android:layout_weight="1"
                 android:text="Расписание"
                 android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -32,8 +32,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Сегодня"
-                android:textColor="#AFFFFFFF"
-                android:textSize="9sp" />
+                android:textColor="#CFFFFFFF"
+                android:textSize="8sp" />
         </LinearLayout>
 
         <TextView android:id="@+id/line1" style="@style/WidgetLine" />
@@ -43,34 +43,36 @@
         <TextView android:id="@+id/line5" style="@style/WidgetLine" />
         <TextView android:id="@+id/line6" style="@style/WidgetLine" />
         <TextView android:id="@+id/line7" style="@style/WidgetLine" />
+        <TextView android:id="@+id/line8" style="@style/WidgetLine" />
+        <TextView android:id="@+id/line9" style="@style/WidgetLine" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="0.85"
-        android:layout_marginStart="8dp"
+        android:layout_weight="0.82"
+        android:layout_marginStart="6dp"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:padding="9dp"
+        android:padding="7dp"
         android:background="@drawable/widget_glass_panel">
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="СЛЕДУЮЩИЙ"
-            android:textColor="#AFFFFFFF"
-            android:textSize="8sp"
+            android:text="СЛЕДУЮЩЕЕ"
+            android:textColor="#DFFFFFFF"
+            android:textSize="7sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_next_subject"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="4dp"
             android:text="Алгебра"
             android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textSize="10sp"
             android:textStyle="bold"
             android:maxLines="2"
             android:ellipsize="end" />
@@ -79,10 +81,10 @@
             android:id="@+id/widget_countdown"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
-            android:text="7 МИН"
-            android:textColor="#FF83E6B0"
-            android:textSize="20sp"
+            android:layout_marginTop="6dp"
+            android:text="7 мин"
+            android:textColor="#FF8EF0C0"
+            android:textSize="17sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
@@ -92,7 +94,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="до начала"
-            android:textColor="#AFFFFFFF"
-            android:textSize="9sp" />
+            android:textColor="#CFFFFFFF"
+            android:textSize="8sp" />
     </LinearLayout>
 </LinearLayout>
