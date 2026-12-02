@@ -157,57 +157,9 @@ class MainActivity:Activity() {
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   }
 
-  val summaryDefault=if(lessons.isEmpty()) "Отдыхаем" else lessons.joinToString("   •   "){"${it.start} ${it.subject}"}
-  val summaryPrefs=getSharedPreferences("school_day_summaries",MODE_PRIVATE)
-  val summaryText=summaryPrefs.getString("day_${selectedDay}",null) ?: summaryDefault
-  val summaryHeader=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-  val summaryTitle=label("СТРОКА ДНЯ · ${days[selectedDay-1].uppercase()}",10f,0xFFB8A9FF.toInt(),true)
-  summaryTitle.setPadding(dp(4),dp(18),dp(4),dp(7))
-  summaryHeader.addView(summaryTitle,LinearLayout.LayoutParams(0,-2,1f))
-  val editSummary=label("Изменить",11f,Color.WHITE,true).apply{
-   setPadding(dp(10),dp(7),dp(10),dp(7))
-   background=glassBackground(0x332D344A,12f)
-   setOnClickListener{editDaySummary(selectedDay,summaryDefault)}
-  }
-  summaryHeader.addView(editSummary)
-  list.addView(summaryHeader)
-  val summaryCard=LinearLayout(this).apply{
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER_VERTICAL
-   setPadding(dp(14),dp(13),dp(14),dp(13))
-   background=glassBackground(0x33FFFFFF,16f)
-   setOnClickListener{editDaySummary(selectedDay,summaryDefault)}
-  }
-  val summaryScroll=HorizontalScrollView(this).apply{
-   isHorizontalScrollBarEnabled=false
-   addView(label(summaryText,13f,Color.WHITE,true))
-  }
-  summaryCard.addView(summaryScroll,LinearLayout.LayoutParams(-1,-2))
-  list.addView(summaryCard,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2);bottomMargin=dp(12)})
+
  }
 
- private fun editDaySummary(day:Int,defaultText:String) {
-  val prefs=getSharedPreferences("school_day_summaries",MODE_PRIVATE)
-  val input=EditText(this).apply{
-   setText(prefs.getString("day_${day}",defaultText))
-   hint="Например: Математика • Русский • История"
-   setTextColor(Color.WHITE)
-   setHintTextColor(0xFF88889A.toInt())
-   minLines=2
-   maxLines=4
-  }
-  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(input)}
-  AlertDialog.Builder(this).setTitle("Строка дня · ${days[day-1]}")
-   .setMessage("Эта подпись сохраняется отдельно для каждого дня. Оставь поле пустым, чтобы вернуть автоматический список уроков.")
-   .setView(panel).setNegativeButton("Отмена",null)
-   .setNeutralButton("Авто"){_,_->prefs.edit().remove("day_${day}").apply();render()}
-   .setPositiveButton("Сохранить"){_,_->
-    val value=input.text.toString().trim()
-    if(value.isEmpty()) prefs.edit().remove("day_${day}").apply()
-    else prefs.edit().putString("day_${day}",value).apply()
-    render()
-   }.show()
- }
  private fun showSchedulePhotoMenu() {
   val saved=getSharedPreferences("school_schedule_photo",MODE_PRIVATE).getString("uri",null)
   val choices=if(saved.isNullOrBlank()) arrayOf("Загрузить фотографию") else arrayOf("Посмотреть фотографию","Заменить фотографию","Удалить фотографию")
