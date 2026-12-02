@@ -89,10 +89,9 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
-            // The large left section always highlights the next upcoming lesson.
-            // The right panel independently shows the lesson happening now and the
-            // lesson after the highlighted one, matching the classic widget layout.
-            val main = future.firstOrNull() ?: current
+            // Classic widget behavior: highlight the lesson happening now.
+            // When no lesson is active, highlight the next upcoming lesson.
+            val main = current ?: future.firstOrNull()
             if (main == null) {
                 views.setTextViewText(R.id.widget_title, "СЛЕДУЮЩИЙ УРОК")
                 views.setTextViewText(R.id.widget_icon, "✦")
@@ -106,16 +105,19 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_later_time, "Больше занятий нет")
             } else {
                 val lesson = main.lesson
-                views.setTextViewText(R.id.widget_title, "СЛЕДУЮЩИЙ УРОК")
+                views.setTextViewText(
+                    R.id.widget_title,
+                    if (current != null) "ТЕКУЩЕЕ ЗАНЯТИЕ" else "СЛЕДУЮЩИЙ УРОК"
+                )
                 views.setTextViewText(R.id.widget_icon, iconFor(lesson.subject))
                 views.setTextViewText(R.id.widget_next_subject, cleanName(lesson.subject))
                 views.setTextViewText(R.id.widget_next_day, schoolType(lesson.subject))
                 views.setTextViewText(R.id.widget_main_time, "${lesson.start} — ${lesson.end}")
 
-                val countdown = if (future.isNotEmpty()) {
-                    "через ${formatDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
+                val countdown = if (current != null) {
+                    "идёт ещё ${formatDuration((toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0))}"
                 } else {
-                    "сейчас идёт занятие"
+                    "через ${formatDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
                 }
                 views.setTextViewText(R.id.widget_countdown, countdown)
 
@@ -128,7 +130,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     current?.let { "до ${it.lesson.end}" } ?: "Занятий сейчас нет"
                 )
 
-                val later = future.getOrNull(1)
+                val later = future.getOrNull(if (current != null) 0 else 1)
                 if (later != null) {
                     views.setTextViewText(R.id.widget_later_subject, cleanName(later.lesson.subject))
                     views.setTextViewText(
