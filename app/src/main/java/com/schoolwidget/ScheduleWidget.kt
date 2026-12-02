@@ -125,7 +125,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 )
                 views.setTextViewText(
                     R.id.widget_now_time,
-                    current?.let { "до ${it.lesson.end} · каб. ${it.lesson.room}" } ?: "Занятий сейчас нет"
+                    current?.let { "до ${it.lesson.end}" } ?: "Занятий сейчас нет"
                 )
 
                 val later = future.getOrNull(1)
@@ -133,7 +133,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_later_subject, cleanName(later.lesson.subject))
                     views.setTextViewText(
                         R.id.widget_later_time,
-                        "${later.lesson.start} — ${later.lesson.end} · каб. ${later.lesson.room}"
+                        "${later.lesson.start} — ${later.lesson.end}"
                     )
                 } else {
                     views.setTextViewText(R.id.widget_later_subject, "На сегодня всё")
