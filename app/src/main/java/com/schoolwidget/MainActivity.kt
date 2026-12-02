@@ -18,6 +18,7 @@ class MainActivity:Activity() {
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
  private var appAccent=0xFF9B83FF.toInt()
  private var appGlassOpacity=42
+ private var appGlassEnabled=true
  private var appBackground=0
  private var appCompact=false
  private var appCornerStyle=1
@@ -47,6 +48,7 @@ class MainActivity:Activity() {
   val p=getSharedPreferences("school_app_appearance",MODE_PRIVATE)
   appAccent=p.getInt("accent",0xFF9B83FF.toInt())
   appGlassOpacity=p.getInt("glass",42).coerceIn(15,85)
+  appGlassEnabled=p.getBoolean("app_glass_enabled",true)
   appBackground=p.getInt("background",0).coerceIn(0,2)
   appCompact=p.getBoolean("compact",false)
   appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
@@ -58,6 +60,10 @@ class MainActivity:Activity() {
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
+  if(!appGlassEnabled) {
+   val solid=if(appBackground==1) 0xFF172A38.toInt() else if(appBackground==2) 0xFF291D3A.toInt() else 0xFF202638.toInt()
+   return android.graphics.drawable.GradientDrawable().apply { setColor(solid); cornerRadius=dp(radius.toInt()).toFloat() }
+  }
   val baseAlpha=Color.alpha(fill)
   val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
   val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
@@ -438,6 +444,9 @@ class MainActivity:Activity() {
   panel.addView(heading("СВОЙ ЦВЕТ · ЦВЕТОВОЙ КРУГ"))
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
   wheel.onColorChanged={c->appAccent=c;refreshPreview()}
+  panel.addView(heading("ЭФФЕКТЫ ПРИЛОЖЕНИЯ"))
+  val appGlassSwitch=Switch(this).apply { text="Жидкое стекло в приложении";setTextColor(Color.WHITE);isChecked=appGlassEnabled }
+  panel.addView(appGlassSwitch)
   panel.addView(heading("ПРОЗРАЧНОСТЬ СТЕКЛА"))
   val glassValue=label("$appGlassOpacity%",13f,Color.WHITE,true)
   val glassSlider=SeekBar(this).apply{max=70;progress=appGlassOpacity-15;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
@@ -464,7 +473,8 @@ class MainActivity:Activity() {
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    appBackground=(bgGroup.checkedRadioButtonId-5000).coerceIn(0,2)
    appCompact=compactSwitch.isChecked
-   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).apply()
+   appGlassEnabled=appGlassSwitch.isChecked
+   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).apply()
    buildUi();render();dialog.dismiss()
   }}
   dialog.show()
