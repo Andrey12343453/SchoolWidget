@@ -25,6 +25,15 @@ class ColorWheelView(context: Context, initialColor: Int) : View(context) {
     private var radius = 0f
     private var hue = run { val hsv = FloatArray(3); Color.colorToHSV(initialColor, hsv); hsv[0] }
     init { isClickable = true; contentDescription = "Круговой выбор цвета" }
+    fun setSelectedColorFromOutside(color: Int) {
+        selectedColor = color
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        hue = hsv[0]
+        hasUserSelection = true
+        centerPaint.color = color
+        invalidate()
+    }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas); cx = width / 2f; cy = height / 2f; radius = min(width, height) * 0.39f
         if (radius <= 0f) return

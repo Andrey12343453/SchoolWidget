@@ -125,7 +125,7 @@ class MainActivity:Activity() {
    preview.alpha=1f
   }
   names.forEachIndexed{index,name->
-   val chip=TextView(this).apply{text="●";textSize=20f;gravity=Gravity.CENTER;setTextColor(colors[index]);setPadding(dp(8),dp(6),dp(8),dp(6));contentDescription=name;setOnClickListener{selectedTheme=keys[index];customChosen=false;refreshPreview();swatches.children.forEachIndexed{idx,v->v.alpha=if(idx==index)1f else 0.55f}}}
+   val chip=TextView(this).apply{text="●";textSize=20f;gravity=Gravity.CENTER;setTextColor(colors[index]);setPadding(dp(8),dp(6),dp(8),dp(6));contentDescription=name;setOnClickListener{selectedTheme=keys[index];selectedColor=colors[index];customChosen=false;refreshPreview();for(i in 0 until swatches.childCount){swatches.getChildAt(i).alpha=if(i==index)1f else 0.55f}}}
    swatches.addView(chip,LinearLayout.LayoutParams(0,dp(46),1f))
    chip.alpha=if(selectedTheme==keys[index]&&!customChosen)1f else 0.55f
   }
