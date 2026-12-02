@@ -6,12 +6,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
-import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 object UpdateChecker {
-    private const val API = "https://api.github.com/repos/Andrey12343453/SchoolWidget/releases?per_page=100"
+    private const val API = "https://api.github.com/repos/Andrey12343453/SchoolWidget/releases/latest"
 
     fun check(context: Context, manual: Boolean) {
         Thread {
@@ -26,15 +26,11 @@ object UpdateChecker {
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
 
-                val releases = JSONArray(response)
-                var release: org.json.JSONObject? = null
-                for (i in 0 until releases.length()) {
-                    val candidate = releases.getJSONObject(i)
-                    if (candidate.optString("tag_name").startsWith(prefix) && !candidate.optBoolean("draft", false) && !candidate.optBoolean("prerelease", false)) {
-                        release = candidate
-                        break
-                    }
-                }
+                val candidate = JSONObject(response)
+                val release: org.json.JSONObject? =
+                    if (candidate.optString("tag_name").startsWith(prefix) &&
+                        !candidate.optBoolean("draft", false) &&
+                        !candidate.optBoolean("prerelease", false)) candidate else null
 
                 val selectedRelease = release
                 val tag = selectedRelease?.optString("tag_name").orEmpty()
