@@ -52,7 +52,7 @@ object UpdateChecker {
                             .setMessage("Новая версия 1.0." + latestCode + " (установлена 1.0." + currentCode + ").\n\n" +
                                 notes.ifBlank { "Исправления и улучшения приложения." })
                             .setNegativeButton("Позже", null)
-                            .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl, tag) }
+                            .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl!!, tag) }
                             .show()
                     }
                 } else if (manual) {
