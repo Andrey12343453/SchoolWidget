@@ -45,33 +45,39 @@ object UpdateChecker {
 
                 if (latestCode > currentCode && !apkUrl.isNullOrBlank()) {
                     val notes = release.optString("body").take(1000)
-                    (context as? android.app.Activity)?.runOnUiThread {
-                        if (context.isFinishing || context.isDestroyed) return@runOnUiThread
-                        AlertDialog.Builder(context)
+                    val activity = context as? android.app.Activity
+                    activity?.runOnUiThread {
+                        val host = activity ?: return@runOnUiThread
+                        if (host.isFinishing || host.isDestroyed) return@runOnUiThread
+                        AlertDialog.Builder(host)
                             .setTitle("Доступно обновление")
                             .setMessage("Новая версия 1.0." + latestCode + " (установлена 1.0." + currentCode + ").\n\n" +
                                 notes.ifBlank { "Исправления и улучшения приложения." })
                             .setNegativeButton("Позже", null)
-                            .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl!!, tag) }
+                            .setPositiveButton("Скачать и установить") { _, _ -> download(host, apkUrl!!, tag) }
                             .show()
                     }
                 } else if (manual) {
-                    (context as? android.app.Activity)?.runOnUiThread {
-                        if (context.isFinishing || context.isDestroyed) return@runOnUiThread
+                    val activity = context as? android.app.Activity
+                    activity?.runOnUiThread {
+                        val host = activity ?: return@runOnUiThread
+                        if (host.isFinishing || host.isDestroyed) return@runOnUiThread
                         val message = when {
                             latestCode == 0 -> "Не удалось определить номер последней версии. Попробуй позже."
                             apkUrl.isNullOrBlank() -> "Релиз найден, но APK-файл пока не опубликован."
                             latestCode > currentCode -> "Обновление найдено, но ссылка на APK недоступна."
                             else -> "Установлена версия 1.0." + currentCode + ".\nПоследняя версия: 1.0." + latestCode + ".\n\nУ тебя установлена последняя версия."
                         }
-                        AlertDialog.Builder(context).setTitle("Проверка обновлений").setMessage(message)
+                        AlertDialog.Builder(host).setTitle("Проверка обновлений").setMessage(message)
                             .setPositiveButton("ОК", null).show()
                     }
                 }
             } catch (e: Exception) {
-                if (manual) (context as? android.app.Activity)?.runOnUiThread {
-                    if (context.isFinishing || context.isDestroyed) return@runOnUiThread
-                    AlertDialog.Builder(context)
+                if (manual) val activity = context as? android.app.Activity
+                    activity?.runOnUiThread {
+                        val host = activity ?: return@runOnUiThread
+                    if (host.isFinishing || host.isDestroyed) return@runOnUiThread
+                    AlertDialog.Builder(host)
                         .setTitle("Не удалось проверить обновления")
                         .setMessage("Ошибка связи с GitHub: " + (e.message ?: "неизвестная ошибка") + "\n\nПроверь интернет и попробуй ещё раз.")
                         .setPositiveButton("ОК", null).show()
