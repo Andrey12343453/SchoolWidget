@@ -97,7 +97,7 @@ class MainActivity:Activity() {
   var customChosen=selectedTheme=="custom"
   if(!customChosen) selectedColor=colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
   var glassEnabled=prefs.getBoolean("widget_glass",true)
-  var textSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
+  var selectedTextSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
   fun rounded(view:android.view.View,color:Int,radius:Float=18f) {
    val d=android.graphics.drawable.GradientDrawable();d.setColor(color);d.cornerRadius=dp(radius.toInt()).toFloat();view.background=d
   }
@@ -149,7 +149,7 @@ class MainActivity:Activity() {
   panel.addView(section("РАЗМЕР ТЕКСТА"))
   val sizeGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
   arrayOf("Маленький","Обычный","Крупный").forEachIndexed{index,name->
-   sizeGroup.addView(RadioButton(this).apply{text=name;textSize=11f;setTextColor(Color.WHITE);id=3000+index;isChecked=index==textSize;buttonTintList=android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())})
+   sizeGroup.addView(RadioButton(this).apply{text=name;textSize=11f;setTextColor(Color.WHITE);id=3000+index;isChecked=index==selectedTextSize;buttonTintList=android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())})
   }
   panel.addView(sizeGroup)
   val scroll=ScrollView(this).apply{isFillViewport=false;addView(panel)}
