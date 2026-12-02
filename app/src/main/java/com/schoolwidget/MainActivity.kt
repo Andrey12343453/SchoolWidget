@@ -21,7 +21,8 @@ class MainActivity:Activity() {
  private var appBackground=0
  private var appCompact=false
  private var appCornerStyle=1
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
+ private var updateChannel="shared"
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); updateChannel=getSharedPreferences("school_update_settings",MODE_PRIVATE).getString("channel","shared") ?: "shared"; window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this) }
  private fun requestClockPermissionIfNeeded() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -89,7 +90,10 @@ class MainActivity:Activity() {
   root.addView(appearance,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
 
   val updateButton=glassButton("↻  Проверить обновления").apply{setOnClickListener{UpdateChecker.check(this@MainActivity,true)}}
-  root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
+  root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+
+  val channelButton=glassButton("⇄  Канал обновлений: "+if(updateChannel=="personal")"Личный" else "Общий").apply{setOnClickListener{showUpdateChannelSettings()}}
+  root.addView(channelButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
 
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(4),0,dp(10))}
   root.addView(dayBar)
@@ -160,6 +164,23 @@ class MainActivity:Activity() {
   panel.addView(subject);panel.addView(start);panel.addView(end)
   AlertDialog.Builder(this).setTitle("Новый урок").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim();if(n.isNotEmpty()&&valid(s)&&valid(e)&&s<e){data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(n,s,e));data[selectedDay]=data[selectedDay]!!.sortedBy{it.start}.toMutableList();persist();render()}else Toast.makeText(this,"Проверь название и время ЧЧ:ММ",Toast.LENGTH_LONG).show()}.show()
  }
+ private fun showUpdateChannelSettings() {
+  val options=arrayOf("Личный — обновления только на этом телефоне","Общий — обновления для тебя и друга")
+  val selected=if(updateChannel=="personal")0 else 1
+  AlertDialog.Builder(this)
+   .setTitle("Канал стабильных обновлений")
+   .setSingleChoiceItems(options,selected){dialog,which->
+    updateChannel=if(which==0)"personal" else "shared"
+    getSharedPreferences("school_update_settings",MODE_PRIVATE).edit().putString("channel",updateChannel).apply()
+    dialog.dismiss()
+    buildUi()
+    render()
+    Toast.makeText(this,if(updateChannel=="personal")"Выбран личный канал" else "Выбран общий канал",Toast.LENGTH_SHORT).show()
+   }
+   .setNegativeButton("Отмена",null)
+   .show()
+ }
+
  private fun showWidgetSettings() {
   val prefs=getSharedPreferences("school_widget_prefs", MODE_PRIVATE)
   val names=arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
