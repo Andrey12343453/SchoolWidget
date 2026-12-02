@@ -18,6 +18,13 @@ class MainActivity:Activity() {
  private fun buildUi() {
   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(20),dp(18),dp(18));setBackgroundColor(Color.rgb(11,11,16)) }
   root.addView(label("School Widget",27f,Color.WHITE,true));root.addView(label("Твоё расписание — всегда на главном экране",13f,0xFFAAAABB.toInt()))
+  val settings=Button(this).apply {
+   text="⚙ Настроить виджет"
+   setTextColor(Color.WHITE)
+   setBackgroundColor(0xFF34345A.toInt())
+   setOnClickListener{showWidgetSettings()}
+  }
+  root.addView(settings,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(12)})
   dayBar=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(18),0,dp(12)) };root.addView(dayBar)
   info=label("",13f,0xFF55D98A.toInt());root.addView(info)
   val add=Button(this).apply { text="+ Добавить урок";setTextColor(Color.WHITE);setBackgroundColor(0xFF34345A.toInt());setOnClickListener{addLesson()} }
@@ -39,6 +46,49 @@ class MainActivity:Activity() {
   panel.addView(subject);panel.addView(start);panel.addView(end)
   AlertDialog.Builder(this).setTitle("Новый урок").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim();if(n.isNotEmpty()&&valid(s)&&valid(e)&&s<e){data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(n,s,e));data[selectedDay]=data[selectedDay]!!.sortedBy{it.start}.toMutableList();persist();render()}else Toast.makeText(this,"Проверь название и время ЧЧ:ММ",Toast.LENGTH_LONG).show()}.show()
  }
+ private fun showWidgetSettings() {
+  val prefs=getSharedPreferences("school_widget_prefs", MODE_PRIVATE)
+  val names= arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
+  val keys= arrayOf("amber","blue","purple","emerald","graphite")
+  val current=prefs.getString("widget_theme","amber") ?: "amber"
+  val selected=keys.indexOf(current).coerceAtLeast(0)
+  val panel=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(20),dp(8),dp(20),dp(4))
+  }
+  panel.addView(label("ЦВЕТ ВИДЖЕТА",12f,0xFF888899.toInt(),true))
+  val group=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+  names.forEachIndexed{index,name->
+   val radio=RadioButton(this).apply{
+    text=name
+    textSize=15f
+    setTextColor(Color.WHITE)
+    id=1000+index
+    isChecked=index==selected
+   }
+   group.addView(radio)
+  }
+  panel.addView(group)
+  val glass=CheckBox(this).apply{
+   text="Жидкое стекло"
+   textSize=15f
+   setTextColor(Color.WHITE)
+   isChecked=prefs.getBoolean("widget_glass",true)
+  }
+  panel.addView(glass)
+  panel.addView(label("Выключи стекло, чтобы получить более матовый и спокойный фон.",12f,0xFF9999A8.toInt()))
+  AlertDialog.Builder(this)
+   .setTitle("Кастомизация виджета")
+   .setView(panel)
+   .setNegativeButton("Отмена",null)
+   .setPositiveButton("Применить"){_,_->
+    val index=(group.checkedRadioButtonId-1000).coerceIn(0,keys.lastIndex)
+    prefs.edit().putString("widget_theme",keys[index]).putBoolean("widget_glass",glass.isChecked).apply()
+    ScheduleWidget.updateAll(this)
+    Toast.makeText(this,"Внешний вид виджета обновлён",Toast.LENGTH_SHORT).show()
+   }.show()
+ }
+
  private fun valid(v:String)=Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(v)
  private fun persist(){ScheduleStore.save(this,data.mapValues{it.value.toList()})}
 }
