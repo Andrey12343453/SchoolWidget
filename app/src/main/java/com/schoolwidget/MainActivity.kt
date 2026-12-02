@@ -57,18 +57,26 @@ class MainActivity:Activity() {
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
- private fun glassBackground(fill:Int=0x44FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
+ private fun glassBackground(fill:Int=0x44FFFFFF,radius:Float=20f):android.graphics.drawable.Drawable {
   val baseAlpha=Color.alpha(fill)
   val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(12,205)
   val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
   val bottom=Color.argb((alpha*0.42f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill))
-  return android.graphics.drawable.GradientDrawable(
+  val base=android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
    intArrayOf(Color.argb((alpha*1.22f).toInt().coerceAtMost(235),Color.red(fill),Color.green(fill),Color.blue(fill)),c,bottom)
   ).apply {
    cornerRadius=dp(radius.toInt()).toFloat()
    setStroke(dp(1),0x99FFFFFF.toInt())
   }
+  val gloss=android.graphics.drawable.GradientDrawable(
+   android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+   intArrayOf(0x55FFFFFF,0x1CFFFFFF,0x00FFFFFF)
+  ).apply {
+   cornerRadius=dp(radius.toInt()).toFloat()
+   setStroke(dp(1),0x66FFFFFF)
+  }
+  return android.graphics.drawable.LayerDrawable(arrayOf(base,gloss))
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
