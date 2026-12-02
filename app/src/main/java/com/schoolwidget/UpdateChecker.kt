@@ -57,7 +57,7 @@ object UpdateChecker {
                     (context as? android.app.Activity)?.runOnUiThread {
                         AlertDialog.Builder(context)
                             .setTitle("Доступно обновление")
-                            .setMessage("Новая версия " + tag.substringAfter("-v") + " (" + channelLabel(channel) + ").\\n\\n" +
+                            .setMessage("Новая версия " + tag.substringAfter("-v") + " (" + channelLabel(channel) + ").\n\n" +
                                 (notes.ifBlank { "Исправления и улучшения приложения." }))
                             .setNegativeButton("Позже", null)
                             .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl!!, tag) }
