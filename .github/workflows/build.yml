@@ -1,8 +1,15 @@
 name: Build School Widget APK
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
+    inputs:
+      channel:
+        description: "Канал стабильного обновления"
+        required: true
+        type: choice
+        default: shared
+        options:
+          - personal
+          - shared
 
 permissions:
   contents: write
@@ -66,9 +73,12 @@ jobs:
       - name: Publish update release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: School Widget 1.0.${{ github.run_number }}
+          tag_name: schoolwidget-${{ inputs.channel }}-v1.0.${{ github.run_number }}
+          name: School Widget ${{ inputs.channel }} 1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          body: |
+            Канал обновлений: ${{ inputs.channel }}
+            Тип: стабильный релиз
+          make_latest: false
           files: app/build/outputs/apk/release/app-release.apk
-          make_latest: true
