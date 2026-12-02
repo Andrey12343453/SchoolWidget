@@ -18,8 +18,8 @@ class ScheduleWidget : AppWidgetProvider() {
 
     companion object {
         private val lines = intArrayOf(
-            R.id.line1, R.id.line2, R.id.line3, R.id.line4,
-            R.id.line5, R.id.line6, R.id.line7
+            R.id.line1, R.id.line2, R.id.line3, R.id.line4, R.id.line5,
+            R.id.line6, R.id.line7, R.id.line8, R.id.line9
         )
 
         fun updateAll(context: Context) {
@@ -40,29 +40,37 @@ class ScheduleWidget : AppWidgetProvider() {
                 Calendar.SATURDAY -> 6
                 else -> 7
             }
-            val names = arrayOf("", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")
+            val names = arrayOf(
+                "", "Понедельник", "Вторник", "Среда",
+                "Четверг", "Пятница", "Суббота", "Воскресенье"
+            )
             val date = SimpleDateFormat("d MMM", Locale("ru")).format(calendar.time)
             views.setTextViewText(R.id.widget_date, "${names[day]}, $date")
 
-            val lessons = ScheduleStore.load(context)[day].orEmpty()
+            val lessons = ScheduleStore.load(context)[day].orEmpty().sortedBy { it.start }
             lines.forEachIndexed { index, viewId ->
                 val lesson = lessons.getOrNull(index)
-                views.setTextViewText(viewId, lesson?.let { "${it.start}  ${it.subject}" } ?: "")
+                val line = lesson?.let { "${it.start}  ${it.subject}" } ?: ""
+                views.setTextViewText(viewId, line)
             }
 
-            val nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-            val current = lessons.firstOrNull { nowMinutes < toMinutes(it.end) }
+            val nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 +
+                calendar.get(Calendar.MINUTE)
+            val next = lessons.firstOrNull { nowMinutes < toMinutes(it.end) }
 
-            if (current == null) {
-                views.setTextViewText(R.id.widget_next_subject, "Уроки закончились")
+            if (next == null) {
+                views.setTextViewText(
+                    R.id.widget_next_subject,
+                    if (lessons.isEmpty()) "Сегодня свободно" else "Занятия закончились"
+                )
                 views.setTextViewText(R.id.widget_countdown, if (lessons.isEmpty()) "—" else "✓")
                 views.setTextViewText(R.id.widget_countdown_label, "на сегодня")
             } else {
-                val start = toMinutes(current.start)
-                val end = toMinutes(current.end)
-                views.setTextViewText(R.id.widget_next_subject, current.subject)
+                val start = toMinutes(next.start)
+                val end = toMinutes(next.end)
+                views.setTextViewText(R.id.widget_next_subject, next.subject.removePrefix("♫ "))
                 if (nowMinutes < start) {
-                    views.setTextViewText(R.id.widget_countdown, "${start - nowMinutes} МИН")
+                    views.setTextViewText(R.id.widget_countdown, "${start - nowMinutes} мин")
                     views.setTextViewText(R.id.widget_countdown_label, "до начала")
                 } else {
                     views.setTextViewText(R.id.widget_countdown, "СЕЙЧАС")
