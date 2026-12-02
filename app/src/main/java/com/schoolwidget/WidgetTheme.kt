@@ -27,6 +27,14 @@ object WidgetTheme {
         views.setInt(R.id.widget_side_panel, "setBackgroundResource", resources[offset + 1])
         views.setInt(R.id.widget_icon, "setBackgroundResource", resources[offset + 2])
 
+        // Clear any tint left by the custom-color mode before applying a preset.
+        // Otherwise Android keeps tinting the preset drawable with the previously chosen custom color.
+        if (key != "custom" && Build.VERSION.SDK_INT >= 31) {
+            views.setColorStateList(R.id.widget_root, "setBackgroundTintList", null)
+            views.setColorStateList(R.id.widget_side_panel, "setBackgroundTintList", null)
+            views.setColorStateList(R.id.widget_icon, "setBackgroundTintList", null)
+        }
+
         if (key == "custom") {
             val color = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
             val alpha = if (glass) 150 else 255
