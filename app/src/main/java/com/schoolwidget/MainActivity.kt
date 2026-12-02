@@ -88,16 +88,12 @@ class MainActivity:Activity() {
   }
   panel.addView(group)
   panel.addView(label("СВОЙ ЦВЕТ",12f,0xFF888899.toInt(),true))
-  val customColor=EditText(this).apply {
-   hint="#RRGGBB, например #7C4DFF"
-   setSingleLine()
-   setTextColor(Color.WHITE)
-   setHintTextColor(0xFF888899.toInt())
-   setText(prefs.getString("widget_custom_color",""))
-   setPadding(dp(12),dp(10),dp(12),dp(10))
-   setBackgroundColor(0xFF252530.toInt())
-  }
-  panel.addView(customColor,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(5);bottomMargin=dp(8)})
+  val savedCustom=prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
+  val colorWheel=ColorWheelView(this,savedCustom)
+  panel.addView(colorWheel,LinearLayout.LayoutParams(-1,dp(230)).apply{topMargin=dp(8);bottomMargin=dp(8)})
+  val colorPreview=label("Выбранный цвет",13f,Color.WHITE,true).apply{gravity=Gravity.CENTER;setPadding(dp(8),dp(10),dp(8),dp(10));setBackgroundColor(savedCustom)}
+  colorWheel.onColorChanged={color->colorPreview.setBackgroundColor(color);colorPreview.text=String.format("#%06X",0xFFFFFF and color)}
+  panel.addView(colorPreview,LinearLayout.LayoutParams(-1,dp(42)))
   val glass=CheckBox(this).apply{
    text="Жидкое стекло"
    textSize=15f
@@ -126,18 +122,10 @@ class MainActivity:Activity() {
    .setView(panel)
    .setNegativeButton("Отмена",null)
    .setPositiveButton("Применить"){_,_->
-    val typedColor=customColor.text.toString().trim()
     val editor=prefs.edit()
-    if(typedColor.isNotEmpty()) {
-     try {
-      val parsed=Color.parseColor(if(typedColor.startsWith("#")) typedColor else "#$typedColor")
-      editor.putString("widget_theme","custom")
-       .putString("widget_custom_color",if(typedColor.startsWith("#")) typedColor else "#$typedColor")
-       .putInt("widget_custom_color_value",parsed)
-     } catch(_:IllegalArgumentException) {
-      Toast.makeText(this,"Введи цвет в формате #RRGGBB",Toast.LENGTH_LONG).show()
-      return@setPositiveButton
-     }
+    if(colorWheel.hasUserSelection) {
+     val chosen=colorWheel.selectedColor
+     editor.putString("widget_theme","custom").putString("widget_custom_color",String.format("#%06X",0xFFFFFF and chosen)).putInt("widget_custom_color_value",chosen)
     } else {
      val index=(group.checkedRadioButtonId-1000).coerceIn(0,keys.lastIndex)
      editor.putString("widget_theme",keys[index])
