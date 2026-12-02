@@ -3,13 +3,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="horizontal"
-    android:padding="9dp"
+    android:padding="8dp"
     android:background="@drawable/widget_bg">
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.65"
+        android:layout_weight="1.55"
         android:orientation="vertical"
         android:gravity="center_vertical"
         android:paddingStart="8dp"
@@ -28,7 +28,7 @@
                 android:layout_weight="1"
                 android:text="СЛЕДУЮЩИЙ УРОК"
                 android:textColor="#FFFFE8C0"
-                android:textSize="13sp"
+                android:textSize="9sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.08" />
 
@@ -39,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:text="ПОНЕДЕЛЬНИК"
                 android:textColor="#E8FFF1D8"
-                android:textSize="10sp"
+                android:textSize="8sp"
                 android:maxLines="1" />
         </LinearLayout>
 
@@ -52,13 +52,13 @@
 
             <TextView
                 android:id="@+id/widget_icon"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:gravity="center"
                 android:background="@drawable/widget_icon_glass"
                 android:text="♫"
                 android:textColor="#FFFFE9B8"
-                android:textSize="27sp"
+                android:textSize="23sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -74,7 +74,7 @@
                     android:layout_height="wrap_content"
                     android:text="Оркестр"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="16sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
                     android:maxLines="1"
                     android:ellipsize="end" />
@@ -113,7 +113,7 @@
             android:layout_marginTop="3dp"
             android:text="через 24 мин"
             android:textColor="#FFFFD98A"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:maxLines="1" />
 
@@ -161,7 +161,7 @@
                 android:layout_marginStart="6dp"
                 android:text="СЕЙЧАС"
                 android:textColor="#FFFFE4A5"
-                android:textSize="13sp"
+                android:textSize="9sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.06" />
         </LinearLayout>
@@ -173,7 +173,7 @@
             android:layout_marginTop="5dp"
             android:text="Свободное время"
             android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
@@ -184,7 +184,7 @@
             android:layout_height="wrap_content"
             android:text="Занятий сейчас нет"
             android:textColor="#E8FFE8D0"
-            android:textSize="10sp"
+            android:textSize="8sp"
             android:maxLines="1"
             android:ellipsize="end" />
 
