@@ -93,7 +93,7 @@ class ScheduleWidget : AppWidgetProvider() {
             if (main == null) {
                 views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ")
                 views.setTextViewText(R.id.widget_icon, "✦")
-                views.setTextViewText(R.id.widget_next_subject, "Сегодня занятий больше нет")
+                views.setTextViewText(R.id.widget_next_subject, "Отдыхаем")
                 views.setTextViewText(R.id.widget_next_day, if (beforeMorningSwitch) "Новое расписание появится в 06:00" else "Все занятия на сегодня завершены")
                 views.setTextViewText(R.id.widget_main_time, "—")
                 views.setTextViewText(R.id.widget_countdown, if (beforeMorningSwitch) "Расписание на сегодня — в 06:00" else "Следующее расписание — завтра в 06:00")
