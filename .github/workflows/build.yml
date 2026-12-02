@@ -1,4 +1,5 @@
 name: Build School Widget APK
+# Rebuild after settings version display update
 on:
   push:
     branches: [ main ]
