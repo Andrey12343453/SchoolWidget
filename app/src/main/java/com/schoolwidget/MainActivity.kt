@@ -57,26 +57,14 @@ class MainActivity:Activity() {
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
- private fun glassBackground(fill:Int=0x44FFFFFF,radius:Float=20f):android.graphics.drawable.Drawable {
+ private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
   val baseAlpha=Color.alpha(fill)
-  val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(12,205)
+  val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
   val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
-  val bottom=Color.argb((alpha*0.42f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill))
-  val base=android.graphics.drawable.GradientDrawable(
+  return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-   intArrayOf(Color.argb((alpha*1.22f).toInt().coerceAtMost(235),Color.red(fill),Color.green(fill),Color.blue(fill)),c,bottom)
-  ).apply {
-   cornerRadius=dp(radius.toInt()).toFloat()
-   setStroke(dp(1),0x99FFFFFF.toInt())
-  }
-  val gloss=android.graphics.drawable.GradientDrawable(
-   android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-   intArrayOf(0x55FFFFFF,0x1CFFFFFF,0x00FFFFFF)
-  ).apply {
-   cornerRadius=dp(radius.toInt()).toFloat()
-   setStroke(dp(1),0x66FFFFFF)
-  }
-  return android.graphics.drawable.LayerDrawable(arrayOf(base,gloss))
+   intArrayOf(c,Color.argb((alpha*0.58f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill)))
+  ).apply { cornerRadius=dp(radius.toInt()).toFloat(); setStroke(dp(1),0x66FFFFFF) }
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
@@ -120,17 +108,19 @@ class MainActivity:Activity() {
   showTab(currentTab)
  }
  private fun showTab(tab:Int) {
+  val previousTab=currentTab
   currentTab=tab.coerceIn(0,2)
+  val direction=if(currentTab>=previousTab) 1 else -1
   val page=when(currentTab) {
    1 -> buildWidgetPage()
    2 -> buildSettingsPage()
    else -> buildSchedulePage()
   }
   page.alpha=0f
-  page.translationY=dp(12).toFloat()
+  page.translationX=dp(26*direction).toFloat()
   pageHost.removeAllViews()
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
-  page.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+  page.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
   bottomBar.removeAllViews()
   val items=listOf("Расписание" to "▦","Виджет" to "◈","Настройки" to "⚙")
   items.forEachIndexed { index,item ->
@@ -142,11 +132,16 @@ class MainActivity:Activity() {
     setPadding(dp(3),dp(5),dp(3),dp(4))
     isClickable=true
     isFocusable=true
+    alpha=if(active) 0f else 0.72f
+    scaleX=if(active) 0.88f else 1f
+    scaleY=if(active) 0.88f else 1f
+    translationY=if(active) dp(8).toFloat() else 0f
     setOnClickListener { if(currentTab!=index) showTab(index) }
    }
    nav.addView(label(item.second,19f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),true).apply{gravity=Gravity.CENTER})
    nav.addView(label(item.first,10f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),active).apply{gravity=Gravity.CENTER})
    bottomBar.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(3);marginEnd=dp(3)})
+   if(active) nav.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(230).setInterpolator(android.view.animation.OvershootInterpolator(1.15f)).start()
   }
  }
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
