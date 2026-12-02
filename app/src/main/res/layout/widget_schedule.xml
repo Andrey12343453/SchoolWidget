@@ -8,12 +8,15 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.65"
-        android:orientation="vertical">
+        android:layout_weight="1.55"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="4dp">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="17dp"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -22,79 +25,202 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Расписание"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:text="СЛЕДУЮЩИЙ УРОК"
+                android:textColor="#FFFFE8C0"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.08" />
 
             <TextView
                 android:id="@+id/widget_date"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Сегодня"
-                android:textColor="#CFFFFFFF"
-                android:textSize="8sp" />
+                android:text="ПОНЕДЕЛЬНИК"
+                android:textColor="#E8FFF1D8"
+                android:textSize="8sp"
+                android:maxLines="1" />
         </LinearLayout>
 
-        <TextView android:id="@+id/line1" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line2" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line3" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line4" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line5" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line6" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line7" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line8" style="@style/WidgetLine" />
-        <TextView android:id="@+id/line9" style="@style/WidgetLine" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="0.82"
-        android:layout_marginStart="6dp"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:padding="7dp"
-        android:background="@drawable/widget_glass_panel">
-
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="СЛЕДУЮЩЕЕ"
-            android:textColor="#DFFFFFFF"
-            android:textSize="7sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_icon"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:gravity="center"
+                android:background="@drawable/widget_icon_glass"
+                android:text="♫"
+                android:textColor="#FFFFE9B8"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="9dp">
+
+                <TextView
+                    android:id="@+id/widget_next_subject"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Оркестр"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:id="@+id/widget_next_day"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Музыкальная школа"
+                    android:textColor="#E8FFE7C0"
+                    android:textSize="8sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/widget_next_subject"
+            android:id="@+id/widget_main_time"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Алгебра"
+            android:layout_marginTop="7dp"
+            android:text="18:00 — 20:00"
             android:textColor="#FFFFFFFF"
-            android:textSize="10sp"
+            android:textSize="23sp"
             android:textStyle="bold"
-            android:maxLines="2"
+            android:fontFamily="sans"
+            android:letterSpacing="-0.025"
+            android:maxLines="1"
+            android:includeFontPadding="false"
             android:ellipsize="end" />
 
         <TextView
             android:id="@+id/widget_countdown"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="7 мин"
-            android:textColor="#FF8EF0C0"
-            android:textSize="17sp"
+            android:layout_marginTop="3dp"
+            android:text="через 24 мин"
+            android:textColor="#FFFFD98A"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/widget_day_dots"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:text="●  ●  ●  ●  ●  ●  ●"
+            android:textColor="#FFFFE8BD"
+            android:textSize="9sp"
+            android:letterSpacing="0.12"
+            android:maxLines="1" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.92"
+        android:layout_marginStart="5dp"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="11dp"
+        android:paddingEnd="9dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:background="@drawable/widget_glass_panel">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/widget_status_dot"
+                android:text="" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="СЕЙЧАС"
+                android:textColor="#FFFFE4A5"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_now_subject"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:text="Свободное время"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
 
         <TextView
-            android:id="@+id/widget_countdown_label"
+            android:id="@+id/widget_now_time"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="до начала"
-            android:textColor="#CFFFFFFF"
-            android:textSize="8sp" />
+            android:text="Занятий сейчас нет"
+            android:textColor="#E8FFE8D0"
+            android:textSize="8sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="7dp"
+            android:background="#55FFFFFF" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ДАЛЬШЕ"
+            android:textColor="#FFFFE4A5"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.06" />
+
+        <TextView
+            android:id="@+id/widget_later_subject"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Сольфеджио"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_later_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="17:50 — 20:00"
+            android:textColor="#E8FFE8D0"
+            android:textSize="8sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
     </LinearLayout>
 </LinearLayout>
