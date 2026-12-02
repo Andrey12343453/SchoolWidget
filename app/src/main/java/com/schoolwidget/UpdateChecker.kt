@@ -16,9 +16,7 @@ object UpdateChecker {
     fun check(context: Context, manual: Boolean) {
         Thread {
             try {
-                val channel = context.getSharedPreferences("school_update_settings", Context.MODE_PRIVATE)
-                    .getString("channel", "shared") ?: "shared"
-                val prefix = "schoolwidget-" + channel + "-v1.0."
+                val prefix = "schoolwidget-v1.0."
                 val connection = URL(API).openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 10000
@@ -58,7 +56,7 @@ object UpdateChecker {
                     (context as? android.app.Activity)?.runOnUiThread {
                         AlertDialog.Builder(context)
                             .setTitle("Доступно обновление")
-                            .setMessage("Новая версия " + tag.substringAfter("-v") + " (" + channelLabel(channel) + ").\n\n" +
+                            .setMessage("Новая версия " + tag.substringAfterLast("v") + ".\n\n" +
                                 (notes.ifBlank { "Исправления и улучшения приложения." }))
                             .setNegativeButton("Позже", null)
                             .setPositiveButton("Скачать и установить") { _, _ -> download(context, apkUrl!!, tag) }
@@ -67,9 +65,9 @@ object UpdateChecker {
                 } else if (manual) {
                     (context as? android.app.Activity)?.runOnUiThread {
                         val message = if (selectedRelease == null) {
-                            "В канале «" + channelLabel(channel) + "» пока нет опубликованных обновлений."
+                            "Пока нет опубликованных обновлений."
                         } else {
-                            "У тебя установлена последняя версия канала «" + channelLabel(channel) + "»."
+                            "У тебя установлена последняя версия приложения."
                         }
                         AlertDialog.Builder(context).setTitle("Обновления").setMessage(message)
                             .setPositiveButton("ОК", null).show()
@@ -82,8 +80,6 @@ object UpdateChecker {
             }
         }.start()
     }
-
-    private fun channelLabel(channel: String) = if (channel == "personal") "Личный" else "Общий"
 
     private fun download(context: Context, url: String, version: String) {
         try {
