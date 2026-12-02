@@ -242,6 +242,7 @@ class MainActivity:Activity() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(18))}
   fun heading(t:String)=label(t,11f,0xFFB8A9FF.toInt(),true).apply{setPadding(0,dp(14),0,dp(8))}
   val preview=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(15),dp(16),dp(15));background=glassBackground(0x44FFFFFF,20f)}
+  val refreshPreview={preview.background=glassBackground(appAccent,20f);preview.alpha=1f;preview.invalidate()}
   preview.addView(label("SCHOOL WIDGET",10f,0xFFC9C0FF.toInt(),true))
   preview.addView(label("Предпросмотр стекла",18f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   preview.addView(label("Полупрозрачные карточки и мягкие блики",12f,0xFFD4D7E5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
@@ -252,17 +253,17 @@ class MainActivity:Activity() {
   val colorNames=arrayOf("Лавандовый","Голубой","Мятный","Янтарный","Розовый","Серебро")
   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
   colors.forEachIndexed{idx,c->
-   val chip=TextView(this).apply{text="●";textSize=24f;gravity=Gravity.CENTER;setTextColor(c);contentDescription=colorNames[idx];setOnClickListener{appAccent=c;wheel.setSelectedColorFromOutside(c);refresh()}}
+   val chip=TextView(this).apply{text="●";textSize=24f;gravity=Gravity.CENTER;setTextColor(c);contentDescription=colorNames[idx];setOnClickListener{appAccent=c;wheel.setSelectedColorFromOutside(c);refreshPreview()}}
    row.addView(chip,LinearLayout.LayoutParams(0,dp(48),1f))
   }
   panel.addView(row)
   panel.addView(heading("СВОЙ ЦВЕТ · ЦВЕТОВОЙ КРУГ"))
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
-  wheel.onColorChanged={c->appAccent=c;refresh()}
+  wheel.onColorChanged={c->appAccent=c;refreshPreview()}
   panel.addView(heading("ПРОЗРАЧНОСТЬ СТЕКЛА"))
   val glassValue=label("$appGlassOpacity%",13f,Color.WHITE,true)
   val glassSlider=SeekBar(this).apply{max=70;progress=appGlassOpacity-15;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-   override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){appGlassOpacity=progress+15;glassValue.text="$appGlassOpacity%";refresh()}
+   override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){appGlassOpacity=progress+15;glassValue.text="$appGlassOpacity%";refreshPreview()}
    override fun onStartTrackingTouch(seekBar:SeekBar?){}
    override fun onStopTrackingTouch(seekBar:SeekBar?){}
   })}
@@ -280,7 +281,6 @@ class MainActivity:Activity() {
   panel.addView(heading("ПЛОТНОСТЬ ИНТЕРФЕЙСА"))
   val compactSwitch=Switch(this).apply{text="Компактные карточки";setTextColor(Color.WHITE);isChecked=appCompact}
   panel.addView(compactSwitch)
-  fun refresh(){preview.background=glassBackground(appAccent,20f);preview.alpha=1f;preview.invalidate()}
   val scroll=ScrollView(this).apply{addView(panel)}
   val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
