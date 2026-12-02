@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -66,7 +68,10 @@ jobs:
           if-no-files-found: error
       - name: Publish update release
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
+          token: ${{ github.token }}
           tag_name: ${{ format('schoolwidget-v1.0.{0}', github.run_number) }}
           name: ${{ format('School Widget 1.0.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
