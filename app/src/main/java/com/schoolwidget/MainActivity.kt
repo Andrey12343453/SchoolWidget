@@ -16,7 +16,7 @@ class MainActivity:Activity() {
  private lateinit var dayBar:LinearLayout
  private lateinit var info:TextView
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); window.statusBarColor=Color.rgb(11,11,16); window.navigationBarColor=Color.rgb(11,11,16); buildUi(); render() }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); window.statusBarColor=Color.rgb(11,11,16); window.navigationBarColor=Color.rgb(11,11,16); buildUi(); render(); UpdateChecker.check(this,false) }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun buildUi() {
@@ -43,6 +43,12 @@ class MainActivity:Activity() {
   backupRow.addView(export,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(6)})
   backupRow.addView(import,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(6)})
   root.addView(backupRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  val updateButton=Button(this).apply{
+   text="↻ Проверить обновления"
+   setTextColor(Color.WHITE);setBackgroundColor(0xFF41417A.toInt())
+   setOnClickListener{UpdateChecker.check(this@MainActivity,true)}
+  }
+  root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(6)})
   dayBar=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(18),0,dp(12)) };root.addView(dayBar)
   info=label("",13f,0xFF55D98A.toInt());root.addView(info)
   val add=Button(this).apply { text="+ Добавить урок";setTextColor(Color.WHITE);setBackgroundColor(0xFF34345A.toInt());setOnClickListener{addLesson()} }
