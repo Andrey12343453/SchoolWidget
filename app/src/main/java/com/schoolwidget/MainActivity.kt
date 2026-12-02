@@ -3,8 +3,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
-import org.json.JSONArray
-import org.json.JSONObject
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Build
@@ -18,7 +16,11 @@ class MainActivity:Activity() {
  private lateinit var dayBar:LinearLayout
  private lateinit var info:TextView
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); window.statusBarColor=Color.rgb(11,11,16); window.navigationBarColor=Color.rgb(11,11,16); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
+ private var appAccent=0xFF9B83FF.toInt()
+ private var appGlassOpacity=42
+ private var appBackground=0
+ private var appCompact=false
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); UpdateChecker.check(this,false); requestClockPermissionIfNeeded() }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this) }
  private fun requestClockPermissionIfNeeded() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -35,36 +37,43 @@ class MainActivity:Activity() {
    .show()
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun loadAppAppearance() {
+  val p=getSharedPreferences("school_app_appearance",MODE_PRIVATE)
+  appAccent=p.getInt("accent",0xFF9B83FF.toInt())
+  appGlassOpacity=p.getInt("glass",42).coerceIn(15,85)
+  appBackground=p.getInt("background",0).coerceIn(0,2)
+  appCompact=p.getBoolean("compact",false)
+ }
+ private fun appBackgroundColors()=when(appBackground) {
+  1 -> intArrayOf(0xFF081B27.toInt(),0xFF102C3A.toInt(),0xFF101C2B.toInt())
+  2 -> intArrayOf(0xFF1A102B.toInt(),0xFF241638.toInt(),0xFF101525.toInt())
+  else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
+ }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
-  return android.graphics.drawable.GradientDrawable().apply {
-   setColor(fill)
-   cornerRadius=dp(radius.toInt()).toFloat()
-   setStroke(dp(1),0x44FFFFFF)
-  }
+  val baseAlpha=Color.alpha(fill)
+  val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
+  val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
+  return android.graphics.drawable.GradientDrawable(
+   android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+   intArrayOf(c,Color.argb((alpha*0.58f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill)))
+  ).apply { cornerRadius=dp(radius.toInt()).toFloat(); setStroke(dp(1),0x66FFFFFF) }
  }
  private fun glassButton(textValue:String,accent:Boolean=false)=Button(this).apply {
-  text=textValue
-  textSize=14f
-  isAllCaps=false
-  setTextColor(Color.WHITE)
-  background=glassBackground(if(accent) 0xAA6554C8.toInt() else 0x332D344A,16f)
-  stateListAnimator=null
-  elevation=dp(2).toFloat()
+  text=textValue;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE)
+  background=glassBackground(if(accent) appAccent else 0x332D344A,16f)
+  stateListAnimator=null;elevation=dp(3).toFloat()
  }
  private fun buildUi() {
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
    setPadding(dp(18),dp(18),dp(18),dp(14))
-   background=android.graphics.drawable.GradientDrawable(
-    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-    intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
-   )
+   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,appBackgroundColors())
   }
   val header=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
    setPadding(dp(18),dp(18),dp(18),dp(18))
-   background=glassBackground(0x332C3150,22f)
+   background=glassBackground(0x552C3150,24f)
   }
   header.addView(label("SCHOOL WIDGET",11f,0xFFB8A9FF.toInt(),true))
   header.addView(label("Твоё расписание",27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
@@ -74,12 +83,8 @@ class MainActivity:Activity() {
   val settings=glassButton("⚙  Настроить виджет",true).apply{setOnClickListener{showWidgetSettings()}}
   root.addView(settings,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
 
-  val backupRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  val export=glassButton("↓  Экспорт").apply{setOnClickListener{exportBackup()}}
-  val import=glassButton("↑  Импорт").apply{setOnClickListener{importBackup()}}
-  backupRow.addView(export,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})
-  backupRow.addView(import,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(5)})
-  root.addView(backupRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+  val appearance=glassButton("◈  Внешний вид приложения").apply{setOnClickListener{showAppAppearance()}}
+  root.addView(appearance,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
 
   val updateButton=glassButton("↻  Проверить обновления").apply{setOnClickListener{UpdateChecker.check(this@MainActivity,true)}}
   root.addView(updateButton,LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(12)})
@@ -106,8 +111,8 @@ class MainActivity:Activity() {
    val selected=d==selectedDay
    val b=label(name,13f,if(selected)Color.WHITE else 0xFFB5B9C9.toInt(),selected).apply{
     gravity=Gravity.CENTER
-    background=glassBackground(if(selected)0xAA6554C8.toInt() else 0x22FFFFFF,13f)
-    setPadding(dp(5),dp(11),dp(5),dp(11))
+    background=glassBackground(if(selected)appAccent else 0x22FFFFFF,13f)
+    setPadding(dp(5),dp(if(appCompact)8 else 11),dp(5),dp(if(appCompact)8 else 11))
     setOnClickListener{selectedDay=d;render()}
    }
    dayBar.addView(b,LinearLayout.LayoutParams(0,dp(42),1f).apply{marginEnd=dp(4)})
@@ -131,8 +136,8 @@ class MainActivity:Activity() {
    val row=LinearLayout(this).apply{
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER_VERTICAL
-    setPadding(dp(14),dp(14),dp(10),dp(14))
-    background=glassBackground(0x25FFFFFF,17f)
+    setPadding(dp(14),dp(if(appCompact)10 else 14),dp(10),dp(if(appCompact)10 else 14))
+    background=glassBackground(0x35FFFFFF,19f)
    }
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)0xFF9B83FF.toInt() else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
@@ -231,90 +236,54 @@ class MainActivity:Activity() {
  }
 
 
- private fun exportBackup() {
-  val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
-   addCategory(Intent.CATEGORY_OPENABLE)
-   type="application/json"
-   putExtra(Intent.EXTRA_TITLE,"schoolwidget-backup.json")
+ private fun showAppAppearance() {
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(18))}
+  fun heading(t:String)=label(t,11f,0xFFB8A9FF.toInt(),true).apply{setPadding(0,dp(14),0,dp(8))}
+  val preview=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(15),dp(16),dp(15));background=glassBackground(0x44FFFFFF,20f)}
+  preview.addView(label("SCHOOL WIDGET",10f,0xFFC9C0FF.toInt(),true))
+  preview.addView(label("Предпросмотр стекла",18f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  preview.addView(label("Полупрозрачные карточки и мягкие блики",12f,0xFFD4D7E5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  panel.addView(heading("ПРЕДПРОСМОТР"));panel.addView(preview)
+  panel.addView(heading("АКЦЕНТНЫЙ ЦВЕТ"))
+  val colors=intArrayOf(0xFF9B83FF.toInt(),0xFF53B7E8.toInt(),0xFF52C7A5.toInt(),0xFFFFB45E.toInt(),0xFFFF7896.toInt(),0xFFE6EAF5.toInt())
+  val colorNames=arrayOf("Лавандовый","Голубой","Мятный","Янтарный","Розовый","Серебро")
+  val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+  colors.forEachIndexed{idx,c->
+   val chip=TextView(this).apply{text="●";textSize=24f;gravity=Gravity.CENTER;setTextColor(c);contentDescription=colorNames[idx];setOnClickListener{appAccent=c;refresh()}}
+   row.addView(chip,LinearLayout.LayoutParams(0,dp(48),1f))
   }
-  startActivityForResult(intent,4101)
- }
- private fun importBackup() {
-  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
-   addCategory(Intent.CATEGORY_OPENABLE)
-   type="application/json"
+  panel.addView(row)
+  val wheel=ColorWheelView(this,appAccent)
+  panel.addView(heading("СВОЙ ЦВЕТ · ЦВЕТОВОЙ КРУГ"))
+  panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
+  wheel.onColorChanged={c->appAccent=c;refresh()}
+  panel.addView(heading("ПРОЗРАЧНОСТЬ СТЕКЛА"))
+  val glassValue=label("$appGlassOpacity%",13f,Color.WHITE,true)
+  val glassSlider=SeekBar(this).apply{max=70;progress=appGlassOpacity-15;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+   override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){appGlassOpacity=progress+15;glassValue.text="$appGlassOpacity%";refresh()}
+   override fun onStartTrackingTouch(seekBar:SeekBar?){}
+   override fun onStopTrackingTouch(seekBar:SeekBar?){}
+  })}
+  panel.addView(glassValue);panel.addView(glassSlider)
+  panel.addView(heading("ФОН ПРИЛОЖЕНИЯ"))
+  val bgGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+  arrayOf("Ночной космос","Холодный океан","Фиолетовый сумрак").forEachIndexed{idx,t->
+   bgGroup.addView(RadioButton(this).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
   }
-  startActivityForResult(intent,4102)
- }
- override fun onActivityResult(requestCode:Int,resultCode:Int,result:Intent?) {
-  super.onActivityResult(requestCode,resultCode,result)
-  if(resultCode!=RESULT_OK) return
-  val uri=result?.data ?: return
-  try {
-   if(requestCode==4101) {
-    val root=JSONObject()
-    root.put("format","school-widget-backup")
-    root.put("version",1)
-    root.put("exportedAt",System.currentTimeMillis())
-    val schedule=JSONObject()
-    for(day in 1..7) {
-     val arr=JSONArray()
-     (data[day] ?: emptyList()).forEach { lesson ->
-      arr.put(JSONObject().put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end))
-     }
-     schedule.put(day.toString(),arr)
-    }
-    root.put("schedule",schedule)
-    val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
-    root.put("widgetSettings",JSONObject()
-     .put("theme",prefs.getString("widget_theme","amber"))
-     .put("glass",prefs.getBoolean("widget_glass",true))
-     .put("textSize",prefs.getInt("widget_text_size",1)))
-    contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray(Charsets.UTF_8)) }
-     ?: throw IllegalStateException("Не удалось открыть файл для записи")
-    Toast.makeText(this,"Резервная копия сохранена",Toast.LENGTH_LONG).show()
-   } else if(requestCode==4102) {
-    val raw=contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}
-     ?: throw IllegalStateException("Не удалось прочитать файл")
-    val root=JSONObject(raw)
-    if(root.optString("format")!="school-widget-backup") throw IllegalArgumentException("Это не файл резервной копии School Widget")
-    val schedule=root.optJSONObject("schedule") ?: throw IllegalArgumentException("В файле нет расписания")
-    val restored=mutableMapOf<Int,MutableList<Lesson>>()
-    for(day in 1..7) {
-     val arr=schedule.optJSONArray(day.toString()) ?: JSONArray()
-     if(arr.length()>40) throw IllegalArgumentException("Слишком много уроков в одном дне")
-     val lessons=mutableListOf<Lesson>()
-     for(i in 0 until arr.length()) {
-      val item=arr.optJSONObject(i) ?: throw IllegalArgumentException("Повреждена запись урока")
-      val subject=item.optString("subject").trim()
-      val start=item.optString("start")
-      val end=item.optString("end")
-      if(subject.isEmpty() || !valid(start) || !valid(end) || start>=end)
-       throw IllegalArgumentException("Проверь название и время урока в файле")
-      lessons.add(Lesson(subject,start,end))
-     }
-     restored[day]=lessons.sortedBy{it.start}.toMutableList()
-    }
-    data=restored
-    persist()
-    root.optJSONObject("widgetSettings")?.let { settings ->
-     val themes=setOf("amber","blue","purple","emerald","graphite","custom")
-     val theme=settings.optString("theme","amber").let{if(it in themes) it else "amber"}
-     val textSize=settings.optInt("textSize",1).coerceIn(0,2)
-     getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit()
-      .putString("widget_theme",theme)
-      .putString("widget_custom_color",settings.optString("customColor",""))
-      .putInt("widget_custom_color_value",settings.optInt("customColorValue",0))
-      .putBoolean("widget_glass",settings.optBoolean("glass",true))
-      .putInt("widget_text_size",textSize).apply()
-     ScheduleWidget.updateAll(this)
-    }
-    render()
-    Toast.makeText(this,"Расписание и настройки восстановлены",Toast.LENGTH_LONG).show()
-   }
-  } catch(e:Exception) {
-   Toast.makeText(this,"Не удалось обработать файл: ${e.message ?: "ошибка формата"}",Toast.LENGTH_LONG).show()
-  }
+  panel.addView(bgGroup)
+  panel.addView(heading("ПЛОТНОСТЬ ИНТЕРФЕЙСА"))
+  val compactSwitch=Switch(this).apply{text="Компактные карточки";setTextColor(Color.WHITE);isChecked=appCompact}
+  panel.addView(compactSwitch)
+  fun refresh(){preview.background=glassBackground(0x55FFFFFF,20f);preview.alpha=1f}
+  val scroll=ScrollView(this).apply{addView(panel)}
+  val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
+  dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+   appBackground=(bgGroup.checkedRadioButtonId-5000).coerceIn(0,2)
+   appCompact=compactSwitch.isChecked
+   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).apply()
+   buildUi();render();dialog.dismiss()
+  }}
+  dialog.show()
  }
 
  private fun valid(v:String)=Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(v)
