@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import java.text.SimpleDateFormat
-import android.os.SystemClock
 import java.util.Calendar
 import java.util.Locale
 
@@ -26,6 +25,7 @@ class ScheduleWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        WidgetClock.schedule(context)
         ids.forEach { updateOne(context, manager, it) }
     }
 
