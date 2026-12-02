@@ -73,14 +73,16 @@ object UpdateChecker {
                     }
                 }
             } catch (e: Exception) {
-                if (manual) val activity = context as? android.app.Activity
+                if (manual) {
+                    val activity = context as? android.app.Activity
                     activity?.runOnUiThread {
                         val host = activity ?: return@runOnUiThread
-                    if (host.isFinishing || host.isDestroyed) return@runOnUiThread
-                    AlertDialog.Builder(host)
-                        .setTitle("Не удалось проверить обновления")
-                        .setMessage("Ошибка связи с GitHub: " + (e.message ?: "неизвестная ошибка") + "\n\nПроверь интернет и попробуй ещё раз.")
-                        .setPositiveButton("ОК", null).show()
+                        if (host.isFinishing || host.isDestroyed) return@runOnUiThread
+                        AlertDialog.Builder(host)
+                            .setTitle("Не удалось проверить обновления")
+                            .setMessage("Ошибка связи с GitHub: " + (e.message ?: "неизвестная ошибка") + "\n\nПроверь интернет и попробуй ещё раз.")
+                            .setPositiveButton("ОК", null).show()
+                    }
                 }
             }
         }.start()
