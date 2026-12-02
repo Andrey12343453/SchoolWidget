@@ -27,7 +27,7 @@ class MainActivity:Activity() {
  private var schedulePhotoUri:Uri?=null
  private val PHOTO_REQUEST=7314
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded() }
- override fun onResume() { super.onResume(); WidgetClock.schedule(this); UpdateChecker.check(this,false) }
+ override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false) }
  private fun requestClockPermissionIfNeeded() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
   val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
