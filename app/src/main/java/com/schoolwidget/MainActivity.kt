@@ -37,6 +37,7 @@ class MainActivity:Activity() {
   }
  }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false) }
+ override fun onPause() { persist(); super.onPause() }
  private fun requestClockPermissionIfNeeded() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
   val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
