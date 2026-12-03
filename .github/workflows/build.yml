@@ -116,17 +116,26 @@ jobs:
             CHANGES="• Исправления ошибок и улучшение стабильности приложения."
           fi
 
-          # Переводим типовые сообщения коммитов на русский для поста в Telegram.
-          CHANGES="$(printf '%s' "$CHANGES" | sed \
-            -e 's/^- Fix Telegram post line breaks$/- Исправлено отображение переносов строк в сообщениях Telegram/' \
-            -e 's/^- Fix /- Исправлено: /' \
-            -e 's/^- Add /- Добавлено: /' \
-            -e 's/^- Update /- Обновлено: /' \
-            -e 's/^- Improve /- Улучшено: /' \
-            -e 's/^- Remove /- Удалено: /' \
-            -e 's/^- Refactor /- Переработано: /' \
-            -e 's/^- исправлено /- Исправлено: /' \
-            -e 's/^- добавлено /- Добавлено: /')"
+          # Автоматически переводим каждую строку изменений с английского на русский.
+          TRANSLATED_CHANGES=""
+          while IFS= read -r CHANGE_LINE; do
+            [ -z "$CHANGE_LINE" ] && continue
+            CHANGE_TEXT="${CHANGE_LINE#- }"
+            TRANSLATED_TEXT="$(curl --fail --silent --show-error --retry 2 --max-time 20 --get \
+              --data-urlencode "client=gtx" \
+              --data-urlencode "sl=auto" \
+              --data-urlencode "tl=ru" \
+              --data-urlencode "dt=t" \
+              --data-urlencode "q=$CHANGE_TEXT" \
+              "https://translate.googleapis.com/translate_a/single" \
+              | jq -r '[.[0][]?[0]] | join("")' 2>/dev/null || true)"
+            if [ -z "$TRANSLATED_TEXT" ] || [ "$TRANSLATED_TEXT" = "null" ]; then
+              echo "::warning::Не удалось перевести строку изменений; используем нейтральное русское описание."
+              TRANSLATED_TEXT="Изменения и улучшения приложения"
+            fi
+            TRANSLATED_CHANGES+="- $TRANSLATED_TEXT"$'\\n'
+          done <<< "$CHANGES"
+          CHANGES="${TRANSLATED_CHANGES%$'\\n'}"
 
           escape_html() {
             sed -e 's/\\&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g'
