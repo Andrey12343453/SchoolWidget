@@ -242,6 +242,8 @@ class MainActivity:Activity() {
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
   content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
+  setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
+  setting("Исходный код на GitHub","Открыть публичный репозиторий приложения"){openSourceCode()}
   setting("Фото расписания","Посмотреть, заменить или удалить фото"){showSchedulePhotoMenu()}
   setting("Проверить обновления","Установить последнюю версию School Widget"){UpdateChecker.check(this@MainActivity,true)}
   val versionName = try {
@@ -346,6 +348,15 @@ class MainActivity:Activity() {
    schedulePhotoUri=uri
    showSchedulePhoto(uri)
    Toast.makeText(this,"Фотография расписания сохранена",Toast.LENGTH_SHORT).show()
+  } else if(requestCode==BACKUP_REQUEST && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   try {
+    contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(createBackupJson()) }
+     ?: throw IllegalStateException("Не удалось открыть файл")
+    Toast.makeText(this,"Резервная копия сохранена",Toast.LENGTH_LONG).show()
+   } catch(e:Exception) {
+    Toast.makeText(this,"Ошибка экспорта: ${e.localizedMessage ?: "неизвестная ошибка"}",Toast.LENGTH_LONG).show()
+   }
   }
  }
  private fun showSchedulePhoto(uri:Uri) {
@@ -559,6 +570,53 @@ class MainActivity:Activity() {
   dialog.show()
  }
 
+ private val BACKUP_REQUEST=7315
+ private fun openSourceCode() {
+  try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Andrey12343453/SchoolWidget"))) }
+  catch(_:Exception) { Toast.makeText(this,"Не удалось открыть GitHub",Toast.LENGTH_SHORT).show() }
+ }
+ private fun exportBackup() {
+  val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+   addCategory(Intent.CATEGORY_OPENABLE)
+   type="application/json"
+   putExtra(Intent.EXTRA_TITLE,"school-widget-backup.json")
+  }
+  try { startActivityForResult(intent,BACKUP_REQUEST) }
+  catch(_:Exception) { Toast.makeText(this,"Не удалось создать файл",Toast.LENGTH_SHORT).show() }
+ }
+ private fun createBackupJson():String {
+  val root=org.json.JSONObject()
+   .put("format","school-widget-backup")
+   .put("version",1)
+   .put("exportedAt",System.currentTimeMillis())
+  val schedule=org.json.JSONObject()
+  for(day in 1..7) {
+   val lessons=org.json.JSONArray()
+   data[day].orEmpty().forEach { lesson ->
+    lessons.put(org.json.JSONObject().put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end))
+   }
+   schedule.put(day.toString(),lessons)
+  }
+  root.put("lessons",schedule)
+  fun preferences(name:String):org.json.JSONObject {
+   val result=org.json.JSONObject()
+   getSharedPreferences(name,MODE_PRIVATE).all.forEach { (key,value) ->
+    when(value) {
+     is Set<*> -> {
+      val array=org.json.JSONArray()
+      value.forEach { item -> if(item!=null) array.put(item.toString()) }
+      result.put(key,array)
+     }
+     null -> result.put(key,org.json.JSONObject.NULL)
+     else -> result.put(key,value)
+    }
+   }
+   return result
+  }
+  root.put("appSettings",preferences("school_app_appearance"))
+  root.put("widgetSettings",preferences("school_widget_prefs").apply { remove("schedule_json") })
+  return root.toString(2)
+ }
  private fun valid(v:String)=Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(v)
  private fun persist(){ScheduleStore.save(this,data.mapValues{it.value.toList()})}
 }
