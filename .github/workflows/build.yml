@@ -78,12 +78,12 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
-      - name: Publish update post to Telegram channel
+      - name: Publish update post to Telegram group
         if: ${{ success() }}
         shell: bash
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHANNEL_ID: "@schoolwidgetchat"
+          TELEGRAM_CHAT_ID: "@schoolwidgetchat"
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
@@ -92,21 +92,35 @@ jobs:
           fi
 
           TAG="schoolwidget-v1.0.${GITHUB_RUN_NUMBER}"
-          RELEASE_JSON="$(curl --fail --silent --show-error \
+          PREVIOUS_TAG="schoolwidget-v1.0.$((GITHUB_RUN_NUMBER - 1))"
+          RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          REPO_URL="https://github.com/$GITHUB_REPOSITORY"
+          COMPARE_URL="https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG"
+
+          COMPARE_JSON="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
-          NOTES="$(printf '%s' "$RELEASE_JSON" | jq -r '.body // empty')"
-          if [ -z "$NOTES" ]; then
-            NOTES="Исправления и улучшения приложения."
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG")"
+
+          CHANGES="$(printf '%s' "$COMPARE_JSON" | jq -r '
+            [.commits[]?.commit.message
+              | split("\n")[0]
+              | select(length > 0)
+              | select(startswith("Merge ") | not)
+              | "- " + .]
+            | unique
+            | .[:12]
+            | join("\n")
+          ')"
+          if [ -z "$CHANGES" ]; then
+            CHANGES="• Исправления ошибок и улучшение стабильности приложения."
           fi
 
-          RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
-          MESSAGE="$(printf '🚀 School Widget — обновление 1.0.%s\n\nЧто изменилось:\n%s\n\n📥 Скачать обновление: %s' "$GITHUB_RUN_NUMBER" "$NOTES" "$RELEASE_URL")"
-          MESSAGE="$(printf '%s' "$MESSAGE" | head -c 3500)"
+          MESSAGE="$(printf '🚀 School Widget — обновление 1.0.%s\n\n✨ Что изменилось:\n%s\n\n📱 Обновление появится прямо в приложении — найдите его в уведомлении и установите, не скачивая приложение заново.\n\n💻 Исходный код на GitHub: %s\n📝 Посмотреть изменения: %s\n📥 Скачать APK: %s' "$GITHUB_RUN_NUMBER" "$CHANGES" "$REPO_URL" "$COMPARE_URL" "$RELEASE_URL")"
+          MESSAGE="$(printf '%s' "$MESSAGE" | head -c 3900)"
 
           curl --fail --silent --show-error \
             -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
-            --data-urlencode "chat_id=$TELEGRAM_CHANNEL_ID" \
+            --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
             --data-urlencode "text=$MESSAGE" \
             --data-urlencode "disable_web_page_preview=true"
