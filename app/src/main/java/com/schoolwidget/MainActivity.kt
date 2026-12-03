@@ -246,6 +246,7 @@ class MainActivity:Activity() {
   setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
   setting("Импорт уроков и настроек","Загрузить резервную копию из JSON-файла"){importBackup()}
   setting("Исходный код на GitHub","Открыть публичный репозиторий приложения"){openSourceCode()}
+  setting("Мой Telegram-канал","Новости и обновления School Widget · @schoolwidget"){try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/schoolwidget"))) } catch (_:Exception) { Toast.makeText(this,"Не удалось открыть Telegram",Toast.LENGTH_SHORT).show() }}
   setting("Проверить обновления","Установить последнюю версию School Widget"){UpdateChecker.check(this@MainActivity,true)}
   val versionName = try {
    val packageInfo = packageManager.getPackageInfo(packageName, 0)
