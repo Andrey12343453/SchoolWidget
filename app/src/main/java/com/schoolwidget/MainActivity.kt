@@ -549,6 +549,7 @@ class MainActivity:Activity() {
   val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    appBackground=(bgGroup.checkedRadioButtonId-5000).coerceIn(0,2)
+   appCornerStyle=(cornerGroup.checkedRadioButtonId-6000).coerceIn(0,2)
    appCompact=compactSwitch.isChecked
    appGlassEnabled=appGlassSwitch.isChecked
    appAnimations=animationsSwitch.isChecked
