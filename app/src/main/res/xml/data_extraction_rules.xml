@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="school_widget_prefs.xml" />
+        <include domain="sharedpref" path="school_app_appearance.xml" />
+        <include domain="sharedpref" path="school_widget_updates.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="school_widget_prefs.xml" />
+        <include domain="sharedpref" path="school_app_appearance.xml" />
+        <include domain="sharedpref" path="school_widget_updates.xml" />
+    </device-transfer>
+</data-extraction-rules>

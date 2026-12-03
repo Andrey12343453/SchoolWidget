@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="sharedpref" path="school_widget_prefs.xml" />
+    <include domain="sharedpref" path="school_app_appearance.xml" />
+    <include domain="sharedpref" path="school_widget_updates.xml" />
+</full-backup-content>
