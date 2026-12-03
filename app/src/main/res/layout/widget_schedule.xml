@@ -110,12 +110,19 @@
             android:id="@+id/widget_countdown"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text="через 24 мин"
-            android:textColor="#FFFFD98A"
-            android:textSize="12sp"
+            android:layout_marginTop="5dp"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:background="@drawable/widget_countdown_bg"
+            android:text="ОСТАЛОСЬ 45 МИН"
+            android:textColor="#FFFFE6A6"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:maxLines="1" />
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end" />
 
         <TextView
             android:id="@+id/widget_day_dots"
