@@ -9,7 +9,7 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.55"
+        android:layout_weight="1.35"
         android:orientation="vertical"
         android:gravity="center_vertical"
         android:paddingStart="8dp"
@@ -18,29 +18,32 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:gravity="start"
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/widget_title"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:text="СЛЕДУЮЩИЙ УРОК"
                 android:textColor="#FFFFE8C0"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:letterSpacing="0.04"
+                android:maxLines="1"
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/widget_date"
                 android:visibility="visible"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:text="ПОНЕДЕЛЬНИК"
                 android:textColor="#E8FFF1D8"
-                android:textSize="12sp"
-                android:maxLines="1" />
+                android:textSize="11sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
         </LinearLayout>
 
         <LinearLayout
@@ -98,7 +101,7 @@
             android:layout_marginTop="7dp"
             android:text="18:00 — 20:00"
             android:textColor="#FFFFFFFF"
-            android:textSize="31sp"
+            android:textSize="27sp"
             android:textStyle="bold"
             android:fontFamily="sans"
             android:letterSpacing="-0.025"
@@ -140,7 +143,7 @@
         android:id="@+id/widget_side_panel"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="0.92"
+        android:layout_weight="1.0"
         android:layout_marginStart="5dp"
         android:orientation="vertical"
         android:gravity="center_vertical"
