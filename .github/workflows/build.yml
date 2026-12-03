@@ -123,9 +123,15 @@ jobs:
           MESSAGE="$(printf '🚀 <b>School Widget — обновление 1.0.%s</b>\\n\\n✨ <b>Что изменилось:</b>\\n%s\\n\\n📱 Обновление появится прямо в приложении — нажмите на уведомление и установите его. Переустанавливать приложение и заново настраивать расписание не нужно.\\n\\n🔗 <a href="%s">Исходный код</a>  ·  <a href="%s">История изменений</a>  ·  <a href="%s">Скачать APK</a>\\n\\n💜 Спасибо, что пользуетесь School Widget!' "$GITHUB_RUN_NUMBER" "$CHANGES_HTML" "$REPO_URL" "$COMPARE_URL" "$RELEASE_URL")"
           MESSAGE="$(printf '%s' "$MESSAGE" | head -c 3900)"
 
-          curl --fail --silent --show-error \
+          RESPONSE="$(curl --silent --show-error \
             -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
             --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
-            --data-urlencode "text=$MESSAGE"
+            --data-urlencode "text=$MESSAGE" \
             --data-urlencode "parse_mode=HTML" \
-            --data-urlencode "disable_web_page_preview=true"
+            --data-urlencode "disable_web_page_preview=true")"
+
+          echo "$RESPONSE" | jq .
+          echo "$RESPONSE" | jq -e '.ok == true' >/dev/null || {
+            echo "::error::Telegram rejected the update post. Check the bot token and group permissions."
+            exit 1
+          }
