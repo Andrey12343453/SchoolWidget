@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 
 object WidgetTheme {
@@ -26,6 +27,19 @@ object WidgetTheme {
         views.setInt(R.id.widget_root, "setBackgroundResource", resources[offset])
         views.setInt(R.id.widget_side_panel, "setBackgroundResource", resources[offset + 1])
         views.setInt(R.id.widget_icon, "setBackgroundResource", resources[offset + 2])
+
+        views.setViewVisibility(
+            R.id.widget_side_panel,
+            if (prefs.getBoolean("widget_show_side_panel", true)) View.VISIBLE else View.GONE
+        )
+        views.setViewVisibility(
+            R.id.widget_date,
+            if (prefs.getBoolean("widget_show_date", true)) View.VISIBLE else View.GONE
+        )
+        views.setViewVisibility(
+            R.id.widget_day_dots,
+            if (prefs.getBoolean("widget_show_dots", true)) View.VISIBLE else View.GONE
+        )
 
         // Clear any tint left by the custom-color mode before applying a preset.
         // Otherwise Android keeps tinting the preset drawable with the previously chosen custom color.
