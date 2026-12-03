@@ -65,7 +65,7 @@ object ScheduleStore {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY, root.toString())
-            .apply()
+            .commit()
         ScheduleWidget.updateAll(context)
     }
 }
