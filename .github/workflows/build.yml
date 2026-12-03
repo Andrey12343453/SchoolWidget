@@ -120,7 +120,7 @@ jobs:
             sed -e 's/\\&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g'
           }
           CHANGES_HTML="$(printf '%s' "$CHANGES" | escape_html)"
-          MESSAGE="$(printf '🚀 <b>School Widget — обновление 1.0.%s</b>\\n\\n✨ <b>Что изменилось:</b>\\n%s\\n\\n📱 Обновление появится прямо в приложении — нажмите на уведомление и установите его. Переустанавливать приложение и заново настраивать расписание не нужно.\\n\\n🔗 <a href="%s">Исходный код</a>  ·  <a href="%s">История изменений</a>  ·  <a href="%s">Скачать APK</a>\\n\\n💜 Спасибо, что пользуетесь School Widget!' "$GITHUB_RUN_NUMBER" "$CHANGES_HTML" "$REPO_URL" "$COMPARE_URL" "$RELEASE_URL")"
+          MESSAGE="$(printf '🚀 <b>School Widget — обновление 1.0.%s</b>\n\n✨ <b>Что изменилось:</b>\n%s\n\n📱 Обновление появится прямо в приложении — нажмите на уведомление и установите его. Переустанавливать приложение и заново настраивать расписание не нужно.\n\n🔗 <a href="%s">Исходный код</a>  ·  <a href="%s">История изменений</a>  ·  <a href="%s">Скачать APK</a>\n\n💜 Спасибо, что пользуетесь School Widget!' "$GITHUB_RUN_NUMBER" "$CHANGES_HTML" "$REPO_URL" "$COMPARE_URL" "$RELEASE_URL")"
           MESSAGE="$(printf '%s' "$MESSAGE" | head -c 3900)"
 
           RESPONSE="$(curl --silent --show-error \
