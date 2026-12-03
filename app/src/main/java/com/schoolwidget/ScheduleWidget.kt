@@ -115,9 +115,9 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_main_time, "${lesson.start} — ${lesson.end}")
 
                 val countdown = if (current != null) {
-                    "идёт ещё ${formatDuration((toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0))}"
+                    "ОСТАЛОСЬ ${formatShortDuration((toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0))}"
                 } else {
-                    "через ${formatDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
+                    "НАЧНЁТСЯ ЧЕРЕЗ ${formatShortDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
                 }
                 views.setTextViewText(R.id.widget_countdown, countdown)
 
@@ -169,6 +169,16 @@ class ScheduleWidget : AppWidgetProvider() {
             val hourText = "$hours ${plural(hours, "час", "часа", "часов")}"
             return if (minutes == 0) hourText
             else "$hourText $minutes ${plural(minutes, "минута", "минуты", "минут")}"
+        }
+
+        private fun formatShortDuration(totalMinutes: Int): String {
+            val hours = totalMinutes / 60
+            val minutes = totalMinutes % 60
+            return when {
+                hours > 0 && minutes > 0 -> "${hours} ч ${minutes} мин"
+                hours > 0 -> "${hours} ч"
+                else -> "${minutes} мин"
+            }
         }
 
         private fun plural(value: Int, one: String, few: String, many: String): String {
