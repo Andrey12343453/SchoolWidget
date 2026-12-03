@@ -17,6 +17,7 @@ object UpdateChecker {
     private const val PREFS = "school_widget_updates"
     private const val CHECK_INTERVAL = 4L * 60L * 60L * 1000L
     @Volatile private var mandatoryDialog: AlertDialog? = null
+    @Volatile private var lastPromptedVersion: Int = 0
 
     fun check(context: Context, manual: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -97,25 +98,26 @@ object UpdateChecker {
     private fun showMandatoryUpdate(context: Context, latestCode: Int, currentCode: Int, apkUrl: String, tag: String, notes: String) {
         val activity = context as? android.app.Activity ?: return
         activity.runOnUiThread {
-            if (activity.isFinishing || activity.isDestroyed || mandatoryDialog?.isShowing == true) return@runOnUiThread
+            if (activity.isFinishing || activity.isDestroyed || mandatoryDialog?.isShowing == true || lastPromptedVersion == latestCode) return@runOnUiThread
+            lastPromptedVersion = latestCode
             val dialog = AlertDialog.Builder(activity)
                 .setTitle("🚨 Критическое обновление")
                 .setMessage(
-                    "Для продолжения работы необходимо установить новую версию School Widget.\\n\\n" +
+                    "Для School Widget доступно важное обновление.\\n\\n" +
                     "Доступна версия 1.0.$latestCode (установлена 1.0.$currentCode).\\n\\n" +
                     notes.ifBlank { "Обновление содержит важные исправления." } +
-                    "\\n\\nДо установки обновления пользоваться приложением нельзя."
+                    "\\n\\nТы можешь обновиться сейчас или продолжить пользоваться текущей версией."
                 )
-                .setCancelable(false)
-                .setPositiveButton("Скачать обновление", null)
+                .setCancelable(true)
+                .setPositiveButton("Обновить", null)
+                .setNegativeButton("Позже", null)
                 .create()
             mandatoryDialog = dialog
-            dialog.setCanceledOnTouchOutside(false)
             dialog.setOnDismissListener { if (mandatoryDialog === dialog) mandatoryDialog = null }
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     download(activity, apkUrl, tag)
-                    Toast.makeText(activity, "Установи загруженный APK. Окно останется открытым до обновления.", Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
                 }
             }
             dialog.show()
@@ -134,7 +136,7 @@ object UpdateChecker {
         val tag = prefs.getString("mandatory_tag", "schoolwidget-v1.0.$required") ?: "schoolwidget-v1.0.$required"
         val notes = prefs.getString("mandatory_notes", "") ?: ""
         showMandatoryUpdate(context, required, currentCode, url, tag, notes)
-        return true
+        return false
     }
 
     private fun loadLatestRelease(): JSONObject {
