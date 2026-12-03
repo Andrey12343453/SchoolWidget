@@ -245,7 +245,6 @@ class MainActivity:Activity() {
   setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
   setting("Импорт уроков и настроек","Загрузить резервную копию из JSON-файла"){importBackup()}
   setting("Исходный код на GitHub","Открыть публичный репозиторий приложения"){openSourceCode()}
-  setting("Фото расписания","Посмотреть, заменить или удалить фото"){showSchedulePhotoMenu()}
   setting("Проверить обновления","Установить последнюю версию School Widget"){UpdateChecker.check(this@MainActivity,true)}
   val versionName = try {
    val packageInfo = packageManager.getPackageInfo(packageName, 0)
