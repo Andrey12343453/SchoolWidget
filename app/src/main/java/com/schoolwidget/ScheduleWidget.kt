@@ -101,16 +101,16 @@ class ScheduleWidget : AppWidgetProvider() {
             // When no lesson is active, highlight the next upcoming lesson.
             val main = current ?: future.firstOrNull()
             if (main == null) {
-                views.setTextViewText(R.id.widget_title, "СЛЕДУЮЩИЙ УРОК")
+                views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ ПУСТОЕ")
                 views.setTextViewText(R.id.widget_icon, "✦")
-                views.setTextViewText(R.id.widget_next_subject, "Отдыхаем")
-                views.setTextViewText(R.id.widget_next_day, "На сегодня занятий больше нет")
+                views.setTextViewText(R.id.widget_next_subject, "Добавь первое занятие")
+                views.setTextViewText(R.id.widget_next_day, "Твои уроки появятся здесь")
                 views.setTextViewText(R.id.widget_main_time, "—")
-                views.setTextViewText(R.id.widget_countdown, if (beforeMorningSwitch) "Новое расписание в 06:00" else "Следующее расписание — завтра")
-                views.setTextViewText(R.id.widget_now_subject, current?.let { cleanName(it.lesson.subject) } ?: "Свободное время")
-                views.setTextViewText(R.id.widget_now_time, current?.let { "${it.lesson.start} — ${it.lesson.end}" } ?: "Занятий сейчас нет")
-                views.setTextViewText(R.id.widget_later_subject, "На сегодня всё")
-                views.setTextViewText(R.id.widget_later_time, "Больше занятий нет")
+                views.setTextViewText(R.id.widget_countdown, "Открой приложение и добавь уроки")
+                views.setTextViewText(R.id.widget_now_subject, "Пока нет занятий")
+                views.setTextViewText(R.id.widget_now_time, "Расписание ещё не заполнено")
+                views.setTextViewText(R.id.widget_later_subject, "Свободное время")
+                views.setTextViewText(R.id.widget_later_time, "Добавь занятия на неделю")
             } else {
                 val lesson = main.lesson
                 views.setTextViewText(
