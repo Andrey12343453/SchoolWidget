@@ -83,7 +83,7 @@ jobs:
         shell: bash
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHANNEL_ID: "@schoolwidget"
+          TELEGRAM_CHANNEL_ID: "@schoolwidgetchat"
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
