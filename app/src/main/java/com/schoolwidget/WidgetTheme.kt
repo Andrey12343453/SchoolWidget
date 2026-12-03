@@ -77,7 +77,7 @@ object WidgetTheme {
             R.id.widget_next_subject to 17f,
             R.id.widget_next_day to 12f,
             R.id.widget_main_time to 31f,
-            R.id.widget_countdown to 19f,
+            R.id.widget_countdown to 16f,
             R.id.widget_now_subject to 13f,
             R.id.widget_now_time to 10f,
             R.id.widget_later_subject to 15f,
