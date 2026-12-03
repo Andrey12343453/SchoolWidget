@@ -27,7 +27,9 @@ class ScheduleWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         WidgetClock.schedule(context)
-        ids.forEach { updateOne(context, manager, it) }
+        if (ids.isEmpty()) return
+        val schedule = ScheduleStore.load(context)
+        ids.forEach { updateOne(context, manager, it, schedule) }
     }
 
     companion object {
@@ -43,11 +45,19 @@ class ScheduleWidget : AppWidgetProvider() {
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            manager.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-                .forEach { updateOne(context, manager, it) }
+            val ids = manager.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
+            if (ids.isEmpty()) return
+            // Parse and sort the timetable once per refresh, not once per widget instance.
+            val schedule = ScheduleStore.load(context)
+            ids.forEach { updateOne(context, manager, it, schedule) }
         }
 
-        private fun updateOne(context: Context, manager: AppWidgetManager, id: Int) {
+        private fun updateOne(
+            context: Context,
+            manager: AppWidgetManager,
+            id: Int,
+            schedule: Map<Int, List<Lesson>>
+        ) {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
             val now = Calendar.getInstance()
             val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
@@ -68,8 +78,6 @@ class ScheduleWidget : AppWidgetProvider() {
             } else actualToday
             val nowMinutes = if (beforeMorningSwitch) 24 * 60
                 else now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-            val schedule = ScheduleStore.load(context)
-
             val dateTime = SimpleDateFormat("d MMM · HH:mm", Locale("ru", "RU")).format(now.time)
             views.setTextViewText(R.id.widget_date, "${dayNames[actualToday].uppercase()} · $dateTime")
 
@@ -230,6 +238,14 @@ object WidgetClock {
     private const val INTERVAL = 60_000L
 
     fun schedule(context: Context) {
+        // Do not keep a minute-by-minute alarm running when no widget is installed.
+        val widgetIds = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
+        if (widgetIds.isEmpty()) {
+            cancel(context)
+            return
+        }
+
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_MINUTE_TICK)
         val pending = PendingIntent.getBroadcast(
