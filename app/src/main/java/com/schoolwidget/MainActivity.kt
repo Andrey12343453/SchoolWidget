@@ -1,6 +1,8 @@
 package com.schoolwidget
 import android.app.Activity
 import android.app.AlertDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
@@ -220,6 +222,34 @@ class MainActivity:Activity() {
   render()
   return page
  }
+ private fun addWidgetToHomeScreen() {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+   AlertDialog.Builder(this)
+    .setTitle("Добавление виджета")
+    .setMessage("Зажми пустое место на рабочем экране телефона, выбери «Виджеты» и перетащи School Widget на экран.")
+    .setPositiveButton("Понятно",null)
+    .show()
+   return
+  }
+  try {
+   val manager= getSystemService(AppWidgetManager::class.java)
+   val provider=ComponentName(this,ScheduleWidget::class.java)
+   if (manager == null || !manager.isRequestPinAppWidgetSupported) {
+    AlertDialog.Builder(this)
+     .setTitle("Добавление виджета")
+     .setMessage("Твой рабочий стол не поддерживает быстрое добавление. Зажми пустое место на главном экране → «Виджеты» → School Widget и перетащи виджет на экран.")
+     .setPositiveButton("Понятно",null)
+     .show()
+    return
+   }
+   val accepted=manager.requestPinAppWidget(provider,null,null)
+   if (!accepted) {
+    Toast.makeText(this,"Открой список виджетов и добавь School Widget вручную",Toast.LENGTH_LONG).show()
+   }
+  } catch (_:Exception) {
+   Toast.makeText(this,"Не удалось открыть добавление виджета. Добавь его через меню «Виджеты» рабочего стола.",Toast.LENGTH_LONG).show()
+  }
+ }
  private fun buildWidgetPage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   page.addView(pageHeader("ПЕРСОНАЛИЗАЦИЯ","Твой виджет","Настрой внешний вид расписания на главном экране"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
@@ -239,7 +269,9 @@ class MainActivity:Activity() {
   sample.addView(label("Добавь уроки — они появятся здесь",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   preview.addView(sample,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
-  val customize=glassButton("◈  Настроить виджет",true).apply{setOnClickListener{showWidgetSettings()}}
+  val addToHome=glassButton("＋  Добавить на рабочий экран",true).apply{setOnClickListener{addWidgetToHomeScreen()}}
+  content.addView(addToHome,LinearLayout.LayoutParams(-1,dp(54)).apply{bottomMargin=dp(10)})
+  val customize=glassButton("◈  Настроить виджет").apply{setOnClickListener{showWidgetSettings()}}
   content.addView(customize,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(10)})
   val note=glassCard(20f).apply{setPadding(dp(16),dp(15),dp(16),dp(15))}
   note.addView(label("КАК ДОБАВИТЬ НА ЭКРАН",10f,0xFFC9BEFF.toInt(),true))
