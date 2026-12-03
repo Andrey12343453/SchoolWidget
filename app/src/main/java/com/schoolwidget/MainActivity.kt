@@ -22,6 +22,8 @@ class MainActivity:Activity() {
  private var appBackground=0
  private var appCompact=false
  private var appCornerStyle=1
+ private var appTextScale=1.0f
+ private var appAnimations=true
  private var currentTab=0
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
@@ -58,18 +60,22 @@ class MainActivity:Activity() {
   appBackground=p.getInt("background",0).coerceIn(0,2)
   appCompact=p.getBoolean("compact",false)
   appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
+  appTextScale=p.getFloat("text_scale",1.0f).coerceIn(0.9f,1.2f)
+  appAnimations=p.getBoolean("animations",true)
  }
  private fun appBackgroundColors()=when(appBackground) {
   1 -> intArrayOf(0xFF081B27.toInt(),0xFF102C3A.toInt(),0xFF101C2B.toInt())
   2 -> intArrayOf(0xFF1A102B.toInt(),0xFF241638.toInt(),0xFF101525.toInt())
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
- private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
+ private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
   if(!appGlassEnabled) {
    val solid=if(appBackground==1) 0xFF172A38.toInt() else if(appBackground==2) 0xFF291D3A.toInt() else 0xFF202638.toInt()
-   return android.graphics.drawable.GradientDrawable().apply { setColor(solid); cornerRadius=dp(radius.toInt()).toFloat() }
+   return android.graphics.drawable.GradientDrawable().apply { setColor(solid); cornerRadius=actualRadius }
   }
+  val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
+  val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
   val baseAlpha=Color.alpha(fill)
   val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
   val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
@@ -128,11 +134,9 @@ class MainActivity:Activity() {
    2 -> buildSettingsPage()
    else -> buildSchedulePage()
   }
-  page.alpha=0f
-  page.translationX=dp(26*direction).toFloat()
   pageHost.removeAllViews()
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
-  page.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+  if(appAnimations){page.alpha=0f;page.translationX=dp(26*direction).toFloat();page.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}else{page.alpha=1f;page.translationX=0f}
   bottomBar.removeAllViews()
   val items=listOf("Расписание" to "▦","Виджет" to "◈","Настройки" to "⚙")
   items.forEachIndexed { index,item ->
@@ -170,8 +174,12 @@ class MainActivity:Activity() {
   page.addView(dayBar)
   info=label("",11f,appAccent,true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
   page.addView(info)
-  val add=glassButton("+  Добавить занятие",true).apply{setOnClickListener{addLesson()}}
-  page.addView(add,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  val add=glassButton("+ Добавить",true).apply{setOnClickListener{addLesson()}}
+  val copy=glassButton("Копировать день").apply{setOnClickListener{copyDayDialog()}}
+  actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1.1f).apply{marginEnd=dp(6)})
+  actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
+  page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
   scroll.addView(list)
@@ -295,6 +303,7 @@ class MainActivity:Activity() {
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
    row.addView(label("${l.start}–${l.end}\n${l.subject}",15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
+   row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
     setPadding(dp(12),dp(8),dp(8),dp(8))
     setOnClickListener{data[selectedDay]?.removeAt(idx);persist();render()}
@@ -357,6 +366,36 @@ class MainActivity:Activity() {
    Toast.makeText(this,"Не удалось открыть фото. Загрузи его ещё раз.",Toast.LENGTH_LONG).show()
   }
  }
+ private fun editLesson(index:Int) {
+  val lesson=data[selectedDay]?.getOrNull(index) ?: return
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0)}
+  val subject=EditText(this).apply{hint="Название занятия";setSingleLine();setText(lesson.subject)}
+  val start=EditText(this).apply{hint="Начало ЧЧ:ММ";setSingleLine();setText(lesson.start)}
+  val end=EditText(this).apply{hint="Конец ЧЧ:ММ";setSingleLine();setText(lesson.end)}
+  panel.addView(subject);panel.addView(start);panel.addView(end)
+  AlertDialog.Builder(this).setTitle("Изменить занятие").setView(panel).setNegativeButton("Отмена",null)
+   .setNeutralButton("Удалить"){_,_->data[selectedDay]?.removeAt(index);persist();render()}
+   .setPositiveButton("Сохранить"){_,_->
+    val n=subject.text.toString().trim();val st=start.text.toString().trim();val en=end.text.toString().trim()
+    if(n.isNotEmpty()&&valid(st)&&valid(en)&&st<en){data[selectedDay]?.set(index,Lesson(n,st,en));data[selectedDay]=data[selectedDay].orEmpty().sortedBy{it.start}.toMutableList();persist();render()}
+    else Toast.makeText(this,"Проверь название и время ЧЧ:ММ",Toast.LENGTH_LONG).show()
+   }.show()
+ }
+
+ private fun copyDayDialog() {
+  val names=arrayOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
+  AlertDialog.Builder(this).setTitle("Скопировать расписание в день").setItems(names){_,which->
+   val target=which+1
+   if(target==selectedDay){Toast.makeText(this,"Это уже выбранный день",Toast.LENGTH_SHORT).show();return@setItems}
+   AlertDialog.Builder(this).setTitle("Заменить расписание?")
+    .setMessage("Расписание дня ${names[target-1]} будет заменено копией дня ${names[selectedDay-1]}.")
+    .setNegativeButton("Отмена",null).setPositiveButton("Скопировать"){_,_->
+     data[target]=data[selectedDay].orEmpty().map{it.copy()}.toMutableList();persist()
+     Toast.makeText(this,"Расписание скопировано",Toast.LENGTH_SHORT).show()
+    }.show()
+  }.setNegativeButton("Отмена",null).show()
+ }
+
  private fun addLesson() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0)}
   val subject=EditText(this).apply{hint="Название урока";setSingleLine()}
@@ -425,6 +464,10 @@ class MainActivity:Activity() {
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
   val glass=Switch(this).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
   glassRow.addView(glassText,LinearLayout.LayoutParams(0,-2,1f));glassRow.addView(glass);panel.addView(glassRow)
+  val sidePanelSwitch=Switch(this).apply{text="Показывать блок «Сейчас / Дальше»";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_side_panel",true)}
+  val dateSwitch=Switch(this).apply{text="Показывать дату и день недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_date",true)}
+  val dotsSwitch=Switch(this).apply{text="Показывать точки недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_dots",true)}
+  panel.addView(section("ЭЛЕМЕНТЫ ВИДЖЕТА"));panel.addView(sidePanelSwitch);panel.addView(dateSwitch);panel.addView(dotsSwitch)
   panel.addView(section("РАЗМЕР ТЕКСТА"))
   val sizeGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
   arrayOf("Маленький","Обычный","Крупный").forEachIndexed{index,name->
@@ -437,7 +480,8 @@ class MainActivity:Activity() {
    val editor=prefs.edit()
    editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
    if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
-   editor.putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2)).apply()
+   editor.putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
+    .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).apply()
    ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
   }}
   dialog.show()
@@ -483,6 +527,17 @@ class MainActivity:Activity() {
    bgGroup.addView(RadioButton(this).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
   }
   panel.addView(bgGroup)
+  panel.addView(heading("РАЗМЕР ТЕКСТА ПРИЛОЖЕНИЯ"))
+  val appTextValue=label("${(appTextScale*100).toInt()}%",13f,Color.WHITE,true)
+  val appTextSlider=SeekBar(this).apply{max=30;progress=((appTextScale-0.9f)*100).toInt().coerceIn(0,30);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+   override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){appTextScale=0.9f+progress/100f;appTextValue.text="${(appTextScale*100).toInt()}%";refreshPreview()}
+   override fun onStartTrackingTouch(seekBar:SeekBar?){}
+   override fun onStopTrackingTouch(seekBar:SeekBar?){}
+  })}
+  panel.addView(appTextValue);panel.addView(appTextSlider)
+  panel.addView(heading("АНИМАЦИИ"))
+  val animationsSwitch=Switch(this).apply{text="Плавные переходы и эффекты";setTextColor(Color.WHITE);isChecked=appAnimations}
+  panel.addView(animationsSwitch)
   panel.addView(heading("СКРУГЛЕНИЕ КАРТОЧЕК"))
   val cornerGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
   arrayOf("Мягкое","Обычное","Сильное").forEachIndexed{idx,t->cornerGroup.addView(RadioButton(this).apply{text=t;textSize=12f;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=6000+idx;isChecked=appCornerStyle==idx})}
@@ -496,7 +551,8 @@ class MainActivity:Activity() {
    appBackground=(bgGroup.checkedRadioButtonId-5000).coerceIn(0,2)
    appCompact=compactSwitch.isChecked
    appGlassEnabled=appGlassSwitch.isChecked
-   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).apply()
+   appAnimations=animationsSwitch.isChecked
+   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).apply()
    buildUi();render();dialog.dismiss()
   }}
   dialog.show()
