@@ -243,6 +243,7 @@ class MainActivity:Activity() {
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
   content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
   setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
+  setting("Импорт уроков и настроек","Загрузить резервную копию из JSON-файла"){importBackup()}
   setting("Исходный код на GitHub","Открыть публичный репозиторий приложения"){openSourceCode()}
   setting("Фото расписания","Посмотреть, заменить или удалить фото"){showSchedulePhotoMenu()}
   setting("Проверить обновления","Установить последнюю версию School Widget"){UpdateChecker.check(this@MainActivity,true)}
@@ -348,6 +349,9 @@ class MainActivity:Activity() {
    schedulePhotoUri=uri
    showSchedulePhoto(uri)
    Toast.makeText(this,"Фотография расписания сохранена",Toast.LENGTH_SHORT).show()
+  } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   importBackupFrom(uri)
   } else if(requestCode==BACKUP_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    try {
@@ -571,6 +575,7 @@ class MainActivity:Activity() {
  }
 
  private val BACKUP_REQUEST=7315
+ private val IMPORT_REQUEST=7316
  private fun openSourceCode() {
   try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Andrey12343453/SchoolWidget"))) }
   catch(_:Exception) { Toast.makeText(this,"Не удалось открыть GitHub",Toast.LENGTH_SHORT).show() }
@@ -583,6 +588,72 @@ class MainActivity:Activity() {
   }
   try { startActivityForResult(intent,BACKUP_REQUEST) }
   catch(_:Exception) { Toast.makeText(this,"Не удалось создать файл",Toast.LENGTH_SHORT).show() }
+ }
+ private fun importBackup() {
+  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+   addCategory(Intent.CATEGORY_OPENABLE)
+   type="application/json"
+   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  try { startActivityForResult(intent,IMPORT_REQUEST) }
+  catch(_:Exception) { Toast.makeText(this,"Не удалось открыть выбор файла",Toast.LENGTH_SHORT).show() }
+ }
+ private fun importBackupFrom(uri:Uri) {
+  try {
+   val raw=contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}
+    ?: throw IllegalArgumentException("Не удалось прочитать файл")
+   val root=org.json.JSONObject(raw)
+   if(root.optString("format")!="school-widget-backup" || root.optInt("version")!=1)
+    throw IllegalArgumentException("Это не резервная копия School Widget")
+   val schedule=root.optJSONObject("lessons") ?: throw IllegalArgumentException("В файле нет расписания")
+   val restored=mutableMapOf<Int,MutableList<Lesson>>()
+   val timePattern=Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$")
+   for(day in 1..7) {
+    val array=schedule.optJSONArray(day.toString()) ?: throw IllegalArgumentException("Нет расписания для дня $day")
+    val lessons=mutableListOf<Lesson>()
+    for(i in 0 until array.length()) {
+     val item=array.optJSONObject(i) ?: throw IllegalArgumentException("Повреждён урок")
+     val subject=item.optString("subject","").trim()
+     val start=item.optString("start","")
+     val end=item.optString("end","")
+     if(subject.isEmpty() || !timePattern.matches(start) || !timePattern.matches(end))
+      throw IllegalArgumentException("Проверь название и время урока")
+     lessons.add(Lesson(subject,start,end))
+    }
+    restored[day]=lessons
+   }
+   val appSettings=root.optJSONObject("appSettings") ?: org.json.JSONObject()
+   val widgetSettings=root.optJSONObject("widgetSettings") ?: org.json.JSONObject()
+   // Validate all data before changing the current schedule or preferences.
+   ScheduleStore.save(this,restored.mapValues{it.value.toList()})
+   data=restored
+   fun restorePreferences(name:String,values:org.json.JSONObject) {
+    val editor=getSharedPreferences(name,MODE_PRIVATE).edit().clear()
+    val keys=values.keys()
+    while(keys.hasNext()) {
+     val key=keys.next()
+     val value=values.get(key)
+     when(value) {
+      is Boolean -> editor.putBoolean(key,value)
+      is Int -> editor.putInt(key,value)
+      is Long -> editor.putLong(key,value)
+      is Number -> editor.putFloat(key,value.toFloat())
+      is String -> editor.putString(key,value)
+      org.json.JSONObject.NULL -> editor.remove(key)
+     }
+    }
+    editor.apply()
+   }
+   restorePreferences("school_app_appearance",appSettings)
+   restorePreferences("school_widget_prefs",widgetSettings)
+   loadAppAppearance()
+   buildUi()
+   render()
+   ScheduleWidget.updateAll(this)
+   Toast.makeText(this,"Уроки и настройки успешно загружены",Toast.LENGTH_LONG).show()
+  } catch(e:Exception) {
+   Toast.makeText(this,"Не удалось загрузить файл: ${e.localizedMessage ?: "неверный формат"}",Toast.LENGTH_LONG).show()
+  }
  }
  private fun createBackupJson():String {
   val root=org.json.JSONObject()
