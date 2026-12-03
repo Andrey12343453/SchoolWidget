@@ -1,5 +1,5 @@
 name: Build School Widget APK
-# Rebuild after settings version display update
+# Build and publish each School Widget update
 on:
   push:
     branches: [ main ]
@@ -76,7 +76,37 @@ jobs:
           name: ${{ format('School Widget 1.0.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          body: |
-            Общая стабильная версия для всех пользователей.
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
+      - name: Publish update post to Telegram channel
+        if: ${{ success() }}
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: "@schoolwidget"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::notice::Telegram post skipped: add TELEGRAM_BOT_TOKEN to repository Actions secrets."
+            exit 0
+          fi
+
+          TAG="schoolwidget-v1.0.${GITHUB_RUN_NUMBER}"
+          RELEASE_JSON="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
+          NOTES="$(printf '%s' "$RELEASE_JSON" | jq -r '.body // empty')"
+          if [ -z "$NOTES" ]; then
+            NOTES="Исправления и улучшения приложения."
+          fi
+
+          RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          MESSAGE="$(printf '🚀 School Widget — обновление 1.0.%s\n\nЧто изменилось:\n%s\n\n📥 Скачать обновление: %s' "$GITHUB_RUN_NUMBER" "$NOTES" "$RELEASE_URL")"
+          MESSAGE="$(printf '%s' "$MESSAGE" | head -c 3500)"
+
+          curl --fail --silent --show-error \
+            -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$TELEGRAM_CHANNEL_ID" \
+            --data-urlencode "text=$MESSAGE" \
+            --data-urlencode "disable_web_page_preview=true"
