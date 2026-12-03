@@ -16,9 +16,14 @@ object UpdateChecker {
     private const val PREFIX = "schoolwidget-v1.0."
     private const val PREFS = "school_widget_updates"
     private const val CHECK_INTERVAL = 4L * 60L * 60L * 1000L
+    @Volatile private var mandatoryDialog: AlertDialog? = null
 
     fun check(context: Context, manual: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val infoNow = try { context.packageManager.getPackageInfo(context.packageName, 0) } catch (_: Exception) { null }
+        @Suppress("DEPRECATION")
+        val installedNow = infoNow?.let { if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else it.versionCode } ?: 0
+        if (showPendingMandatoryUpdate(context, installedNow)) return
         val now = System.currentTimeMillis()
         if (!manual && now - prefs.getLong("last_check", 0L) < CHECK_INTERVAL) return
         prefs.edit().putLong("last_check", now).apply()
@@ -45,31 +50,32 @@ object UpdateChecker {
 
                 if (latestCode > currentCode && !apkUrl.isNullOrBlank()) {
                     val notes = release.optString("body").take(1000)
-                    val activity = context as? android.app.Activity
-                    activity?.runOnUiThread {
-                        val host = activity ?: return@runOnUiThread
-                        if (host.isFinishing || host.isDestroyed) return@runOnUiThread
-                        AlertDialog.Builder(host)
-                            .setTitle("Доступно обновление")
-                            .setMessage("Новая версия 1.0." + latestCode + " (установлена 1.0." + currentCode + ").\n\n" +
-                                notes.ifBlank { "Исправления и улучшения приложения." })
-                            .setNegativeButton("Позже", null)
-                            .setPositiveButton("Скачать и установить") { _, _ -> download(host, apkUrl!!, tag) }
-                            .show()
+                    prefs.edit()
+                        .putInt("mandatory_version", latestCode)
+                        .putString("mandatory_url", apkUrl)
+                        .putString("mandatory_tag", tag)
+                        .putString("mandatory_notes", notes)
+                        .apply()
+                    showMandatoryUpdate(context, latestCode, currentCode, apkUrl, tag, notes)
+                } else {
+                    if (latestCode <= currentCode) {
+                        prefs.edit().remove("mandatory_version").remove("mandatory_url")
+                            .remove("mandatory_tag").remove("mandatory_notes").apply()
                     }
-                } else if (manual) {
-                    val activity = context as? android.app.Activity
-                    activity?.runOnUiThread {
-                        val host = activity ?: return@runOnUiThread
-                        if (host.isFinishing || host.isDestroyed) return@runOnUiThread
-                        val message = when {
-                            latestCode == 0 -> "Не удалось определить номер последней версии. Попробуй позже."
-                            apkUrl.isNullOrBlank() -> "Релиз найден, но APK-файл пока не опубликован."
-                            latestCode > currentCode -> "Обновление найдено, но ссылка на APK недоступна."
-                            else -> "Установлена версия 1.0." + currentCode + ".\nПоследняя версия: 1.0." + latestCode + ".\n\nУ тебя установлена последняя версия."
+                    if (manual) {
+                        val activity = context as? android.app.Activity
+                        activity?.runOnUiThread {
+                            val host = activity ?: return@runOnUiThread
+                            if (host.isFinishing || host.isDestroyed) return@runOnUiThread
+                            val message = when {
+                                latestCode == 0 -> "Не удалось определить номер последней версии. Попробуй позже."
+                                apkUrl.isNullOrBlank() -> "Релиз найден, но APK-файл пока не опубликован."
+                                latestCode > currentCode -> "Обновление найдено, но ссылка на APK недоступна."
+                                else -> "Установлена версия 1.0." + currentCode + ".\\nПоследняя версия: 1.0." + latestCode + ".\\n\\nУ тебя установлена последняя версия."
+                            }
+                            AlertDialog.Builder(host).setTitle("Проверка обновлений").setMessage(message)
+                                .setPositiveButton("ОК", null).show()
                         }
-                        AlertDialog.Builder(host).setTitle("Проверка обновлений").setMessage(message)
-                            .setPositiveButton("ОК", null).show()
                     }
                 }
             } catch (e: Exception) {
@@ -86,6 +92,49 @@ object UpdateChecker {
                 }
             }
         }.start()
+    }
+
+    private fun showMandatoryUpdate(context: Context, latestCode: Int, currentCode: Int, apkUrl: String, tag: String, notes: String) {
+        val activity = context as? android.app.Activity ?: return
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed || mandatoryDialog?.isShowing == true) return@runOnUiThread
+            val dialog = AlertDialog.Builder(activity)
+                .setTitle("🚨 Критическое обновление")
+                .setMessage(
+                    "Для продолжения работы необходимо установить новую версию School Widget.\\n\\n" +
+                    "Доступна версия 1.0.$latestCode (установлена 1.0.$currentCode).\\n\\n" +
+                    notes.ifBlank { "Обновление содержит важные исправления." } +
+                    "\\n\\nДо установки обновления пользоваться приложением нельзя."
+                )
+                .setCancelable(false)
+                .setPositiveButton("Скачать обновление", null)
+                .create()
+            mandatoryDialog = dialog
+            dialog.setCanceledOnTouchOutside(false)
+            dialog.setOnDismissListener { if (mandatoryDialog === dialog) mandatoryDialog = null }
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    download(activity, apkUrl, tag)
+                    Toast.makeText(activity, "Установи загруженный APK. Окно останется открытым до обновления.", Toast.LENGTH_LONG).show()
+                }
+            }
+            dialog.show()
+        }
+    }
+
+    private fun showPendingMandatoryUpdate(context: Context, currentCode: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val required = prefs.getInt("mandatory_version", 0)
+        if (required <= currentCode) {
+            if (required != 0) prefs.edit().remove("mandatory_version").remove("mandatory_url")
+                .remove("mandatory_tag").remove("mandatory_notes").apply()
+            return false
+        }
+        val url = prefs.getString("mandatory_url", null) ?: return false
+        val tag = prefs.getString("mandatory_tag", "schoolwidget-v1.0.$required") ?: "schoolwidget-v1.0.$required"
+        val notes = prefs.getString("mandatory_notes", "") ?: ""
+        showMandatoryUpdate(context, required, currentCode, url, tag, notes)
+        return true
     }
 
     private fun loadLatestRelease(): JSONObject {
