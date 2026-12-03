@@ -625,7 +625,6 @@ class MainActivity:Activity() {
    val appSettings=root.optJSONObject("appSettings") ?: org.json.JSONObject()
    val widgetSettings=root.optJSONObject("widgetSettings") ?: org.json.JSONObject()
    // Validate all data before changing the current schedule or preferences.
-   ScheduleStore.save(this,restored.mapValues{it.value.toList()})
    data=restored
    fun restorePreferences(name:String,values:org.json.JSONObject) {
     val editor=getSharedPreferences(name,MODE_PRIVATE).edit().clear()
@@ -646,6 +645,8 @@ class MainActivity:Activity() {
    }
    restorePreferences("school_app_appearance",appSettings)
    restorePreferences("school_widget_prefs",widgetSettings)
+   // Restore widget preferences first: clearing them also clears schedule_json.
+   ScheduleStore.save(this,restored.mapValues{it.value.toList()})
    loadAppAppearance()
    buildUi()
    render()
