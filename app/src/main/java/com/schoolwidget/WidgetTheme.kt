@@ -60,14 +60,14 @@ object WidgetTheme {
             else -> 1.0f
         }
         val textViews = listOf(
-            R.id.widget_next_subject to 14f,
-            R.id.widget_next_day to 8f,
-            R.id.widget_main_time to 23f,
-            R.id.widget_countdown to 17f,
-            R.id.widget_now_subject to 11f,
-            R.id.widget_now_time to 8f,
-            R.id.widget_later_subject to 11f,
-            R.id.widget_later_time to 8f
+            R.id.widget_next_subject to 17f,
+            R.id.widget_next_day to 12f,
+            R.id.widget_main_time to 31f,
+            R.id.widget_countdown to 19f,
+            R.id.widget_now_subject to 13f,
+            R.id.widget_now_time to 10f,
+            R.id.widget_later_subject to 15f,
+            R.id.widget_later_time to 12f
         )
         textViews.forEach { (id, baseSize) ->
             views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, baseSize * textScale)
