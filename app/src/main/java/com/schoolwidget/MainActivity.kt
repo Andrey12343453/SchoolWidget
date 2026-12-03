@@ -29,14 +29,14 @@ class MainActivity:Activity() {
  private lateinit var bottomBar:LinearLayout
  private var schedulePhotoUri:Uri?=null
  private val PHOTO_REQUEST=7314
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); showFirstLaunchStarDialog() }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false) }
+ override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
  override fun onPause() { persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
