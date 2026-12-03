@@ -202,9 +202,9 @@ class MainActivity:Activity() {
    elevation=dp(10).toFloat()
   }
   sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
-  sample.addView(label("Математика",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
-  sample.addView(label("08:30 — 09:15",25f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
-  sample.addView(label("Следующее занятие",12f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  sample.addView(label("Твоё расписание",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  sample.addView(label("Пока нет добавленных занятий",13f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  sample.addView(label("Добавь уроки — они появятся здесь",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   preview.addView(sample,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   val customize=glassButton("◈  Настроить виджет",true).apply{setOnClickListener{showWidgetSettings()}}
