@@ -70,12 +70,12 @@ class MainActivity:Activity() {
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
+  val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
+  val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
   if(!appGlassEnabled) {
    val solid=if(appBackground==1) 0xFF172A38.toInt() else if(appBackground==2) 0xFF291D3A.toInt() else 0xFF202638.toInt()
    return android.graphics.drawable.GradientDrawable().apply { setColor(solid); cornerRadius=actualRadius }
   }
-  val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
-  val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
   val baseAlpha=Color.alpha(fill)
   val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
   val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
