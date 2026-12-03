@@ -29,7 +29,7 @@ class MainActivity:Activity() {
  private lateinit var bottomBar:LinearLayout
  private var schedulePhotoUri:Uri?=null
  private val PHOTO_REQUEST=7314
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded() }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); showFirstLaunchStarDialog() }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
@@ -38,6 +38,37 @@ class MainActivity:Activity() {
  }
  override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false) }
  override fun onPause() { persist(); super.onPause() }
+ private fun showFirstLaunchStarDialog() {
+  val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
+  if(prefs.getBoolean("github_star_prompt_shown",false)) return
+  val message=TextView(this).apply {
+   textSize=16f
+   setTextColor(0xFFE4E6F0.toInt())
+   setPadding(dp(24),dp(8),dp(24),dp(8))
+   val url="https://github.com/Andrey12343453/SchoolWidget"
+   val full="Если тебе нравится School Widget, поддержи проект — поставь ⭐ репозиторию на GitHub.\n\n$url"
+   text=android.text.SpannableString(full).apply {
+    val start=full.indexOf(url)
+    setSpan(android.text.style.URLSpan(url),start,start+url.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+   }
+   movementMethod=android.text.method.LinkMovementMethod.getInstance()
+   linksClickable=true
+  }
+  AlertDialog.Builder(this)
+   .setTitle("Поддержи School Widget ⭐")
+   .setView(message)
+   .setPositiveButton("Поставил ⭐") { _, _ ->
+    prefs.edit().putBoolean("github_star_prompt_shown",true).apply()
+    Toast.makeText(this,"Спасибо за поддержку!",Toast.LENGTH_SHORT).show()
+   }
+   .setNegativeButton("Не поставлю") { _, _ ->
+    prefs.edit().putBoolean("github_star_prompt_shown",true).apply()
+   }
+   .setOnCancelListener {
+    prefs.edit().putBoolean("github_star_prompt_shown",true).apply()
+   }
+   .show()
+ }
  private fun requestClockPermissionIfNeeded() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
   val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
