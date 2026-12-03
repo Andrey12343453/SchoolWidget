@@ -125,7 +125,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 val countdown = if (current != null) {
                     "ОСТАЛОСЬ ${formatShortDuration((toMinutes(lesson.end) - nowMinutes).coerceAtLeast(0))}"
                 } else {
-                    "НАЧНЁТСЯ ЧЕРЕЗ ${formatShortDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
+                    "ЧЕРЕЗ ${formatShortDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
                 }
                 views.setTextViewText(R.id.widget_countdown, countdown)
 
