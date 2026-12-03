@@ -251,7 +251,7 @@ object SubscriptionGate {
             }
             val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: "{}"
             val result = JSONObject(raw)
-            if (connection.responseCode !in 200..299 || !result.optBoolean("ok", false)) {
+            if (connection.responseCode !in 200..299 || (!result.optBoolean("ok", false) && !result.has("status"))) {
                 throw IllegalStateException(result.optString("error", "Server request failed"))
             }
             return result
