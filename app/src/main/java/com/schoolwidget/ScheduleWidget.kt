@@ -100,7 +100,19 @@ class ScheduleWidget : AppWidgetProvider() {
             // Classic widget behavior: highlight the lesson happening now.
             // When no lesson is active, highlight the next upcoming lesson.
             val main = current ?: future.firstOrNull()
-            if (main == null) {
+            if (main == null && lessons.isNotEmpty()) {
+                // All lessons for today have finished: show a clear rest state.
+                views.setTextViewText(R.id.widget_title, "ОТДЫХАЕМ")
+                views.setTextViewText(R.id.widget_icon, "✦")
+                views.setTextViewText(R.id.widget_next_subject, "Отдыхаем")
+                views.setTextViewText(R.id.widget_next_day, "На сегодня занятия закончились")
+                views.setTextViewText(R.id.widget_main_time, "—")
+                views.setTextViewText(R.id.widget_countdown, "Можно отдыхать!")
+                views.setTextViewText(R.id.widget_now_subject, "Отдыхаем")
+                views.setTextViewText(R.id.widget_now_time, "Занятий больше нет")
+                views.setTextViewText(R.id.widget_later_subject, "Свободное время")
+                views.setTextViewText(R.id.widget_later_time, "До завтра!")
+            } else if (main == null) {
                 views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ ПУСТОЕ")
                 views.setTextViewText(R.id.widget_icon, "✦")
                 views.setTextViewText(R.id.widget_next_subject, "Добавь первое занятие")
