@@ -116,7 +116,7 @@ class MainActivity:Activity() {
   return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
    intArrayOf(c,Color.argb((alpha*0.58f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill)))
-  ).apply { cornerRadius=dp(radius.toInt()).toFloat(); setStroke(dp(1),0x66FFFFFF) }
+  ).apply { cornerRadius=actualRadius; setStroke(dp(1),0x66FFFFFF) }
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
