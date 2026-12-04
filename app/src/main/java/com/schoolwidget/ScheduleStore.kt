@@ -31,11 +31,11 @@ object ScheduleStore {
                     val subject = item.optString("subject", "").trim()
                     val start = item.optString("start", "")
                     val end = item.optString("end", "")
-                    if (subject.isNotEmpty() && isValidTime(start) && isValidTime(end)) {
+                    if (subject.isNotEmpty() && ((start.isBlank() && end.isBlank()) || (isValidTime(start) && isValidTime(end)))) {
                         lessons.add(Lesson(subject, start, end))
                     }
                 }
-                result[day] = lessons.sortedBy { it.start }.toMutableList()
+                result[day] = lessons.sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start }).toMutableList()
             }
         } catch (_: Exception) {
             return emptySchedule()
@@ -53,7 +53,7 @@ object ScheduleStore {
         val root = JSONObject()
         for (day in 1..7) {
             val arr = JSONArray()
-            (data[day] ?: emptyList()).sortedBy { it.start }.forEach { lesson ->
+            (data[day] ?: emptyList()).sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start }).forEach { lesson ->
                 arr.put(
                     JSONObject()
                         .put("subject", lesson.subject)
