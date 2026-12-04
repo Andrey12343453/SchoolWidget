@@ -116,7 +116,8 @@ export default {
         "Если день или предмет невозможно уверенно определить, не включай его. Не угадывай."
       ].join("\n");
 
-      const result = await env.AI.run(MODEL, {
+      // Do not leave the mobile app waiting indefinitely if model inference stalls.
+      const inference = env.AI.run(MODEL, {
         messages: [
           { role: "system", content: "Ты точный OCR-помощник. Не выдумывай данные." },
           { role: "user", content: prompt }
@@ -125,6 +126,16 @@ export default {
         max_tokens: 2200,
         temperature: 0.1,
       });
+      let timeoutId;
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("ИИ не ответил за 55 секунд. Попробуй ещё раз.")), 55000);
+      });
+      let result;
+      try {
+        result = await Promise.race([inference, timeout]);
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       const answer = result?.response || result?.result || result?.output_text || "";
       const parsed = extractJson(answer);
