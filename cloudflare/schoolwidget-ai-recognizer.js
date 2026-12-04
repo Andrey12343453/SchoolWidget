@@ -89,20 +89,36 @@ export default {
       if (!env.AI) return json({ ok: false, version: WORKER_VERSION, error: "Не подключён Workers AI binding с именем AI." }, 503);
       const startedAt = Date.now();
       try {
+        // Embedded test image with the word SCHOOL. This verifies actual image input
+        // and OCR, unlike a text-only query that can legitimately return an empty answer.
+        const testImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAB4CAIAAAAMrLyJAAAD8UlEQVR4nO3aPUvrUACH8eQqFScVVLTdHVQQDA4SQWNrFgdxUEdfwFHwa/gBBFGwuIiDg5P4UuQiWLfg5tDNunWok5WAnDsUe4tNe0GK8u99fpM5OTkch4ckJbYxxgKg6ddPbwDA1xEwIIyAAWEEDAgjYEAYAQPCCBgQ1l7vhG3b37kPAI1FfrLBHRgQRsCAsLqP0BV8awn8oMYvs9yBAWEEDAgjYEAYAQPCCBgQRsCAMAIGhBEwIIyAAWEEDAgjYEAYAQPCCBgQRsCAMAIGhBEwIIyAAWEEDAgjYEAYAQPCCBgQRsCAMAIGhBEwIIyAAWEEDAgjYEAYAQPCCBgQRsCAMAIGhBEwIIyAAWEEDAgjYEAYAQPCCBgQRsCAMAIGhBEwIIyAAWEEDAgjYEAYAQPCCBgQRsCAMAIGhBEwIKyZAQdB4Pu+53lzc3P5fN6yrIODg/Hx8enp6fn5+fKIZVnd3d3VV1UO0+m04ziTk5OO4xwdHTUY/LQC8P8ydfxzQq2xsbF8Pm+MOT09XV5evrq68jzv9fXVGHN+fj47O1ue1tXVVX1V+fDi4sJ13WKxaIwpFouu615fX0cO1q4AtLDGJTYz4MHBwVwuZ4wJw/D29tb3/fv7+8rZzc3NMAxNnYCTyWQ2m60M3t3dpVKpyMHaFYAW9n0Bp9PpgYGBjY2Nm5sbY0wikXh7e6udFhlwPB4vlUqVwVKpFI/HIwdrVwBaWOMS25v4NL62trawsHB2dra9vb24uPj+/h45LQzDmZmZ6sPaOcYY27ard18ZbOKGAXVN+xGrUChks9menp719fVMJrO3tzc0NPTw8FA+a4xZXV0t/x2LxX5XicVilmUNDw8HQVBZLQiCkZGRyMFmbRhoBV+7cdcqFAqJROLp6ckY8/j4ODExcXJykkqlyk/Rx8fHKysr5ZmRj9CXl5eu6768vJiP36symUzkYO0KQAtrXGLTHqF7e3v39/eXlpY6Ozvb2toODw9HR0dzuZzjOH19ff39/bu7uw0u933/+fnZ87yOjo4wDLe2tpLJpGVZkYNhGE5NTZUvdF13Z2enWf8FoOXze+bfEx9vm/UmAPgGjUvkSyxAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAGAEDwggYEEbAgDACBoQRMCCMgAFhBAwII2BAWPs/Z9i2/Q37APAF3IEBYQQMCLONMT+9BwBfxB0YEEbAgDACBoQRMCCMgAFhBAwI+wMLS78IheRGYwAAAABJRU5ErkJggg==";
         const test = await env.AI.run(MODEL, {
           task: "query",
-          question: "Ответь одним словом: OK",
+          image: testImage,
+          question: "Read the single English word inside the outlined box. Reply with only the word.",
           reasoning: false,
           stream: false,
-          max_tokens: 8,
+          max_tokens: 24,
           temperature: 0,
         });
+        const answer = String(
+          test?.answer ||
+          test?.response?.answer ||
+          test?.result?.answer ||
+          test?.output?.answer ||
+          ""
+        ).trim();
+        const testPassed = /\\bschool\\b/i.test(answer);
         return json({
           ok: true,
+          test_passed: testPassed,
           version: WORKER_VERSION,
           model: MODEL,
           elapsed_ms: Date.now() - startedAt,
-          answer: String(test?.answer || "").slice(0, 100),
+          answer: answer.slice(0, 200),
+          result_keys: test && typeof test === "object" ? Object.keys(test) : [],
+          finish_reason: test?.finish_reason || null,
+          metrics: test?.metrics || null,
         });
       } catch (error) {
         return json({
