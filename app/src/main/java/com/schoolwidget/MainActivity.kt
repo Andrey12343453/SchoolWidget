@@ -26,11 +26,10 @@ class MainActivity:Activity() {
  private var appCornerStyle=1
  private var appTextScale=1.0f
  private var appAnimations=true
+ private var winterTheme=false
  private var currentTab=0
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
- private var schedulePhotoUri:Uri?=null
- private val PHOTO_REQUEST=7314
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
@@ -96,8 +95,9 @@ class MainActivity:Activity() {
   appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
   appTextScale=p.getFloat("text_scale",1.0f).coerceIn(0.9f,1.2f)
   appAnimations=p.getBoolean("animations",true)
+  winterTheme=p.getBoolean("winter_theme",false)
  }
- private fun appBackgroundColors()=when(appBackground) {
+ private fun appBackgroundColors()=if(winterTheme) intArrayOf(0xFF071A2B.toInt(),0xFF10334A.toInt(),0xFF0A2036.toInt()) else when(appBackground) {
   1 -> intArrayOf(0xFF081B27.toInt(),0xFF102C3A.toInt(),0xFF101C2B.toInt())
   2 -> intArrayOf(0xFF1A102B.toInt(),0xFF241638.toInt(),0xFF101525.toInt())
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
@@ -198,10 +198,10 @@ class MainActivity:Activity() {
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
   val header=glassCard(27f).apply{
    setPadding(dp(19),dp(18),dp(19),dp(18))
-   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),0x445F68A0)}
+   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,if(winterTheme) intArrayOf(0xFF16445B.toInt(),0xFF10283F.toInt()) else intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0)}
   }
-  header.addView(label(kicker.uppercase(),10f,0xFFBDB0FF.toInt(),true))
-  header.addView(label(title,27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  header.addView(label(if(winterTheme) "❄  ❄  ❄  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
+  header.addView(label((if(winterTheme) "❄  " else "")+title,27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
   header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
   return header
  }
@@ -215,10 +215,8 @@ class MainActivity:Activity() {
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   val add=glassButton("+ Добавить",true).apply{setOnClickListener{addLesson()}}
   val copy=glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}}
-  val photo=glassButton("▧  Фото").apply{setOnClickListener{showSchedulePhotoMenu()}}
-  actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1.05f).apply{marginEnd=dp(5)})
-  actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),0.9f).apply{marginEnd=dp(5)})
-  actions.addView(photo,LinearLayout.LayoutParams(0,dp(48),1f))
+  actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
+  actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
@@ -445,51 +443,10 @@ class MainActivity:Activity() {
 
  }
 
- private fun showSchedulePhotoMenu() {
-  val saved=getSharedPreferences("school_schedule_photo",MODE_PRIVATE).getString("uri",null)
-  val choices=if(saved.isNullOrBlank()) arrayOf("Загрузить фотографию") else arrayOf("Посмотреть фотографию","Заменить фотографию","Распознать и импортировать","Удалить фотографию")
-  AlertDialog.Builder(this).setTitle("Фото расписания").setItems(choices){_,which->
-   if(saved.isNullOrBlank()) chooseSchedulePhoto()
-   else when(which) {
-    0 -> showSchedulePhoto(Uri.parse(saved))
-    1 -> chooseSchedulePhoto()
-    2 -> recognizeSchedulePhoto(Uri.parse(saved))
-    3 -> {
-     getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().remove("uri").apply()
-     schedulePhotoUri=null
-     Toast.makeText(this,"Фотография удалена",Toast.LENGTH_SHORT).show()
-    }
-   }
-  }.setNegativeButton("Закрыть",null).show()
- }
- private fun chooseSchedulePhoto() {
-  // ACTION_PICK opens the device's gallery instead of the system file browser.
-  val intent=Intent(Intent.ACTION_PICK).apply{
-   type="image/*"
-   data=android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  }
-  try {
-   startActivityForResult(intent,PHOTO_REQUEST)
-  } catch(_:Exception) {
-   // Fallback for devices without a registered gallery app.
-   val fallback=Intent(Intent.ACTION_GET_CONTENT).apply{
-    addCategory(Intent.CATEGORY_OPENABLE)
-    type="image/*"
-   }
-   startActivityForResult(fallback,PHOTO_REQUEST)
-  }
- }
  @Deprecated("Deprecated in Android")
  override fun onActivityResult(requestCode:Int,resultCode:Int,dataIntent:Intent?) {
   super.onActivityResult(requestCode,resultCode,dataIntent)
-  if(requestCode==PHOTO_REQUEST && resultCode==RESULT_OK) {
-   val uri=dataIntent?.data ?: return
-   try { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch(_:Exception) {}
-   getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().putString("uri",uri.toString()).apply()
-   schedulePhotoUri=uri
-   recognizeSchedulePhoto(uri)
-  } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
+  if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    importBackupFrom(uri)
   } else if(requestCode==BACKUP_REQUEST && resultCode==RESULT_OK) {
@@ -501,116 +458,6 @@ class MainActivity:Activity() {
    } catch(e:Exception) {
     Toast.makeText(this,"Ошибка экспорта: ${e.localizedMessage ?: "неизвестная ошибка"}",Toast.LENGTH_LONG).show()
    }
-  }
- }
- private fun recognizeSchedulePhoto(uri:Uri) {
-  val progress=android.app.ProgressDialog(this).apply {
-   setMessage("ИИ анализирует фотографию расписания…")
-   setCancelable(false)
-   show()
-  }
-  Thread {
-   var cloudError:Exception?=null
-
-   // First try Cloudflare AI.
-   try {
-    val recognized=ScheduleAiOcr.recognize(this,uri)
-    if(recognized.isNotEmpty()) {
-     runOnUiThread {
-      if(!isFinishing) {
-       progress.dismiss()
-       showRecognizedSchedule(recognized)
-      }
-     }
-     return@Thread
-    }
-    cloudError=IllegalStateException("ИИ не вернул список уроков.")
-   } catch(e:Exception) {
-    cloudError=e
-   }
-
-   // If the cloud model times out or returns an error, fall back to local Russian OCR.
-   runOnUiThread {
-    if(!isFinishing && progress.isShowing) {
-     progress.setMessage("Облачный ИИ не ответил. Пробую распознать фото на устройстве…")
-    }
-   }
-
-   try {
-    val localResult=SchedulePhotoOcr.recognize(this,uri)
-    runOnUiThread {
-     if(!isFinishing) {
-      progress.dismiss()
-      if(localResult.isNotEmpty()) {
-       Toast.makeText(this,"Расписание распознано локально на устройстве. Проверь уроки перед сохранением.",Toast.LENGTH_LONG).show()
-       showRecognizedSchedule(localResult)
-      } else {
-       AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
-        .setMessage("Облачный ИИ: ${cloudError?.localizedMessage ?: "нет результата"}\n\nЛокальное распознавание тоже не нашло уроки. Попробуй более чёткое фото.")
-        .setPositiveButton("Понятно",null).show()
-      }
-     }
-    }
-   } catch(localError:Exception) {
-    runOnUiThread {
-     if(!isFinishing) {
-      progress.dismiss()
-      AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
-       .setMessage("Облачный ИИ: ${cloudError?.localizedMessage ?: "нет результата"}\n\nЛокальное распознавание: ${localError.localizedMessage ?: "ошибка"}")
-       .setPositiveButton("Понятно",null).show()
-     }
-    }
-   }
-  }.start()
- }
- private fun showRecognizedSchedule(recognized:MutableMap<Int,MutableList<Lesson>>) {
-  val total=recognized.values.sumOf{it.size}
-  val summary=buildString {
-   for(day in 1..7) {
-    val lessons=recognized[day].orEmpty()
-    if(lessons.isNotEmpty()) {
-     append(days[day-1]).append(": ")
-     append(lessons.joinToString(", "){lesson ->
-      if(lesson.start.isNotBlank() && lesson.end.isNotBlank()) "${lesson.subject} (${lesson.start}–${lesson.end})" else "${lesson.subject} (время не указано)"
-     })
-     append("\n\n")
-    }
-   }
-  }.trim()
-  AlertDialog.Builder(this).setTitle("Распознано уроков: $total")
-   .setMessage("Проверь результат. Время добавлено только там, где оно найдено на фото.\n\n$summary")
-   .setNegativeButton("Отмена",null)
-   .setPositiveButton("Добавить"){_,_->
-    for(day in 1..7) {
-     val current=data.getOrPut(day){mutableListOf()}
-     recognized[day].orEmpty().forEach { lesson ->
-      val duplicate=current.any { it.subject.equals(lesson.subject,true) && it.start==lesson.start && it.end==lesson.end }
-      if(!duplicate) current.add(lesson)
-     }
-     data[day]=current.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList()
-    }
-    persist()
-    if(currentTab!=0) showTab(0) else render()
-    Toast.makeText(this,"Расписание добавлено",Toast.LENGTH_LONG).show()
-   }.show()
- }
-
- private fun showSchedulePhoto(uri:Uri) {
-  try {
-   val image=ImageView(this).apply{
-    setImageURI(uri)
-    adjustViewBounds=true
-    scaleType=android.widget.ImageView.ScaleType.FIT_CENTER
-    maxHeight=dp(620)
-   }
-   val scroll=ScrollView(this).apply{
-    setPadding(dp(8),dp(8),dp(8),dp(8))
-    addView(image,LinearLayout.LayoutParams(-1,-2))
-   }
-   AlertDialog.Builder(this).setTitle("Моё расписание").setView(scroll)
-    .setPositiveButton("Закрыть",null).setNeutralButton("Заменить"){_,_->chooseSchedulePhoto()}.show()
-  } catch(_:Exception) {
-   Toast.makeText(this,"Не удалось открыть фото. Загрузи его ещё раз.",Toast.LENGTH_LONG).show()
   }
  }
  private fun editLesson(index:Int) {
@@ -822,6 +669,10 @@ class MainActivity:Activity() {
   panel.addView(heading("СВОЙ ЦВЕТ · ЦВЕТОВОЙ КРУГ"))
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
   wheel.onColorChanged={c->appAccent=c;refreshPreview()}
+  panel.addView(heading("СЕЗОННОЕ ОФОРМЛЕНИЕ"))
+  val winterSwitch=Switch(this).apply{text="❄ Зимний дизайн";setTextColor(Color.WHITE);isChecked=winterTheme}
+  panel.addView(winterSwitch)
+  panel.addView(label("Снежные оттенки, ледяные карточки и зимние акценты. Можно включать и выключать в любое время.",11f,0xFFB7C0D3.toInt()))
   panel.addView(heading("ЭФФЕКТЫ ПРИЛОЖЕНИЯ"))
   val appGlassSwitch=Switch(this).apply { text="Жидкое стекло в приложении";setTextColor(Color.WHITE);isChecked=appGlassEnabled }
   panel.addView(appGlassSwitch)
@@ -862,8 +713,8 @@ class MainActivity:Activity() {
   dialog.setOnShowListener{
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true
-     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).apply()
+     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=false
+     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).apply()
      dialog.dismiss();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -873,6 +724,7 @@ class MainActivity:Activity() {
    appCompact=compactSwitch.isChecked
    appGlassEnabled=appGlassSwitch.isChecked
    appAnimations=animationsSwitch.isChecked
+   winterTheme=winterSwitch.isChecked
    getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).apply()
    buildUi();render();dialog.dismiss()
   }}
