@@ -506,7 +506,8 @@ class MainActivity:Activity() {
  private fun recognizeSchedulePhoto(uri:Uri) {
   val progress=android.app.ProgressDialog(this).apply {
    setMessage("ИИ анализирует фотографию расписания… Это может занять до минуты.")
-   setCancelable(false)
+   setCancelable(true)
+   setOnCancelListener { Toast.makeText(this@MainActivity,"Распознавание отменено. Если запрос уже отправлен, он завершится автоматически.",Toast.LENGTH_LONG).show() }
    show()
   }
   Thread {
