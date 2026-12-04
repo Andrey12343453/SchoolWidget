@@ -395,7 +395,7 @@ class MainActivity:Activity() {
     setHintTextColor(0xFF8993AA.toInt())
     setTextColor(Color.WHITE)
     textSize=14f
-    singleLine=true
+    setSingleLine(true)
     setPadding(dp(13),dp(11),dp(13),dp(11))
     background=glassBackground(0x33FFFFFF,14f)
     inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
