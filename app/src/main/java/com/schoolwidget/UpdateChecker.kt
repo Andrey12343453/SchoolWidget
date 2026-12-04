@@ -129,12 +129,9 @@ object UpdateChecker {
     }
 
     private fun loadLatestRelease(): JSONObject {
-        try {
-            val latest = requestJson("$API/releases/latest")
-            if (isValidRelease(latest)) return latest
-        } catch (_: Exception) { }
-
-        val list = JSONArray(requestJsonText("$API/releases?per_page=50"))
+        // Do not trust /releases/latest during version-line migrations:
+        // the newest published release may be 1.0.203 while 2.0.2 is newer semantically.
+        val list = JSONArray(requestJsonText("$API/releases?per_page=100"))
         var best: JSONObject? = null
         var bestVersion = "0.0.0"
         for (i in 0 until list.length()) {
