@@ -142,7 +142,7 @@ class MainActivity:Activity() {
  private fun buildUi() {
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
-   setPadding(dp(14),dp(10),dp(14),dp(10))
+   setPadding(dp(16),dp(12),dp(16),dp(12))
    background=android.graphics.drawable.GradientDrawable(
     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,appBackgroundColors())
   }
@@ -151,28 +151,29 @@ class MainActivity:Activity() {
   bottomBar=LinearLayout(this).apply {
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER
-   background=glassBackground(0x55FFFFFF,23f)
-   elevation=dp(12).toFloat()
-   setPadding(dp(5),dp(5),dp(5),dp(5))
+   background=glassBackground(0x66252B43,25f)
+   elevation=dp(14).toFloat()
+   setPadding(dp(6),dp(6),dp(6),dp(6))
   }
-  root.addView(bottomBar,LinearLayout.LayoutParams(-1,dp(66)).apply{topMargin=dp(8)})
+  root.addView(bottomBar,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
   setContentView(root)
   showTab(currentTab)
  }
  private fun showTab(tab:Int) {
   val previousTab=currentTab
-  currentTab=tab.coerceIn(0,2)
+  currentTab=tab.coerceIn(0,3)
   val direction=if(currentTab>=previousTab) 1 else -1
   val page=when(currentTab) {
-   1 -> buildWidgetPage()
-   2 -> buildSettingsPage()
+   1 -> buildWeeklyPage()
+   2 -> buildWidgetPage()
+   3 -> buildSettingsPage()
    else -> buildSchedulePage()
   }
   pageHost.removeAllViews()
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
   if(appAnimations){page.alpha=0f;page.translationX=dp(26*direction).toFloat();page.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}else{page.alpha=1f;page.translationX=0f}
   bottomBar.removeAllViews()
-  val items=listOf("Расписание" to "▦","Виджет" to "◈","Настройки" to "⚙")
+  val items=listOf("Расписание" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙")
   items.forEachIndexed { index,item ->
    val active=index==currentTab
    val nav=LinearLayout(this).apply {
@@ -195,10 +196,13 @@ class MainActivity:Activity() {
   }
  }
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
-  val header=glassCard(25f).apply{setPadding(dp(18),dp(16),dp(18),dp(16))}
-  header.addView(label(kicker.uppercase(),10f,0xFFC9BEFF.toInt(),true))
-  header.addView(label(title,26f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
-  header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  val header=glassCard(27f).apply{
+   setPadding(dp(19),dp(18),dp(19),dp(18))
+   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),0x445F68A0)}
+  }
+  header.addView(label(kicker.uppercase(),10f,0xFFBDB0FF.toInt(),true))
+  header.addView(label(title,27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
   return header
  }
  private fun buildSchedulePage():android.view.View {
@@ -211,10 +215,10 @@ class MainActivity:Activity() {
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   val add=glassButton("+ Добавить",true).apply{setOnClickListener{addLesson()}}
   val copy=glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}}
-  val stats=glassButton("📊 Неделя").apply{setOnClickListener{showWeeklySummary()}}
+  val photo=glassButton("▧  Фото").apply{setOnClickListener{showSchedulePhotoMenu()}}
   actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1.05f).apply{marginEnd=dp(5)})
   actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),0.9f).apply{marginEnd=dp(5)})
-  actions.addView(stats,LinearLayout.LayoutParams(0,dp(48),1f))
+  actions.addView(photo,LinearLayout.LayoutParams(0,dp(48),1f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
@@ -251,6 +255,60 @@ class MainActivity:Activity() {
   } catch (_:Exception) {
    Toast.makeText(this,"Не удалось открыть добавление виджета. Добавь его через меню «Виджеты» рабочего стола.",Toast.LENGTH_LONG).show()
   }
+ }
+ private fun buildWeeklyPage():android.view.View {
+  val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  page.addView(pageHeader("ТВОЯ НЕДЕЛЯ","Обзор","Коротко о нагрузке и свободном времени"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+  val scroll=ScrollView(this).apply{clipToPadding=false}
+  val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  val names=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
+  val counts=(1..7).map{data[it].orEmpty().size}
+  val total=counts.sum()
+  val totalMinutes=(1..7).sumOf{day->data[day].orEmpty().sumOf{lesson->
+   val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
+   val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
+   (end-start).coerceAtLeast(0)
+  }}
+  val freeDays=names.filterIndexed{index,_->counts[index]==0}
+  val busiest=counts.maxOrNull() ?: 0
+  val busiestNames=if(busiest==0) "—" else names.filterIndexed{index,_->counts[index]==busiest}.joinToString(", ")
+  val stats=glassCard(23f).apply{setPadding(dp(16),dp(15),dp(16),dp(15))}
+  val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  fun metric(value:String,caption:String):LinearLayout {
+   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glassBackground(0x2EFFFFFF,16f);setPadding(dp(10),dp(12),dp(7),dp(12))}
+   box.addView(label(value,19f,Color.WHITE,true))
+   box.addView(label(caption,10f,0xFFBBC3D5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(3)})
+   return box
+  }
+  metrics.addView(metric(total.toString(),"занятий"),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
+  metrics.addView(metric("${totalMinutes/60}ч ${totalMinutes%60}м","учёбы"),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
+  metrics.addView(metric(busiest.toString(),"макс. за день"),LinearLayout.LayoutParams(0,-2,1f))
+  stats.addView(metrics)
+  content.addView(stats,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val chart=glassCard(23f).apply{setPadding(dp(17),dp(16),dp(17),dp(16))}
+  chart.addView(label("ЗАНЯТИЯ ПО ДНЯМ",11f,0xFFBDB0FF.toInt(),true))
+  val maxCount=counts.maxOrNull()?.coerceAtLeast(1) ?: 1
+  names.forEachIndexed{index,name->
+   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+   row.addView(label(name,12f,Color.WHITE,true),LinearLayout.LayoutParams(dp(28),-2))
+   val track=FrameLayout(this).apply{background=glassBackground(0x33FFFFFF,9f);clipToOutline=true}
+   val fill=android.view.View(this).apply{background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(appAccent,0xFF55BCEB.toInt())).apply{cornerRadius=dp(9).toFloat()}}
+   track.addView(fill,FrameLayout.LayoutParams(0,dp(9),Gravity.START or Gravity.CENTER_VERTICAL))
+   track.post{fill.layoutParams=FrameLayout.LayoutParams((track.width*counts[index].toFloat()/maxCount).toInt(),dp(9),Gravity.START or Gravity.CENTER_VERTICAL)}
+   row.addView(track,LinearLayout.LayoutParams(0,dp(20),1f).apply{marginStart=dp(9);marginEnd=dp(9)})
+   row.addView(label(counts[index].toString(),12f,0xFFE0E4F0.toInt(),true),LinearLayout.LayoutParams(dp(18),-2))
+   chart.addView(row,LinearLayout.LayoutParams(-1,dp(32)))
+  }
+  content.addView(chart,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val free=glassCard(20f).apply{setPadding(dp(16),dp(15),dp(16),dp(15))}
+  free.addView(label(if(freeDays.isEmpty())"На этой неделе свободных дней нет" else "Свободные дни: "+freeDays.joinToString(", "),14f,Color.WHITE,true))
+  free.addView(label("Самые загруженные дни: $busiestNames",11f,0xFFB7C0D3.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  content.addView(free,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val quick=glassButton("＋  Добавить занятие",true).apply{setOnClickListener{selectedDay=1;showTab(0);addLesson()}}
+  content.addView(quick,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(8)})
+  scroll.addView(content)
+  page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  return page
  }
  private fun buildWidgetPage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
