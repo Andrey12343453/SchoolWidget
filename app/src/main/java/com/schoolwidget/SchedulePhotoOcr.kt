@@ -149,7 +149,8 @@ object SchedulePhotoOcr {
                 val rest = tokens.filterIndexed { index, _ -> index != dayTokenIndex }.joinToString(" ")
                 if (foundDay != null) lessonFromCell(rest)?.let { result[foundDay]?.add(it) }
             } else if (activeDay != null) {
-                lessonFromCell(trimmed)?.let { result[activeDay]?.add(it) }
+                val currentDay = activeDay
+                lessonFromCell(trimmed)?.let { result[currentDay]?.add(it) }
             }
         }
         return result.filterValues { it.isNotEmpty() }.toMutableMap()
