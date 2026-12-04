@@ -1,5 +1,5 @@
 const MODEL = "@cf/moondream/moondream3.1-9B-A2B";
-const WORKER_VERSION = "2026-12-04-moondream-ocr-v4";
+const WORKER_VERSION = "2026-12-04-moondream-ocr-v5";
 const MAX_IMAGE_CHARS = 7_000_000;
 
 const cors = {
@@ -83,51 +83,18 @@ export default {
       return json({ ok: true, message: "Для Moondream 3.1 отдельная активация лицензии не требуется.", model: MODEL, version: WORKER_VERSION });
     }
 
-    // Verifies the configured Workers AI binding and that the selected model responds.
-    // Moondream query supports text-only requests, so this check does not need a user photo.
+    // Simple health check: verifies that the Workers AI binding exists.
+    // It intentionally does not send a fake image to the model.
     if (request.method === "GET" && url.pathname === "/diagnostics") {
-      if (!env.AI) return json({ ok: false, version: WORKER_VERSION, error: "Не подключён Workers AI binding с именем AI." }, 503);
-      const startedAt = Date.now();
-      try {
-        // Known-valid PNG with the word SCHOOL; this checks actual image input and OCR.
-        const testImage = "data:image/png;base64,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";
-        const test = await env.AI.run(MODEL, {
-          task: "query",
-          image: testImage,
-          question: "Read the single English word inside the outlined box. Reply with only the word.",
-          reasoning: false,
-          stream: false,
-          max_tokens: 24,
-          temperature: 0,
-        });
-        const answer = String(
-          test?.answer ||
-          test?.response?.answer ||
-          test?.result?.answer ||
-          test?.output?.answer ||
-          ""
-        ).trim();
-        const testPassed = answer.toLowerCase().includes("school");
-        return json({
-          ok: true,
-          test_passed: testPassed,
-          version: WORKER_VERSION,
-          model: MODEL,
-          elapsed_ms: Date.now() - startedAt,
-          answer: answer.slice(0, 200),
-          result_keys: test && typeof test === "object" ? Object.keys(test) : [],
-          finish_reason: test?.finish_reason || null,
-          metrics: test?.metrics || null,
-        });
-      } catch (error) {
-        return json({
-          ok: false,
-          version: WORKER_VERSION,
-          model: MODEL,
-          elapsed_ms: Date.now() - startedAt,
-          error: String(error?.message || error).slice(0, 300),
-        }, 502);
-      }
+      return json({
+        ok: Boolean(env.AI),
+        version: WORKER_VERSION,
+        model: MODEL,
+        ai_binding: Boolean(env.AI),
+        message: env.AI
+          ? "Workers AI binding подключён. Для проверки OCR отправь реальную фотографию через приложение."
+          : "Не подключён Workers AI binding с именем AI.",
+      }, env.AI ? 200 : 503);
     }
 
     if (request.method !== "POST" || url.pathname !== "/recognize") {
@@ -137,8 +104,8 @@ export default {
 
     try {
       const body = await request.json();
-      const image = String(body.image || "");
-      if (!image.startsWith("data:image/") || !image.includes(";base64,")) {
+      const image = String(body.image || "").trim();
+      if (!/^data:image\\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(image)) {
         return json({ ok: false, error: "Не удалось получить изображение. Выбери фотографию ещё раз." }, 400);
       }
       if (image.length > MAX_IMAGE_CHARS) {
@@ -159,7 +126,7 @@ export default {
         "Если день или предмет невозможно уверенно определить, не включай его. Не угадывай."
       ].join("\n");
 
-      // Moondream is a vision model with OCR support and a much smaller active footprint.
+      // Moondream expects image as a public HTTPS URL or Base64 data URI.
       // Disable streaming so the binding returns a complete answer object for JSON parsing.
       const startedAt = Date.now();
       const inference = env.AI.run(MODEL, {
@@ -193,7 +160,7 @@ export default {
         image_chars: image.length,
       }));
 
-      const answer = result?.answer || result?.response || result?.result || result?.output_text || "";
+      const answer = result?.answer || "";
       const parsed = extractJson(answer);
       const days = normalizeResult(parsed);
       if (!days.length) {
