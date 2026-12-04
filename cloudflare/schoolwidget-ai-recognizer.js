@@ -1,4 +1,5 @@
-const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+const MODEL = "@cf/moondream/moondream3.1-9B-A2B";
+const WORKER_VERSION = "2026-12-04-moondream-ocr-v1";
 const MAX_IMAGE_CHARS = 7_000_000;
 
 const cors = {
@@ -75,15 +76,42 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/") {
-      return json({ ok: true, service: "School Widget AI timetable recognition", model: MODEL });
+      return json({ ok: true, service: "School Widget AI timetable recognition", model: MODEL, version: WORKER_VERSION });
     }
 
     if (request.method === "GET" && url.pathname === "/activate") {
+      return json({ ok: true, message: "Для Moondream 3.1 отдельная активация лицензии не требуется.", model: MODEL, version: WORKER_VERSION });
+    }
+
+    // Verifies the configured Workers AI binding and that the selected model responds.
+    // Moondream query supports text-only requests, so this check does not need a user photo.
+    if (request.method === "GET" && url.pathname === "/diagnostics") {
+      if (!env.AI) return json({ ok: false, version: WORKER_VERSION, error: "Не подключён Workers AI binding с именем AI." }, 503);
+      const startedAt = Date.now();
       try {
-        await env.AI.run(MODEL, { prompt: "agree" });
-        return json({ ok: true, message: "Модель активирована. Можно распознавать расписание." });
+        const test = await env.AI.run(MODEL, {
+          task: "query",
+          question: "Ответь одним словом: OK",
+          reasoning: false,
+          stream: false,
+          max_tokens: 8,
+          temperature: 0,
+        });
+        return json({
+          ok: true,
+          version: WORKER_VERSION,
+          model: MODEL,
+          elapsed_ms: Date.now() - startedAt,
+          answer: String(test?.answer || "").slice(0, 100),
+        });
       } catch (error) {
-        return json({ ok: false, error: String(error?.message || error) }, 502);
+        return json({
+          ok: false,
+          version: WORKER_VERSION,
+          model: MODEL,
+          elapsed_ms: Date.now() - startedAt,
+          error: String(error?.message || error).slice(0, 300),
+        }, 502);
       }
     }
 
@@ -116,19 +144,26 @@ export default {
         "Если день или предмет невозможно уверенно определить, не включай его. Не угадывай."
       ].join("\n");
 
-      // Do not leave the mobile app waiting indefinitely if model inference stalls.
+      // Moondream is a vision model with OCR support and a much smaller active footprint.
+      // Disable streaming so the binding returns a complete answer object for JSON parsing.
+      const startedAt = Date.now();
       const inference = env.AI.run(MODEL, {
-        messages: [
-          { role: "system", content: "Ты точный OCR-помощник. Не выдумывай данные." },
-          { role: "user", content: prompt }
-        ],
+        task: "query",
         image,
-        max_tokens: 2200,
+        question: prompt,
+        reasoning: false,
+        stream: false,
+        max_tokens: 1800,
         temperature: 0.1,
+        top_p: 0.9,
       });
       let timeoutId;
       const timeout = new Promise((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error("ИИ не ответил за 55 секунд. Попробуй ещё раз.")), 55000);
+        timeoutId = setTimeout(() => {
+          const error = new Error("Модель не ответила за 40 секунд. Проверь Workers AI в Cloudflare и попробуй ещё раз.");
+          error.code = "AI_TIMEOUT";
+          reject(error);
+        }, 40000);
       });
       let result;
       try {
@@ -136,23 +171,33 @@ export default {
       } finally {
         clearTimeout(timeoutId);
       }
+      console.log("timetable_ai_success", JSON.stringify({
+        version: WORKER_VERSION,
+        model: MODEL,
+        elapsed_ms: Date.now() - startedAt,
+        image_chars: image.length,
+      }));
 
-      const answer = result?.response || result?.result || result?.output_text || "";
+      const answer = result?.answer || result?.response || result?.result || result?.output_text || "";
       const parsed = extractJson(answer);
       const days = normalizeResult(parsed);
       if (!days.length) {
         return json({ ok: false, error: "ИИ не нашёл на фото достаточно понятных названий предметов и дней. Попробуй фото ровнее и ближе." }, 422);
       }
-      return json({ ok: true, days });
+      return json({ ok: true, days, model: MODEL, version: WORKER_VERSION, elapsed_ms: Date.now() - startedAt });
     } catch (error) {
       const message = String(error?.message || error);
-      const licenseHint = /license|agree|acceptable use/i.test(message)
-        ? "Сначала открой адрес Worker с окончанием /activate, чтобы активировать модель и принять условия Meta."
-        : "";
+      console.log("timetable_ai_error", JSON.stringify({
+        version: WORKER_VERSION,
+        model: MODEL,
+        error: message.slice(0, 300),
+      }));
       return json({
         ok: false,
-        error: licenseHint || ("Ошибка ИИ-распознавания: " + message.slice(0, 300))
-      }, 502);
+        version: WORKER_VERSION,
+        model: MODEL,
+        error: message.slice(0, 300),
+      }, error?.code === "AI_TIMEOUT" ? 504 : 502);
     }
   }
 };
