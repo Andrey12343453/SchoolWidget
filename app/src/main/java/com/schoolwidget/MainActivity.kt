@@ -633,7 +633,7 @@ class MainActivity:Activity() {
    widgetStyleGroup.addView(RadioButton(this).apply{
     text=title;textSize=13f;setTextColor(Color.WHITE);id=8000+index
     buttonTintList=android.content.res.ColorStateList.valueOf(0xFF52C7A5.toInt())
-    isChecked=(index==if(selectedWidgetStyle=="focus")1 else 0)
+    isChecked=(index==(if(selectedWidgetStyle=="focus") 1 else 0))
    })
   }
   panel.addView(widgetStyleGroup)
