@@ -290,7 +290,7 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun iconFor(subject: String): String {
             val value = subject.lowercase(Locale.ROOT)
             return when {
-                value.contains("разговор") || value.contains("важном") || value.contains("вд / ров") -> "💬"
+                value.contains("разговор") || value.contains("важном") || value.startsWith("вд") -> "💬"
                 value.contains("физическая культура") || value.contains("физ-ра") ||
                     value.contains("физра") || value == "фра" -> "🏃"
                 value.contains("физика") -> "⚛️"
@@ -302,7 +302,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 value.contains("алгеб") || value.contains("геометр") ||
                     value.contains("математ") || value.contains("вероят") -> "📐"
                 value.contains("литерат") || value.contains("чтение") -> "📖"
-                value.contains("англ") -> "🇬🇧"
+                value.contains("англ") || value == "ая" -> "🇬🇧"
                 value.contains("язык") || value.contains("русск") || value == "ря" -> "📚"
                 value.contains("биолог") -> "🌿"
                 value.contains("информ") -> "💻"
