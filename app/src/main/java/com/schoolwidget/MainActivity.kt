@@ -431,7 +431,8 @@ class MainActivity:Activity() {
    }
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
-   row.addView(label("${l.start}–${l.end}\n${l.subject}",15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
+   val lessonText=if(l.start.isNotBlank() && l.end.isNotBlank()) "${l.start}–${l.end}\n${l.subject}" else "${l.subject}\nВремя не указано"
+   row.addView(label(lessonText,15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
     setPadding(dp(12),dp(8),dp(8),dp(8))
