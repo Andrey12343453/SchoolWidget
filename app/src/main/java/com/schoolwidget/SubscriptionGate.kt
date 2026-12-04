@@ -178,32 +178,49 @@ object SubscriptionGate {
                 val encoded = URLEncoder.encode(code, StandardCharsets.UTF_8.name())
                 val result = get("/auth/status?code=$encoded")
                 val state = result.optString("status", "pending")
+                val token = result.optString("token")
+
+                // Do not unlock the app based only on the login record.
+                // Verify that the session itself is readable and valid first.
+                val sessionValid = if (state == "ok" && token.isNotBlank()) {
+                    try {
+                        post("/auth/check", JSONObject().put("token", token))
+                            .optBoolean("authorized", false)
+                    } catch (_: Exception) {
+                        false
+                    }
+                } else {
+                    false
+                }
+
                 handler.post {
                     if (activity.isFinishing || dialog !== gate || !gate.isShowing) return@post
-                    when (state) {
-                        "ok" -> {
-                            val token = result.optString("token")
-                            if (token.isNotBlank()) {
-                                activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
-                                    .putString(TOKEN_KEY, token)
-                                    .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
-                                    .apply()
-                                dialog = null
-                                gate.dismiss()
-                                currentCode = null
-                                onAuthorized?.invoke()
-                            } else {
-                                status.text = "Сервер не вернул токен. Попробуй войти заново."
-                            }
+                    when {
+                        state == "ok" && sessionValid -> {
+                            activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+                                .putString(TOKEN_KEY, token)
+                                .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
+                                .apply()
+                            dialog = null
+                            currentCode = null
+                            gate.dismiss()
+                            onAuthorized?.invoke()
                         }
-                        "not_subscribed" -> {
+                        state == "ok" -> {
+                            status.text = "Подтверждение получено. Завершаю вход..."
+                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
+                        }
+                        state == "not_subscribed" -> {
                             status.text = "Подписка пока не найдена. Подпишись на канал и нажми кнопку проверки в сообщении бота."
                             handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 3000)
                         }
-                        "expired" -> status.text = "Код входа истёк. Нажми «Войти через Telegram» ещё раз."
-                        else -> handler.postDelayed({
-                            poll(activity, gate, status, code, onAuthorized)
-                        }, 2000)
+                        state == "expired" -> {
+                            status.text = "Код входа истёк. Нажми «Войти через Telegram» ещё раз."
+                        }
+                        else -> {
+                            status.text = "Ожидаю подтверждение Telegram..."
+                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
+                        }
                     }
                 }
             } catch (_: Exception) {
@@ -230,9 +247,12 @@ object SubscriptionGate {
     private fun request(path: String, body: JSONObject?): JSONObject {
         val connection = (URL(API + path).openConnection() as HttpURLConnection).apply {
             requestMethod = if (body == null) "GET" else "POST"
+            useCaches = false
             connectTimeout = 10000
             readTimeout = 10000
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-cache, no-store")
+            setRequestProperty("Pragma", "no-cache")
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
