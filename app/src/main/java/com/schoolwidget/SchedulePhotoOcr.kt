@@ -112,7 +112,7 @@ object SchedulePhotoOcr {
         }
         val columns = headerWords.groupBy({ it.first }, { it.second })
             .mapValues { (_, found) -> found.map { it.x }.average().toInt() }
-        if (columns.size >= 2) {
+        if (columns.size >= 2 && (columns.values.maxOrNull()!! - columns.values.minOrNull()!!) > medianHeight * 3) {
             val headerY = headerWords.map { it.second.y }.average().toInt()
             val result = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
             for (row in rows) {
@@ -133,7 +133,7 @@ object SchedulePhotoOcr {
     }
 
     private fun wordsToLines(rows: List<List<Word>>): String =
-        rows.joinToString("\\n") { row -> row.sortedBy { it.x }.joinToString(" ") { it.text } }
+        rows.joinToString("\n") { row -> row.sortedBy { it.x }.joinToString(" ") { it.text } }
 
     private fun parsePlain(text: String): MutableMap<Int, MutableList<Lesson>> {
         val result = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
