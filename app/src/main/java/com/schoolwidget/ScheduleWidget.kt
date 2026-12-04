@@ -86,7 +86,8 @@ class ScheduleWidget : AppWidgetProvider() {
 
             // Show only the selected day's lessons. Tomorrow is not shown
             // after today's timetable has finished.
-            val lessons = schedule[scheduleDay].orEmpty().sortedBy { toMinutes(it.start) }
+            val allLessons = schedule[scheduleDay].orEmpty()
+            val lessons = allLessons.filter { it.start.isNotBlank() && it.end.isNotBlank() }.sortedBy { toMinutes(it.start) }
             for (lesson in lessons) {
                 val start = toMinutes(lesson.start)
                 val end = toMinutes(lesson.end)
@@ -100,7 +101,18 @@ class ScheduleWidget : AppWidgetProvider() {
             // Classic widget behavior: highlight the lesson happening now.
             // When no lesson is active, highlight the next upcoming lesson.
             val main = current ?: future.firstOrNull()
-            if (main == null && lessons.isNotEmpty()) {
+            if (main == null && allLessons.isNotEmpty() && lessons.isEmpty()) {
+                views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ НАЙДЕНО")
+                views.setTextViewText(R.id.widget_icon, "✦")
+                views.setTextViewText(R.id.widget_next_subject, cleanName(allLessons.first().subject))
+                views.setTextViewText(R.id.widget_next_day, "Укажи время уроков в приложении")
+                views.setTextViewText(R.id.widget_main_time, "Время не указано")
+                views.setTextViewText(R.id.widget_countdown, "Открой расписание, чтобы заполнить время")
+                views.setTextViewText(R.id.widget_now_subject, "Уроки добавлены")
+                views.setTextViewText(R.id.widget_now_time, "Время пока не указано")
+                views.setTextViewText(R.id.widget_later_subject, allLessons.getOrNull(1)?.let { cleanName(it.subject) } ?: "Расписание")
+                views.setTextViewText(R.id.widget_later_time, "Заполни время в приложении")
+            } else if (main == null && lessons.isNotEmpty()) {
                 // All lessons for today have finished: show a clear rest state.
                 views.setTextViewText(R.id.widget_title, "ОТДЫХАЕМ")
                 views.setTextViewText(R.id.widget_icon, "✦")
