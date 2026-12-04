@@ -412,7 +412,22 @@ class MainActivity:Activity() {
   val home=field("ДОМ","home","Улица и номер дома")
   val school=field("ШКОЛА","school","Адрес школы")
   val toSchool=field("ОСТАНОВКА ПО ДОРОГЕ В ШКОЛУ","stop_to_school","Название или адрес остановки")
-  val toHome=field("ОСТАНОВКА ПО ДОРОГЕ ДОМОЙ","stop_to_home","Название или адрес остановки")
+  val toHome=field("ОСТАНОВКА ПО ДОРОГЕ ДОМОЙ (НЕОБЯЗАТЕЛЬНО)","stop_to_home","Название или адрес остановки")
+  content.addView(label("КАК ТЫ ДОБИРАЕШЬСЯ ДОМОЙ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(2),dp(2),0,dp(7))})
+  val transportOptions=listOf("Пешком","Автобус","Другой транспорт")
+  val transport=Spinner(this).apply{
+   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_item,transportOptions).also{it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)}
+   setSelection(transportOptions.indexOf(prefs.getString("travel_mode","Пешком")).coerceAtLeast(0))
+   background=glassBackground(0x33FFFFFF,14f)
+  }
+  content.addView(transport,LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(12)})
+  val busNumber=field("НОМЕР АВТОБУСА (НЕОБЯЗАТЕЛЬНО)","bus_number","Например, 12 — можно оставить пустым")
+  val walkHome=field("СКОЛЬКО МИНУТ ИДТИ ДОМОЙ ПЕШКОМ","walk_home_minutes","Например, 15")
+  val busWalk=field("ПЕШКОМ ДО ОСТАНОВКИ, МИН","bus_walk_minutes","Например, 5")
+  val busWait=field("ОЖИДАНИЕ АВТОБУСА, МИН","bus_wait_minutes","Например, 7")
+  val busRide=field("ПОЕЗДКА НА АВТОБУСЕ, МИН","bus_ride_minutes","Например, 18")
+  val busFinalWalk=field("ОТ ОСТАНОВКИ ДО ДОМА, МИН","bus_final_walk_minutes","Например, 4")
+  val otherMinutes=field("ВРЕМЯ В ПУТИ НА ДРУГОМ ТРАНСПОРТЕ, МИН","other_minutes","Например, 12")
   val auto=Switch(this).apply{
    text="Автоматически показывать дорогу после последнего урока"
    setTextColor(Color.WHITE)
@@ -429,6 +444,14 @@ class MainActivity:Activity() {
      .putString("school",school.text.toString().trim())
      .putString("stop_to_school",toSchool.text.toString().trim())
      .putString("stop_to_home",toHome.text.toString().trim())
+     .putString("travel_mode",transport.selectedItem?.toString() ?: "Пешком")
+     .putString("bus_number",busNumber.text.toString().trim())
+     .putString("walk_home_minutes",walkHome.text.toString().trim())
+     .putString("bus_walk_minutes",busWalk.text.toString().trim())
+     .putString("bus_wait_minutes",busWait.text.toString().trim())
+     .putString("bus_ride_minutes",busRide.text.toString().trim())
+     .putString("bus_final_walk_minutes",busFinalWalk.text.toString().trim())
+     .putString("other_minutes",otherMinutes.text.toString().trim())
      .putBoolean("auto_after_last_lesson",auto.isChecked)
      .apply()
     Toast.makeText(this@MainActivity,"Настройки маршрута сохранены на устройстве",Toast.LENGTH_SHORT).show()
@@ -437,7 +460,7 @@ class MainActivity:Activity() {
   content.addView(save,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(12)})
   val note=glassCard(18f).apply{setPadding(dp(14),dp(13),dp(14),dp(13))}
   note.addView(label("ЧТО БУДЕТ ДАЛЬШЕ",10f,0xFFC9BEFF.toInt(),true))
-  note.addView(label("Следующий этап — поиск адресов на карте OpenStreetMap, расчёт пешего пути и подключение открытого расписания автобусов. Реальное время прибытия появится только там, где город публикует такие данные.",12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  note.addView(label("После последнего урока виджет автоматически переключится на дорогу домой. Время в пути укажи самостоятельно: пока приложение не рассчитывает пробки и движение транспорта в реальном времени.",12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   content.addView(note)
   scroll.addView(content)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
