@@ -27,8 +27,8 @@ object ScheduleAiOcr {
             .put("mimeType", "image/jpeg")
         val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 120000
+            connectTimeout = 15000
+            readTimeout = 70000
             doOutput = true
             useCaches = false
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
