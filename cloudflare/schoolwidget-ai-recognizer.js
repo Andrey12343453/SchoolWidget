@@ -1,5 +1,5 @@
 const MODEL = "@cf/moondream/moondream3.1-9B-A2B";
-const WORKER_VERSION = "2026-12-04-moondream-ocr-v1";
+const WORKER_VERSION = "2026-12-04-moondream-ocr-v2";
 const MAX_IMAGE_CHARS = 7_000_000;
 
 const cors = {
