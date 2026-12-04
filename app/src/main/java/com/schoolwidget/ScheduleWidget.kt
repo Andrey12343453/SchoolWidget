@@ -58,7 +58,9 @@ class ScheduleWidget : AppWidgetProvider() {
             id: Int,
             schedule: Map<Int, List<Lesson>>
         ) {
-            val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+            val widgetPrefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
+            val focusStyle = widgetPrefs.getString("widget_style", "classic") == "focus"
+            val views = RemoteViews(context.packageName, if (focusStyle) R.layout.widget_schedule_focus else R.layout.widget_schedule)
             val now = Calendar.getInstance()
             val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1
@@ -180,6 +182,26 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
             WidgetTheme.apply(context, views)
+            if (focusStyle) {
+                views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_emerald_bg_glass)
+                views.setInt(R.id.widget_side_panel, "setBackgroundResource", R.drawable.widget_emerald_panel_glass)
+                views.setTextViewText(R.id.widget_date, dayNames[scheduleDay])
+                views.setTextViewText(R.id.widget_next_day, dayNames[scheduleDay])
+                val upcoming = if (current != null) future else future.drop(1)
+                val upcomingText = upcoming.take(5).joinToString("\n") { entry ->
+                    val item = entry.lesson
+                    val room = item.cabinet.takeIf { it.isNotBlank() }?.let { " · каб. $it" }.orEmpty()
+                    "${iconFor(item.subject)} ${cleanName(item.subject)}\n${item.start}$room"
+                }.ifBlank { "Больше уроков сегодня нет" }
+                views.setTextViewText(R.id.widget_upcoming_list, upcomingText)
+                views.setViewVisibility(R.id.widget_countdown, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_day_dots, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_icon, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_now_subject, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_now_time, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_later_subject, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_later_time, android.view.View.GONE)
+            }
 
             // Highlight the current weekday in the seven-dot progress row.
             val dots = (1..7).joinToString("  ") { day ->
