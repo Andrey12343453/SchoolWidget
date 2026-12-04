@@ -10,6 +10,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -41,6 +46,9 @@ class ScheduleWidget : AppWidgetProvider() {
 
         private val dayNames = arrayOf(
             "", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"
+        )
+        private val fullDayNames = arrayOf(
+            "", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
         )
 
         fun updateAll(context: Context) {
@@ -184,19 +192,18 @@ class ScheduleWidget : AppWidgetProvider() {
             // Apply the user's selected widget theme after choosing the layout.
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
-            WidgetTheme.apply(context, views)
+            WidgetTheme.apply(context, views, focusStyle)
             if (focusStyle) {
-                views.setTextViewText(R.id.widget_next_day, dayNames[scheduleDay])
+                views.setTextViewText(R.id.widget_date, fullDayNames[scheduleDay])
+                views.setViewVisibility(R.id.widget_next_day, android.view.View.GONE)
                 val upcoming = if (current != null) future else future.drop(1)
-                val upcomingText = upcoming.take(5).joinToString("\n") { entry ->
-                    val item = entry.lesson
-                    val room = item.cabinet.takeIf { it.isNotBlank() }?.let { " · каб. $it" }.orEmpty()
-                    "${iconFor(item.subject)} ${cleanName(item.subject)}\n${item.start}$room"
-                }.ifBlank { "Больше уроков сегодня нет" }
-                views.setTextViewText(R.id.widget_upcoming_list, upcomingText)
+                val upcomingText = buildUpcomingText(upcoming.take(5))
+                views.setTextViewText(
+                    R.id.widget_upcoming_list,
+                    if (upcoming.isEmpty()) "На сегодня больше нет занятий" else upcomingText
+                )
                 views.setViewVisibility(R.id.widget_countdown, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_day_dots, android.view.View.GONE)
-                views.setViewVisibility(R.id.widget_icon, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_now_subject, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_now_time, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_later_subject, android.view.View.GONE)
@@ -218,6 +225,26 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_next_subject, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_main_time, pendingIntent)
             manager.updateAppWidget(id, views)
+        }
+
+        private fun buildUpcomingText(entries: List<Entry>): CharSequence {
+            val result = SpannableStringBuilder()
+            entries.forEachIndexed { index, entry ->
+                val lesson = entry.lesson
+                if (index > 0) result.append("\n")
+                result.append(iconFor(lesson.subject))
+                result.append(" ")
+                val titleStart = result.length
+                result.append(cleanName(lesson.subject))
+                result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), titleStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                result.append("\n")
+                val detailStart = result.length
+                result.append(lesson.start)
+                lesson.cabinet.takeIf { it.isNotBlank() }?.let { result.append(" · каб. $it") }
+                result.setSpan(RelativeSizeSpan(0.82f), detailStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                result.setSpan(ForegroundColorSpan(Color.rgb(190, 211, 194)), detailStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            return result
         }
 
         private fun formatDuration(totalMinutes: Int): String {
@@ -263,18 +290,26 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun iconFor(subject: String): String {
             val value = subject.lowercase(Locale.ROOT)
             return when {
+                value.contains("разговор") || value.contains("важном") || value.contains("вд / ров") -> "💬"
+                value.contains("физическая культура") || value.contains("физ-ра") ||
+                    value.contains("физра") || value == "фра" -> "🏃"
+                value.contains("физика") -> "⚛️"
+                value.contains("хими") || value.contains("фармак") -> "🧪"
                 value.contains("оркестр") || value.contains("сольф") ||
                     value.contains("фортеп") || value.contains("специаль") -> "♫"
-                value.contains("истор") -> "🏛"
+                value.contains("истор") -> "🏛️"
                 value.contains("географ") -> "🌍"
-                value.contains("физ") -> "⚛"
-                value.contains("мат") || value.contains("алгеб") ||
-                    value.contains("геометр") -> "📐"
-                value.contains("лит") || value.contains("язык") ||
-                    value.contains("р/я") || value == "ря" -> "📖"
+                value.contains("алгеб") || value.contains("геометр") ||
+                    value.contains("математ") || value.contains("вероят") -> "📐"
+                value.contains("литерат") || value.contains("чтение") -> "📖"
+                value.contains("англ") -> "🇬🇧"
+                value.contains("язык") || value.contains("русск") || value == "ря" -> "📚"
                 value.contains("биолог") -> "🌿"
                 value.contains("информ") -> "💻"
                 value.contains("музык") -> "🎵"
+                value.contains("труд") || value.contains("технолог") -> "🛠️"
+                value.contains("обзр") || value.contains("безопас") -> "🛡️"
+                value.contains("обществ") -> "⚖️"
                 else -> "✦"
             }
         }
