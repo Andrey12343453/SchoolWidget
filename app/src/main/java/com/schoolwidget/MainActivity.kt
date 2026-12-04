@@ -528,7 +528,7 @@ class MainActivity:Activity() {
     if(lessons.isNotEmpty()) {
      append(days[day-1]).append(": ")
      append(lessons.joinToString(", "){lesson ->
-      if(lesson.start.isNotBlank() && lesson.end.isNotBlank()) "\${lesson.subject} (\${lesson.start}–\${lesson.end})" else "\${lesson.subject} (время не указано)"
+      if(lesson.start.isNotBlank() && lesson.end.isNotBlank()) "${lesson.subject} (${lesson.start}–${lesson.end})" else "${lesson.subject} (время не указано)"
      })
      append("\n\n")
     }
