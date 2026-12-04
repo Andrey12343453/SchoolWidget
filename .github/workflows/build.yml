@@ -95,6 +95,7 @@ jobs:
           fi
 
           TAG="schoolwidget-v1.0.${GITHUB_RUN_NUMBER}"
+          PREVIOUS_TAG="schoolwidget-v1.0.$((GITHUB_RUN_NUMBER - 1))"
           RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
           REPO_URL="https://github.com/$GITHUB_REPOSITORY"
           COMPARE_URL="https://github.com/$GITHUB_REPOSITORY/compare/${PREVIOUS_TAG}...$TAG"
