@@ -112,7 +112,54 @@ class ScheduleWidget : AppWidgetProvider() {
             // Classic widget behavior: highlight the lesson happening now.
             // When no lesson is active, highlight the next upcoming lesson.
             val main = current ?: future.firstOrNull()
-            if (main == null && allLessons.isNotEmpty() && lessons.isEmpty()) {
+            val commutePrefs = context.getSharedPreferences("school_commute_prefs", Context.MODE_PRIVATE)
+            val lastLessonEnd = lessons.lastOrNull()?.let { toMinutes(it.end) } ?: Int.MAX_VALUE
+            val showCommute = commutePrefs.getBoolean("auto_after_last_lesson", true) &&
+                !beforeMorningSwitch && lessons.isNotEmpty() && current == null &&
+                future.isEmpty() && nowMinutes >= lastLessonEnd
+            var commuteDetails = ""
+            if (showCommute) {
+                val mode = commutePrefs.getString("travel_mode", "Пешком") ?: "Пешком"
+                val bus = commutePrefs.getString("bus_number", "").orEmpty().trim()
+                val home = commutePrefs.getString("home", "").orEmpty().trim()
+                val stop = commutePrefs.getString("stop_to_home", "").orEmpty().trim()
+                fun minutes(key: String, fallback: Int): Int =
+                    commutePrefs.getString(key, null)?.toIntOrNull()?.coerceIn(0, 300) ?: fallback
+                val totalMinutes = when (mode) {
+                    "Автобус" -> minutes("bus_walk_minutes", 5) +
+                        minutes("bus_wait_minutes", 7) + minutes("bus_ride_minutes", 18) +
+                        minutes("bus_final_walk_minutes", 4)
+                    "Другой транспорт" -> minutes("other_minutes", 12)
+                    else -> minutes("walk_home_minutes", 15)
+                }
+                val arrival = Calendar.getInstance().apply { add(Calendar.MINUTE, totalMinutes) }
+                val arrivalText = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(arrival.time)
+                val modeText = when (mode) {
+                    "Автобус" -> if (bus.isBlank()) "Автобус" else "Автобус №$bus"
+                    "Другой транспорт" -> "Другой транспорт"
+                    else -> "Пешком домой"
+                }
+                val icon = when (mode) { "Автобус" -> "🚌"; "Другой транспорт" -> "🚲"; else -> "🚶" }
+                commuteDetails = buildString {
+                    append(modeText)
+                    if (mode == "Автобус" && stop.isNotBlank()) append("\nОстановка: $stop")
+                    if (home.isNotBlank()) append("\nДом: $home")
+                    append("\nВремя в пути: $totalMinutes мин")
+                }
+                views.setTextViewText(R.id.widget_title, "ДОРОГА ДОМОЙ")
+                views.setTextViewText(R.id.widget_icon, icon)
+                views.setTextViewText(R.id.widget_next_subject, modeText)
+                views.setTextViewText(R.id.widget_next_day, if (home.isBlank()) "Маршрут домой" else home)
+                views.setTextViewText(R.id.widget_main_time, formatShortDuration(totalMinutes))
+                views.setTextViewText(R.id.widget_countdown, "ПРИБЫТИЕ ОКОЛО $arrivalText")
+                views.setTextViewText(R.id.widget_now_subject, "Последний урок окончен")
+                views.setTextViewText(R.id.widget_now_time, "Можно отправляться домой")
+                views.setTextViewText(R.id.widget_later_subject, "Время в пути")
+                views.setTextViewText(R.id.widget_later_time, "$totalMinutes мин · прибытие $arrivalText")
+            }
+            if (showCommute) {
+                // Commute view replaces the finished-school rest state.
+            } else if (main == null && allLessons.isNotEmpty() && lessons.isEmpty()) {
                 views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ НАЙДЕНО")
                 views.setTextViewText(R.id.widget_icon, "✦")
                 views.setTextViewText(R.id.widget_next_subject, cleanName(allLessons.first().subject))
@@ -195,13 +242,13 @@ class ScheduleWidget : AppWidgetProvider() {
             // preferences configured in the widget customization screen.
             WidgetTheme.apply(context, views, focusStyle)
             if (focusStyle) {
-                views.setTextViewText(R.id.widget_date, fullDayNames[scheduleDay])
+                views.setTextViewText(R.id.widget_date, if (showCommute) "ДОРОГА ДОМОЙ" else fullDayNames[scheduleDay])
                 views.setViewVisibility(R.id.widget_next_day, android.view.View.GONE)
                 val upcoming = if (current != null) future else future.drop(1)
                 val upcomingText = buildUpcomingText(upcoming.take(5))
                 views.setTextViewText(
                     R.id.widget_upcoming_list,
-                    if (upcoming.isEmpty()) "На сегодня больше нет занятий" else upcomingText
+                    if (showCommute) commuteDetails else if (upcoming.isEmpty()) "На сегодня больше нет занятий" else upcomingText
                 )
                 views.setViewVisibility(R.id.widget_countdown, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_day_dots, android.view.View.GONE)
