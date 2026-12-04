@@ -130,7 +130,12 @@ jobs:
             BASE=""
           fi
 
-          # Собираем заметки из каждого коммита, в котором менялся файл релизных заметок.
+          # Публикуем только явно отмеченные пользовательские изменения.
+          # Формат строк в UPDATE_NOTES_RU.md:
+          # - Добавлено: ...
+          # - Изменено: ...
+          # - Удалено: ...
+          # Любые технические заметки и обычные пункты игнорируются.
           if [ -n "$BASE" ]; then
             NOTE_COMMITS="$(git log --format='%H' "$BASE..$GITHUB_SHA" -- UPDATE_NOTES_RU.md)"
           else
@@ -140,18 +145,20 @@ jobs:
           CHANGES=""
           while IFS= read -r NOTE_COMMIT; do
             [ -z "$NOTE_COMMIT" ] && continue
-            NOTE_TEXT="$(git show "$NOTE_COMMIT:UPDATE_NOTES_RU.md" 2>/dev/null | sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*[-*][[:space:]]*/• /')"
+            NOTE_TEXT="$(git show "$NOTE_COMMIT:UPDATE_NOTES_RU.md" 2>/dev/null | grep -E '^- (Добавлено|Изменено|Удалено):' || true)"
             if [ -n "$NOTE_TEXT" ]; then
+              NOTE_TEXT="$(printf '%s\n' "$NOTE_TEXT" | sed -E 's/^- Добавлено: /• Добавлено: /; s/^- Изменено: /• Изменено: /; s/^- Удалено: /• Удалено: /')"
               CHANGES="$(printf '%s\n%s' "$CHANGES" "$NOTE_TEXT")"
             fi
           done <<< "$NOTE_COMMITS"
 
-          # Убираем повторяющиеся строки и ограничиваем длину поста.
-          if [ -n "$CHANGES" ]; then
-            CHANGES="$(printf '%s\n' "$CHANGES" | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | head -n 12)"
-          else
-            CHANGES="• Техническое обновление: внутренние исправления и повышение стабильности. Новых пользовательских функций нет."
+          # Убираем дубликаты. Если нет конкретных пользовательских изменений,
+          # релиз остаётся доступен, но Telegram-пост не отправляется.
+          if [ -z "$CHANGES" ]; then
+            echo "No user-facing feature changes were declared. Telegram announcement skipped."
+            exit 0
           fi
+          CHANGES="$(printf '%s\n' "$CHANGES" | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | head -n 12)"
 
           escape_html() {
             sed -e 's/\\&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g'
