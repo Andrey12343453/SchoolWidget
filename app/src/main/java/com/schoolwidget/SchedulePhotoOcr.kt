@@ -35,8 +35,10 @@ object SchedulePhotoOcr {
         val model = File(tessdata, "rus.traineddata")
         if (!model.exists() || model.length() < 1_000_000L) downloadModel(model)
 
-        val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            ?: throw IllegalArgumentException("Не удалось открыть фотографию")
+        // Gallery providers may expose content URIs that need descriptor-based reading.
+        val imageBytes = readPhotoBytes(context, uri)
+        val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+            ?: throw IllegalArgumentException("Не удалось декодировать фотографию для локального распознавания")
         val api = TessBaseAPI()
         try {
             if (!api.init(root.absolutePath, "rus")) {
@@ -51,6 +53,27 @@ object SchedulePhotoOcr {
             api.recycle()
             bitmap.recycle()
         }
+    }
+
+    private fun readPhotoBytes(context: Context, uri: Uri): ByteArray {
+        val resolver = context.contentResolver
+        try {
+            resolver.openInputStream(uri)?.use { return it.readBytes() }
+        } catch (_: Exception) { }
+
+        try {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                descriptor.createInputStream().use { return it.readBytes() }
+            }
+        } catch (_: Exception) { }
+
+        try {
+            resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                java.io.FileInputStream(descriptor.fileDescriptor).use { return it.readBytes() }
+            }
+        } catch (_: Exception) { }
+
+        throw IllegalArgumentException("Галерея не передала доступ к фотографии для локального распознавания")
     }
 
     private fun downloadModel(destination: File) {
