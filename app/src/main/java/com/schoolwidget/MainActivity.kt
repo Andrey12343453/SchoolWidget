@@ -505,28 +505,60 @@ class MainActivity:Activity() {
  }
  private fun recognizeSchedulePhoto(uri:Uri) {
   val progress=android.app.ProgressDialog(this).apply {
-   setMessage("ИИ анализирует фотографию расписания… Это может занять до минуты.")
-   setCancelable(true)
-   setOnCancelListener { Toast.makeText(this@MainActivity,"Распознавание отменено. Если запрос уже отправлен, он завершится автоматически.",Toast.LENGTH_LONG).show() }
+   setMessage("ИИ анализирует фотографию расписания…")
+   setCancelable(false)
    show()
   }
   Thread {
+   var cloudError:Exception?=null
+
+   // First try Cloudflare AI.
    try {
     val recognized=ScheduleAiOcr.recognize(this,uri)
-    runOnUiThread {
-     progress.dismiss()
-     if(recognized.isEmpty()) {
-      AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
-       .setMessage("Попробуй загрузить более чёткое фото, чтобы были видны дни недели и названия уроков.")
-       .setPositiveButton("Понятно",null).show()
-     } else showRecognizedSchedule(recognized)
+    if(recognized.isNotEmpty()) {
+     runOnUiThread {
+      if(!isFinishing) {
+       progress.dismiss()
+       showRecognizedSchedule(recognized)
+      }
+     }
+     return@Thread
     }
+    cloudError=IllegalStateException("ИИ не вернул список уроков.")
    } catch(e:Exception) {
+    cloudError=e
+   }
+
+   // If the cloud model times out or returns an error, fall back to local Russian OCR.
+   runOnUiThread {
+    if(!isFinishing && progress.isShowing) {
+     progress.setMessage("Облачный ИИ не ответил. Пробую распознать фото на устройстве…")
+    }
+   }
+
+   try {
+    val localResult=SchedulePhotoOcr.recognize(this,uri)
     runOnUiThread {
-     progress.dismiss()
-     AlertDialog.Builder(this).setTitle("Ошибка распознавания")
-      .setMessage(e.localizedMessage ?: "Не удалось обработать фотографию")
-      .setPositiveButton("Понятно",null).show()
+     if(!isFinishing) {
+      progress.dismiss()
+      if(localResult.isNotEmpty()) {
+       Toast.makeText(this,"Расписание распознано локально на устройстве. Проверь уроки перед сохранением.",Toast.LENGTH_LONG).show()
+       showRecognizedSchedule(localResult)
+      } else {
+       AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
+        .setMessage("Облачный ИИ: ${cloudError?.localizedMessage ?: "нет результата"}\n\nЛокальное распознавание тоже не нашло уроки. Попробуй более чёткое фото.")
+        .setPositiveButton("Понятно",null).show()
+      }
+     }
+    }
+   } catch(localError:Exception) {
+    runOnUiThread {
+     if(!isFinishing) {
+      progress.dismiss()
+      AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
+       .setMessage("Облачный ИИ: ${cloudError?.localizedMessage ?: "нет результата"}\n\nЛокальное распознавание: ${localError.localizedMessage ?: "ошибка"}")
+       .setPositiveButton("Понятно",null).show()
+     }
     }
    }
   }.start()
