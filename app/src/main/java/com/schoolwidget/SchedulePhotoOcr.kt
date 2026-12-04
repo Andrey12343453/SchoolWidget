@@ -1,0 +1,178 @@
+package com.schoolwidget
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.text.Html
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+
+/**
+ * Offline Russian timetable OCR. The language model is downloaded once and the
+ * selected photo itself is processed locally on the device.
+ */
+object SchedulePhotoOcr {
+    private data class Word(val text: String, val x: Int, val y: Int, val height: Int)
+
+    private val dayNames = mapOf(
+        "пн" to 1, "понедельник" to 1,
+        "вт" to 2, "вторник" to 2,
+        "ср" to 3, "среда" to 3, "среду" to 3,
+        "чт" to 4, "четверг" to 4,
+        "пт" to 5, "пятница" to 5, "пятницу" to 5,
+        "сб" to 6, "суббота" to 6, "субботу" to 6,
+        "вс" to 7, "воскресенье" to 7
+    )
+    private val timeRange = Regex("(?<!\\d)([01]?\\d|2[0-3])[:.]([0-5]\\d)\\s*[-–—]\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)(?!\\d)")
+
+    fun recognize(context: Context, uri: Uri): MutableMap<Int, MutableList<Lesson>> {
+        val root = File(context.filesDir, "schoolwidget_ocr")
+        val tessdata = File(root, "tessdata")
+        if (!tessdata.exists()) tessdata.mkdirs()
+        val model = File(tessdata, "rus.traineddata")
+        if (!model.exists() || model.length() < 1_000_000L) downloadModel(model)
+
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            ?: throw IllegalArgumentException("Не удалось открыть фотографию")
+        val api = TessBaseAPI()
+        try {
+            if (!api.init(root.absolutePath, "rus")) {
+                throw IllegalStateException("Не удалось запустить распознавание русского текста")
+            }
+            api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+            api.setImage(bitmap)
+            val hocr = api.getHOCRText(0) ?: ""
+            val plain = api.utF8Text ?: ""
+            return parseHocr(hocr).ifEmpty { parsePlain(plain) }
+        } finally {
+            api.end()
+            bitmap.recycle()
+        }
+    }
+
+    private fun downloadModel(destination: File) {
+        val url = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 45000
+            instanceFollowRedirects = true
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("Не удалось загрузить языковую модель распознавания")
+            }
+            val temporary = File(destination.parentFile, "rus.traineddata.tmp")
+            connection.inputStream.use { input -> temporary.outputStream().use { output -> input.copyTo(output) } }
+            if (temporary.length() < 1_000_000L) {
+                temporary.delete()
+                throw IllegalStateException("Языковая модель загрузилась не полностью")
+            }
+            if (!temporary.renameTo(destination)) {
+                destination.writeBytes(temporary.readBytes())
+                temporary.delete()
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseHocr(hocr: String): MutableMap<Int, MutableList<Lesson>> {
+        val words = mutableListOf<Word>()
+        val spanRegex = Regex("<span\\b([^>]*)>(.*?)</span>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val bboxRegex = Regex("bbox\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)")
+        for (match in spanRegex.findAll(hocr)) {
+            val attrs = match.groupValues[1]
+            if (!attrs.contains("ocrx_word")) continue
+            val box = bboxRegex.find(attrs)?.groupValues ?: continue
+            val x1 = box[1].toInt()
+            val y1 = box[2].toInt()
+            val x2 = box[3].toInt()
+            val y2 = box[4].toInt()
+            val raw = Html.fromHtml(match.groupValues[2], Html.FROM_HTML_MODE_LEGACY).toString()
+                .trim().replace(Regex("\\s+"), " ")
+            if (raw.isNotBlank()) words.add(Word(raw, (x1 + x2) / 2, (y1 + y2) / 2, (y2 - y1).coerceAtLeast(1)))
+        }
+        if (words.isEmpty()) return mutableMapOf()
+
+        val medianHeight = words.map { it.height }.sorted()[words.size / 2].coerceAtLeast(8)
+        val rows = mutableListOf<MutableList<Word>>()
+        for (word in words.sortedBy { it.y }) {
+            val row = rows.lastOrNull()
+            if (row == null || kotlin.math.abs(row.map { it.y }.average().toInt() - word.y) > medianHeight * 0.75) {
+                rows.add(mutableListOf(word))
+            } else row.add(word)
+        }
+
+        val headerWords = rows.flatten().mapNotNull { word ->
+            dayNumber(word.text)?.let { it to word }
+        }
+        val columns = headerWords.groupBy({ it.first }, { it.second })
+            .mapValues { (_, found) -> found.map { it.x }.average().toInt() }
+        if (columns.size >= 2) {
+            val headerY = headerWords.map { it.second.y }.average().toInt()
+            val result = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
+            for (row in rows) {
+                if (row.map { it.y }.average().toInt() <= headerY + medianHeight) continue
+                for ((day, x) in columns) {
+                    val cell = row.filter { word ->
+                        val nearest = columns.minByOrNull { kotlin.math.abs(it.value - word.x) }?.key
+                        nearest == day && dayNumber(word.text) == null
+                    }.sortedBy { it.x }
+                    val lesson = lessonFromCell(cell.joinToString(" ") { it.text })
+                    if (lesson != null) result[day]?.add(lesson)
+                }
+            }
+            return result.filterValues { it.isNotEmpty() }.mapValues { it.value.distinctBy { lesson -> lesson.subject.lowercase(Locale.ROOT) + lesson.start } }.toMutableMap()
+        }
+
+        return parsePlain(wordsToLines(rows))
+    }
+
+    private fun wordsToLines(rows: List<List<Word>>): String =
+        rows.joinToString("\\n") { row -> row.sortedBy { it.x }.joinToString(" ") { it.text } }
+
+    private fun parsePlain(text: String): MutableMap<Int, MutableList<Lesson>> {
+        val result = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
+        var activeDay: Int? = null
+        for (line in text.lines()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            val tokens = trimmed.split(Regex("\\s+"))
+            val dayTokenIndex = tokens.indexOfFirst { dayNumber(it) != null }
+            if (dayTokenIndex >= 0) {
+                activeDay = dayNumber(tokens[dayTokenIndex])
+                val rest = tokens.filterIndexed { index, _ -> index != dayTokenIndex }.joinToString(" ")
+                lessonFromCell(rest)?.let { result[activeDay]?.add(it) }
+            } else if (activeDay != null) {
+                lessonFromCell(trimmed)?.let { result[activeDay]?.add(it) }
+            }
+        }
+        return result.filterValues { it.isNotEmpty() }.toMutableMap()
+    }
+
+    private fun lessonFromCell(raw: String): Lesson? {
+        var value = raw.replace(Regex("[|¦]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (value.isBlank()) return null
+        val time = timeRange.find(value)
+        val start = time?.let { normalizeTime(it.groupValues[1], it.groupValues[2]) } ?: ""
+        val end = time?.let { normalizeTime(it.groupValues[3], it.groupValues[4]) } ?: ""
+        if (time != null) value = value.removeRange(time.range)
+        value = value.replace(Regex("^\\d{1,2}[.)]?\\s*"), "")
+            .replace(Regex("\\b(каб\\.?|ауд\\.?|кабинет)\\s*\\d+\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ").trim(' ', '-', '–', '—', ':', '.')
+        if (value.length < 2 || value.all { it.isDigit() }) return null
+        return Lesson(value, start, end)
+    }
+
+    private fun normalizeTime(hour: String, minute: String) =
+        hour.padStart(2, '0') + ":" + minute
+
+    private fun dayNumber(raw: String): Int? {
+        val normalized = raw.lowercase(Locale.ROOT).replace(Regex("[^а-яё]"), "")
+        return dayNames[normalized]
+    }
+}
