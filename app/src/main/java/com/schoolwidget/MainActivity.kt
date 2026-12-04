@@ -467,7 +467,12 @@ class MainActivity:Activity() {
    }
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
-   val lessonText=if(l.start.isNotBlank() && l.end.isNotBlank()) "${l.start}–${l.end}\n${l.subject}" else "${l.subject}\nВремя не указано"
+   val lessonText=buildString {
+    if(l.start.isNotBlank() && l.end.isNotBlank()) append("${l.start}–${l.end}\n")
+    append(l.subject)
+    if(l.cabinet.isNotBlank()) append("\nКабинет: ${l.cabinet}")
+    else if(l.start.isBlank() || l.end.isBlank()) append("\nВремя не указано")
+   }
    row.addView(label(lessonText,15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
@@ -504,14 +509,15 @@ class MainActivity:Activity() {
   val subject=EditText(this).apply{hint="Название занятия";setSingleLine();setText(lesson.subject)}
   val start=EditText(this).apply{hint="Начало ЧЧ:ММ";setSingleLine();setText(lesson.start)}
   val end=EditText(this).apply{hint="Конец ЧЧ:ММ";setSingleLine();setText(lesson.end)}
-  panel.addView(subject);panel.addView(start);panel.addView(end)
+  val cabinet=EditText(this).apply{hint="Кабинет (необязательно)";setSingleLine();setText(lesson.cabinet)}
+  panel.addView(subject);panel.addView(start);panel.addView(end);panel.addView(cabinet)
   AlertDialog.Builder(this).setTitle("Изменить занятие").setView(panel).setNegativeButton("Отмена",null)
    .setNeutralButton("Удалить"){_,_->data[selectedDay]?.removeAt(index);persist();render()}
    .setPositiveButton("Сохранить"){_,_->
-    val n=subject.text.toString().trim();val st=start.text.toString().trim();val en=end.text.toString().trim()
+    val n=subject.text.toString().trim();val st=start.text.toString().trim();val en=end.text.toString().trim();val room=cabinet.text.toString().trim()
     val noTime=st.isBlank()&&en.isBlank()
     val hasTime=valid(st)&&valid(en)&&st<en
-    if(n.isNotEmpty()&&(noTime||hasTime)){data[selectedDay]?.set(index,Lesson(n,st,en));data[selectedDay]=data[selectedDay].orEmpty().sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList();persist();render()}
+    if(n.isNotEmpty()&&(noTime||hasTime)){data[selectedDay]?.set(index,Lesson(n,st,en,room));data[selectedDay]=data[selectedDay].orEmpty().sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList();persist();render()}
     else Toast.makeText(this,"Укажи оба времени в формате ЧЧ:ММ или оставь оба поля пустыми",Toast.LENGTH_LONG).show()
    }.show()
  }
@@ -586,11 +592,12 @@ class MainActivity:Activity() {
   val subject=EditText(this).apply{hint="Название урока";setSingleLine()}
   val start=EditText(this).apply{hint="Начало, например 08:30";setSingleLine();setText("08:30")}
   val end=EditText(this).apply{hint="Конец, например 09:15";setSingleLine();setText("09:15")}
-  panel.addView(subject);panel.addView(start);panel.addView(end)
+  val cabinet=EditText(this).apply{hint="Кабинет (необязательно)";setSingleLine()}
+  panel.addView(subject);panel.addView(start);panel.addView(end);panel.addView(cabinet)
   AlertDialog.Builder(this).setTitle("Новый урок").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
-   val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim()
+   val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim();val room=cabinet.text.toString().trim()
    val noTime=s.isBlank()&&e.isBlank();val hasTime=valid(s)&&valid(e)&&s<e
-   if(n.isNotEmpty()&&(noTime||hasTime)){data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(n,s,e));data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList();persist();render()}
+   if(n.isNotEmpty()&&(noTime||hasTime)){data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(n,s,e,room));data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList();persist();render()}
    else Toast.makeText(this,"Укажи оба времени или оставь оба поля пустыми",Toast.LENGTH_LONG).show()
   }.show()
  }
@@ -811,10 +818,11 @@ class MainActivity:Activity() {
      val subject=item.optString("subject","").trim()
      val start=item.optString("start","")
      val end=item.optString("end","")
+     val cabinet=item.optString("cabinet","")
      val noTime=start.isBlank() && end.isBlank()
      if(subject.isEmpty() || (!noTime && (!timePattern.matches(start) || !timePattern.matches(end))))
       throw IllegalArgumentException("Проверь название и время урока")
-     lessons.add(Lesson(subject,start,end))
+     lessons.add(Lesson(subject,start,end,cabinet))
     }
     restored[day]=lessons
    }
@@ -861,7 +869,7 @@ class MainActivity:Activity() {
   for(day in 1..7) {
    val lessons=org.json.JSONArray()
    data[day].orEmpty().forEach { lesson ->
-    lessons.put(org.json.JSONObject().put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end))
+    lessons.put(org.json.JSONObject().put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end).put("cabinet",lesson.cabinet))
    }
    schedule.put(day.toString(),lessons)
   }
