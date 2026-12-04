@@ -144,9 +144,10 @@ object SchedulePhotoOcr {
             val tokens = trimmed.split(Regex("\\s+"))
             val dayTokenIndex = tokens.indexOfFirst { dayNumber(it) != null }
             if (dayTokenIndex >= 0) {
-                activeDay = dayNumber(tokens[dayTokenIndex])
+                val foundDay = dayNumber(tokens[dayTokenIndex])
+                activeDay = foundDay
                 val rest = tokens.filterIndexed { index, _ -> index != dayTokenIndex }.joinToString(" ")
-                lessonFromCell(rest)?.let { result[activeDay]?.add(it) }
+                if (foundDay != null) lessonFromCell(rest)?.let { result[foundDay]?.add(it) }
             } else if (activeDay != null) {
                 lessonFromCell(trimmed)?.let { result[activeDay]?.add(it) }
             }
