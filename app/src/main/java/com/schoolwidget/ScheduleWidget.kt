@@ -159,7 +159,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 )
                 views.setTextViewText(
                     R.id.widget_now_time,
-                    current?.let { "до ${it.lesson.end}" } ?: "Занятий сейчас нет"
+                    current?.let { "до ${it.lesson.end}" + it.lesson.cabinet.takeIf { room -> room.isNotBlank() }?.let { room -> " · каб. $room" }.orEmpty() } ?: "Занятий сейчас нет"
                 )
 
                 val later = future.getOrNull(if (current != null) 0 else 1)
@@ -167,7 +167,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_later_subject, cleanName(later.lesson.subject))
                     views.setTextViewText(
                         R.id.widget_later_time,
-                        "${later.lesson.start} — ${later.lesson.end}"
+                        "${later.lesson.start} — ${later.lesson.end}" + later.lesson.cabinet.takeIf { room -> room.isNotBlank() }?.let { room -> " · каб. $room" }.orEmpty()
                     )
                 } else {
                     views.setTextViewText(R.id.widget_later_subject, "На сегодня всё")
@@ -176,7 +176,7 @@ class ScheduleWidget : AppWidgetProvider() {
             }
 
             val cabinet = main?.lesson?.cabinet.orEmpty()
-            views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "Кабинет: $cabinet")
+            views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "каб. $cabinet")
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
             WidgetTheme.apply(context, views)
