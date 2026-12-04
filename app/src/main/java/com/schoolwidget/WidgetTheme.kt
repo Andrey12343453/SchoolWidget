@@ -17,11 +17,23 @@ object WidgetTheme {
         "graphite" to intArrayOf(R.drawable.widget_graphite_bg_glass, R.drawable.widget_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_graphite_bg_flat, R.drawable.widget_graphite_panel_flat, R.drawable.widget_graphite_icon_flat)
     )
 
-    fun apply(context: Context, views: RemoteViews) {
+    private val focusThemes = mapOf(
+        "amber" to intArrayOf(R.drawable.widget_focus_amber_bg_glass, R.drawable.widget_focus_amber_panel_glass, R.drawable.widget_amber_icon_glass, R.drawable.widget_focus_amber_bg_flat, R.drawable.widget_focus_amber_panel_flat, R.drawable.widget_amber_icon_flat),
+        "blue" to intArrayOf(R.drawable.widget_focus_blue_bg_glass, R.drawable.widget_focus_blue_panel_glass, R.drawable.widget_blue_icon_glass, R.drawable.widget_focus_blue_bg_flat, R.drawable.widget_focus_blue_panel_flat, R.drawable.widget_blue_icon_flat),
+        "purple" to intArrayOf(R.drawable.widget_focus_purple_bg_glass, R.drawable.widget_focus_purple_panel_glass, R.drawable.widget_purple_icon_glass, R.drawable.widget_focus_purple_bg_flat, R.drawable.widget_focus_purple_panel_flat, R.drawable.widget_purple_icon_flat),
+        "emerald" to intArrayOf(R.drawable.widget_focus_emerald_bg_glass, R.drawable.widget_focus_emerald_panel_glass, R.drawable.widget_emerald_icon_glass, R.drawable.widget_focus_emerald_bg_flat, R.drawable.widget_focus_emerald_panel_flat, R.drawable.widget_emerald_icon_flat),
+        "graphite" to intArrayOf(R.drawable.widget_focus_graphite_bg_glass, R.drawable.widget_focus_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_focus_graphite_bg_flat, R.drawable.widget_focus_graphite_panel_flat, R.drawable.widget_graphite_icon_flat)
+    )
+
+    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false) {
         val prefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
         val key = prefs.getString("widget_theme", "amber") ?: "amber"
         val glass = prefs.getBoolean("widget_glass", true)
-        val resources = themes[key] ?: themes.getValue("amber")
+        val resources = if (focusStyle) {
+            focusThemes[key] ?: focusThemes.getValue("amber")
+        } else {
+            themes[key] ?: themes.getValue("amber")
+        }
         val offset = if (glass) 0 else 3
 
         views.setInt(R.id.widget_root, "setBackgroundResource", resources[offset])
@@ -51,9 +63,9 @@ object WidgetTheme {
 
         if (key == "custom") {
             val color = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
-            val alpha = if (glass) 150 else 255
-            val panelAlpha = if (glass) 105 else 220
-            val iconAlpha = if (glass) 125 else 235
+            val alpha = if (focusStyle) { if (glass) 226 else 255 } else { if (glass) 150 else 255 }
+            val panelAlpha = if (focusStyle) { if (glass) 166 else 226 } else { if (glass) 105 else 220 }
+            val iconAlpha = if (focusStyle) { if (glass) 164 else 235 } else { if (glass) 125 else 235 }
             val rootTint = ColorStateList.valueOf(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)))
             val panelTint = ColorStateList.valueOf(Color.argb(panelAlpha, Color.red(color), Color.green(color), Color.blue(color)))
             val iconTint = ColorStateList.valueOf(Color.argb(iconAlpha, Color.red(color), Color.green(color), Color.blue(color)))
@@ -73,18 +85,53 @@ object WidgetTheme {
             2 -> 1.14f
             else -> 1.0f
         }
-        val textViews = listOf(
-            R.id.widget_next_subject to 17f,
-            R.id.widget_next_day to 12f,
-            R.id.widget_main_time to 31f,
-            R.id.widget_countdown to 16f,
-            R.id.widget_now_subject to 13f,
-            R.id.widget_now_time to 10f,
-            R.id.widget_later_subject to 15f,
-            R.id.widget_later_time to 12f
-        )
+        val textViews = if (focusStyle) {
+            listOf(
+                R.id.widget_next_subject to 19f,
+                R.id.widget_main_time to 27f,
+                R.id.widget_date to 10f,
+                R.id.widget_cabinet to 10f,
+                R.id.widget_upcoming_list to 11f
+            )
+        } else {
+            listOf(
+                R.id.widget_next_subject to 17f,
+                R.id.widget_next_day to 12f,
+                R.id.widget_main_time to 31f,
+                R.id.widget_countdown to 16f,
+                R.id.widget_now_subject to 13f,
+                R.id.widget_now_time to 10f,
+                R.id.widget_later_subject to 15f,
+                R.id.widget_later_time to 12f
+            )
+        }
         textViews.forEach { (id, baseSize) ->
             views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, baseSize * textScale)
+        }
+
+        if (focusStyle) {
+            val accent = when (key) {
+                "amber" -> Color.rgb(244, 190, 91)
+                "blue" -> Color.rgb(112, 190, 247)
+                "purple" -> Color.rgb(193, 159, 255)
+                "emerald" -> Color.rgb(126, 216, 139)
+                "graphite" -> Color.rgb(211, 220, 232)
+                "custom" -> {
+                    val chosen = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
+                    Color.rgb(
+                        (Color.red(chosen) * 0.55f + 255 * 0.45f).toInt(),
+                        (Color.green(chosen) * 0.55f + 255 * 0.45f).toInt(),
+                        (Color.blue(chosen) * 0.55f + 255 * 0.45f).toInt()
+                    )
+                }
+                else -> Color.WHITE
+            }
+            views.setTextColor(R.id.widget_main_time, accent)
+            views.setTextColor(R.id.widget_title, Color.rgb(199, 215, 202))
+            views.setTextColor(R.id.widget_date, Color.rgb(185, 203, 188))
+            views.setTextColor(R.id.widget_next_subject, Color.WHITE)
+            views.setTextColor(R.id.widget_cabinet, Color.rgb(216, 227, 216))
+            views.setTextColor(R.id.widget_upcoming_list, Color.rgb(239, 244, 239))
         }
     }
 }
