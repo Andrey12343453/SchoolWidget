@@ -11,6 +11,9 @@ import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.*
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 class MainActivity:Activity() {
  private val days=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
  private var selectedDay=1
@@ -30,7 +33,7 @@ class MainActivity:Activity() {
  private var currentTab=0
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
@@ -205,9 +208,48 @@ class MainActivity:Activity() {
   header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
   return header
  }
+ private fun todayIndex():Int {
+  val day=Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+  return if(day==Calendar.SUNDAY) 7 else day-1
+ }
+ private fun buildTodayCenterCard():android.view.View {
+  val now=Calendar.getInstance()
+  val day=todayIndex()
+  val lessons=data[day].orEmpty()
+  val currentMinutes=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
+  val nextLesson=lessons.firstOrNull { lesson ->
+   if(lesson.start.isBlank()) false else {
+    val parts=lesson.start.split(":")
+    parts.size==2 && (parts[0].toIntOrNull() ?: 0)*60+(parts[1].toIntOrNull() ?: 0)>currentMinutes
+   }
+  }
+  val date=SimpleDateFormat("EEEE, d MMMM",Locale("ru")).format(now.time)
+   .replaceFirstChar { if(it.isLowerCase()) it.titlecase(Locale("ru")) else it.toString() }
+  val card=glassCard(21f).apply {
+   setPadding(dp(15),dp(13),dp(15),dp(13))
+   background=android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+    if(winterTheme) intArrayOf(0xFF17445A.toInt(),0xFF10283F.toInt()) else intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())
+   ).apply { cornerRadius=dp(21).toFloat(); setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0) }
+  }
+  card.addView(label("ТВОЙ ШКОЛЬНЫЙ ДЕНЬ",10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
+  card.addView(label(date,17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  val status=when {
+   lessons.isEmpty() -> "Сегодня занятий нет — свободный день"
+   nextLesson!=null -> "Следующий урок: ${nextLesson.subject} · ${nextLesson.start}"
+   else -> "На сегодня все уроки завершены"
+  }
+  card.addView(label("${lessons.size} занятий  ·  $status",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  val open=glassButton("Открыть расписание на сегодня",true).apply {
+   setOnClickListener { selectedDay=day; render() }
+  }
+  card.addView(open,LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(10)})
+  return card
+ }
  private fun buildSchedulePage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   page.addView(pageHeader("SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ","Моё расписание","Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
   page.addView(dayBar)
   info=label("",11f,appAccent,true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
