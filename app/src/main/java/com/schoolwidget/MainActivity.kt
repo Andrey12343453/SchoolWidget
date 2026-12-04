@@ -756,7 +756,7 @@ class MainActivity:Activity() {
    appCompact=compactSwitch.isChecked
    appGlassEnabled=appGlassSwitch.isChecked
    appAnimations=animationsSwitch.isChecked
-   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).apply()
+   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).apply()
    buildUi();render();dialog.dismiss()
   }}
   dialog.show()
