@@ -265,9 +265,11 @@ class MainActivity:Activity() {
   val counts=(1..7).map{data[it].orEmpty().size}
   val total=counts.sum()
   val totalMinutes=(1..7).sumOf{day->data[day].orEmpty().sumOf{lesson->
-   val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
-   val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
-   (end-start).coerceAtLeast(0)
+   if(lesson.start.isBlank() || lesson.end.isBlank()) 0 else {
+    val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
+    val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
+    (end-start).coerceAtLeast(0)
+   }
   }}
   val freeDays=names.filterIndexed{index,_->counts[index]==0}
   val busiest=counts.maxOrNull() ?: 0
@@ -444,14 +446,18 @@ class MainActivity:Activity() {
 
  private fun showSchedulePhotoMenu() {
   val saved=getSharedPreferences("school_schedule_photo",MODE_PRIVATE).getString("uri",null)
-  val choices=if(saved.isNullOrBlank()) arrayOf("Загрузить фотографию") else arrayOf("Посмотреть фотографию","Заменить фотографию","Удалить фотографию")
+  val choices=if(saved.isNullOrBlank()) arrayOf("Загрузить фотографию") else arrayOf("Посмотреть фотографию","Заменить фотографию","Распознать и импортировать","Удалить фотографию")
   AlertDialog.Builder(this).setTitle("Фото расписания").setItems(choices){_,which->
-   if(saved.isNullOrBlank() || (saved.isNotBlank() && which==1)) chooseSchedulePhoto()
-   else if(which==0) showSchedulePhoto(Uri.parse(saved))
-   else if(which==2) {
-    getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().remove("uri").apply()
-    schedulePhotoUri=null
-    Toast.makeText(this,"Фотография удалена",Toast.LENGTH_SHORT).show()
+   if(saved.isNullOrBlank()) chooseSchedulePhoto()
+   else when(which) {
+    0 -> showSchedulePhoto(Uri.parse(saved))
+    1 -> chooseSchedulePhoto()
+    2 -> recognizeSchedulePhoto(Uri.parse(saved))
+    3 -> {
+     getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().remove("uri").apply()
+     schedulePhotoUri=null
+     Toast.makeText(this,"Фотография удалена",Toast.LENGTH_SHORT).show()
+    }
    }
   }.setNegativeButton("Закрыть",null).show()
  }
@@ -471,8 +477,7 @@ class MainActivity:Activity() {
    try { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch(_:Exception) {}
    getSharedPreferences("school_schedule_photo",MODE_PRIVATE).edit().putString("uri",uri.toString()).apply()
    schedulePhotoUri=uri
-   showSchedulePhoto(uri)
-   Toast.makeText(this,"Фотография расписания сохранена",Toast.LENGTH_SHORT).show()
+   recognizeSchedulePhoto(uri)
   } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    importBackupFrom(uri)
@@ -487,6 +492,65 @@ class MainActivity:Activity() {
    }
   }
  }
+ private fun recognizeSchedulePhoto(uri:Uri) {
+  val progress=android.app.ProgressDialog(this).apply {
+   setMessage("Распознаём расписание… При первом запуске загружается языковая модель.")
+   setCancelable(false)
+   show()
+  }
+  Thread {
+   try {
+    val recognized=SchedulePhotoOcr.recognize(this,uri)
+    runOnUiThread {
+     progress.dismiss()
+     if(recognized.isEmpty()) {
+      AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
+       .setMessage("Попробуй загрузить более чёткое фото, чтобы были видны дни недели и названия уроков.")
+       .setPositiveButton("Понятно",null).show()
+     } else showRecognizedSchedule(recognized)
+    }
+   } catch(e:Exception) {
+    runOnUiThread {
+     progress.dismiss()
+     AlertDialog.Builder(this).setTitle("Ошибка распознавания")
+      .setMessage(e.localizedMessage ?: "Не удалось обработать фотографию")
+      .setPositiveButton("Понятно",null).show()
+    }
+   }
+  }.start()
+ }
+ private fun showRecognizedSchedule(recognized:MutableMap<Int,MutableList<Lesson>>) {
+  val total=recognized.values.sumOf{it.size}
+  val summary=buildString {
+   for(day in 1..7) {
+    val lessons=recognized[day].orEmpty()
+    if(lessons.isNotEmpty()) {
+     append(days[day-1]).append(": ")
+     append(lessons.joinToString(", "){lesson ->
+      if(lesson.start.isNotBlank() && lesson.end.isNotBlank()) "\${lesson.subject} (\${lesson.start}–\${lesson.end})" else "\${lesson.subject} (время не указано)"
+     })
+     append("\n\n")
+    }
+   }
+  }.trim()
+  AlertDialog.Builder(this).setTitle("Распознано уроков: $total")
+   .setMessage("Проверь результат. Время добавлено только там, где оно найдено на фото.\n\n$summary")
+   .setNegativeButton("Отмена",null)
+   .setPositiveButton("Добавить"){_,_->
+    for(day in 1..7) {
+     val current=data.getOrPut(day){mutableListOf()}
+     recognized[day].orEmpty().forEach { lesson ->
+      val duplicate=current.any { it.subject.equals(lesson.subject,true) && it.start==lesson.start && it.end==lesson.end }
+      if(!duplicate) current.add(lesson)
+     }
+     data[day]=current.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList()
+    }
+    persist()
+    if(currentTab!=0) showTab(0) else render()
+    Toast.makeText(this,"Расписание добавлено",Toast.LENGTH_LONG).show()
+   }.show()
+ }
+
  private fun showSchedulePhoto(uri:Uri) {
   try {
    val image=ImageView(this).apply{
@@ -516,8 +580,10 @@ class MainActivity:Activity() {
    .setNeutralButton("Удалить"){_,_->data[selectedDay]?.removeAt(index);persist();render()}
    .setPositiveButton("Сохранить"){_,_->
     val n=subject.text.toString().trim();val st=start.text.toString().trim();val en=end.text.toString().trim()
-    if(n.isNotEmpty()&&valid(st)&&valid(en)&&st<en){data[selectedDay]?.set(index,Lesson(n,st,en));data[selectedDay]=data[selectedDay].orEmpty().sortedBy{it.start}.toMutableList();persist();render()}
-    else Toast.makeText(this,"Проверь название и время ЧЧ:ММ",Toast.LENGTH_LONG).show()
+    val noTime=st.isBlank()&&en.isBlank()
+    val hasTime=valid(st)&&valid(en)&&st<en
+    if(n.isNotEmpty()&&(noTime||hasTime)){data[selectedDay]?.set(index,Lesson(n,st,en));data[selectedDay]=data[selectedDay].orEmpty().sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList();persist();render()}
+    else Toast.makeText(this,"Укажи оба времени в формате ЧЧ:ММ или оставь оба поля пустыми",Toast.LENGTH_LONG).show()
    }.show()
  }
 
@@ -527,9 +593,11 @@ class MainActivity:Activity() {
   val total=counts.sum()
   val totalMinutes=(1..7).sumOf{day->
    data[day].orEmpty().sumOf{lesson->
-    val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
-    val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
-    (end-start).coerceAtLeast(0)
+    if(lesson.start.isBlank() || lesson.end.isBlank()) 0 else {
+     val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
+     val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
+     (end-start).coerceAtLeast(0)
+    }
    }
   }
   val hours=totalMinutes/60
@@ -590,7 +658,12 @@ class MainActivity:Activity() {
   val start=EditText(this).apply{hint="Начало, например 08:30";setSingleLine();setText("08:30")}
   val end=EditText(this).apply{hint="Конец, например 09:15";setSingleLine();setText("09:15")}
   panel.addView(subject);panel.addView(start);panel.addView(end)
-  AlertDialog.Builder(this).setTitle("Новый урок").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim();if(n.isNotEmpty()&&valid(s)&&valid(e)&&s<e){data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(n,s,e));data[selectedDay]=data[selectedDay]!!.sortedBy{it.start}.toMutableList();persist();render()}else Toast.makeText(this,"Проверь название и время ЧЧ:ММ",Toast.LENGTH_LONG).show()}.show()
+  AlertDialog.Builder(this).setTitle("Новый урок").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
+   val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim()
+   val noTime=s.isBlank()&&e.isBlank();val hasTime=valid(s)&&valid(e)&&s<e
+   if(n.isNotEmpty()&&(noTime||hasTime)){data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(n,s,e));data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList();persist();render()}
+   else Toast.makeText(this,"Укажи оба времени или оставь оба поля пустыми",Toast.LENGTH_LONG).show()
+  }.show()
  }
 
  private fun showWidgetSettings() {
@@ -804,7 +877,8 @@ class MainActivity:Activity() {
      val subject=item.optString("subject","").trim()
      val start=item.optString("start","")
      val end=item.optString("end","")
-     if(subject.isEmpty() || !timePattern.matches(start) || !timePattern.matches(end))
+     val noTime=start.isBlank() && end.isBlank()
+     if(subject.isEmpty() || (!noTime && (!timePattern.matches(start) || !timePattern.matches(end))))
       throw IllegalArgumentException("Проверь название и время урока")
      lessons.add(Lesson(subject,start,end))
     }
