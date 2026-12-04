@@ -181,13 +181,11 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "каб. $cabinet")
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
+            // Apply the user's selected widget theme after choosing the layout.
+            // Focus layout must not force emerald backgrounds or override visibility
+            // preferences configured in the widget customization screen.
             WidgetTheme.apply(context, views)
             if (focusStyle) {
-                views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_emerald_bg_glass)
-                views.setInt(R.id.widget_side_panel, "setBackgroundResource", R.drawable.widget_emerald_panel_glass)
-                views.setViewVisibility(R.id.widget_side_panel, android.view.View.VISIBLE)
-                views.setViewVisibility(R.id.widget_date, android.view.View.VISIBLE)
-                views.setTextViewText(R.id.widget_date, dayNames[scheduleDay])
                 views.setTextViewText(R.id.widget_next_day, dayNames[scheduleDay])
                 val upcoming = if (current != null) future else future.drop(1)
                 val upcomingText = upcoming.take(5).joinToString("\n") { entry ->
