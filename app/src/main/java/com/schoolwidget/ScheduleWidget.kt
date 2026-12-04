@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.graphics.Color
 import android.os.Build
 import android.content.ComponentName
 import android.content.BroadcastReceiver
