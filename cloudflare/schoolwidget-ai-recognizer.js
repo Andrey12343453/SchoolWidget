@@ -107,7 +107,7 @@ export default {
           test?.output?.answer ||
           ""
         ).trim();
-        const testPassed = /\\bschool\\b/i.test(answer);
+        const testPassed = answer.toLowerCase().includes("school");
         return json({
           ok: true,
           test_passed: testPassed,
