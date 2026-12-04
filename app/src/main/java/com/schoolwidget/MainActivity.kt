@@ -495,13 +495,13 @@ class MainActivity:Activity() {
  }
  private fun recognizeSchedulePhoto(uri:Uri) {
   val progress=android.app.ProgressDialog(this).apply {
-   setMessage("Распознаём расписание… При первом запуске загружается языковая модель.")
+   setMessage("ИИ анализирует фотографию расписания… Это может занять до минуты.")
    setCancelable(false)
    show()
   }
   Thread {
    try {
-    val recognized=SchedulePhotoOcr.recognize(this,uri)
+    val recognized=ScheduleAiOcr.recognize(this,uri)
     runOnUiThread {
      progress.dismiss()
      if(recognized.isEmpty()) {
