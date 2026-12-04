@@ -470,8 +470,8 @@ class MainActivity:Activity() {
    val lessonText=buildString {
     if(l.start.isNotBlank() && l.end.isNotBlank()) append("${l.start}–${l.end}\n")
     append(l.subject)
+    if(l.start.isBlank() || l.end.isBlank()) append("\nВремя не указано")
     if(l.cabinet.isNotBlank()) append("\nКабинет: ${l.cabinet}")
-    else if(l.start.isBlank() || l.end.isBlank()) append("\nВремя не указано")
    }
    row.addView(label(lessonText,15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
