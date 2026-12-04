@@ -31,8 +31,9 @@ object ScheduleStore {
                     val subject = item.optString("subject", "").trim()
                     val start = item.optString("start", "")
                     val end = item.optString("end", "")
+                    val cabinet = item.optString("cabinet", "")
                     if (subject.isNotEmpty() && ((start.isBlank() && end.isBlank()) || (isValidTime(start) && isValidTime(end)))) {
-                        lessons.add(Lesson(subject, start, end))
+                        lessons.add(Lesson(subject, start, end, cabinet))
                     }
                 }
                 result[day] = lessons.sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start }).toMutableList()
@@ -59,6 +60,7 @@ object ScheduleStore {
                         .put("subject", lesson.subject)
                         .put("start", lesson.start)
                         .put("end", lesson.end)
+                        .put("cabinet", lesson.cabinet)
                 )
             }
             root.put(day.toString(), arr)
