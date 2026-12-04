@@ -463,12 +463,22 @@ class MainActivity:Activity() {
   }.setNegativeButton("Закрыть",null).show()
  }
  private fun chooseSchedulePhoto() {
-  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
-   addCategory(Intent.CATEGORY_OPENABLE)
+  // ACTION_PICK opens the device's gallery instead of the system file browser.
+  val intent=Intent(Intent.ACTION_PICK).apply{
    type="image/*"
-   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+   data=android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
-  startActivityForResult(intent,PHOTO_REQUEST)
+  try {
+   startActivityForResult(intent,PHOTO_REQUEST)
+  } catch(_:Exception) {
+   // Fallback for devices without a registered gallery app.
+   val fallback=Intent(Intent.ACTION_GET_CONTENT).apply{
+    addCategory(Intent.CATEGORY_OPENABLE)
+    type="image/*"
+   }
+   startActivityForResult(fallback,PHOTO_REQUEST)
+  }
  }
  @Deprecated("Deprecated in Android")
  override fun onActivityResult(requestCode:Int,resultCode:Int,dataIntent:Intent?) {
