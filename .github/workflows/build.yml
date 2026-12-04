@@ -131,7 +131,7 @@ jobs:
               | jq -r '[.[0][]?[0]] | join("")' 2>/dev/null || true)"
             if [ -z "$TRANSLATED_TEXT" ] || [ "$TRANSLATED_TEXT" = "null" ]; then
               echo "::warning::Не удалось перевести строку изменений; используем нейтральное русское описание."
-              TRANSLATED_TEXT="Изменения и улучшения приложения"
+              TRANSLATED_TEXT="$CHANGE_TEXT"
             fi
             TRANSLATED_CHANGES+="- $TRANSLATED_TEXT"$'\\n'
           done <<< "$CHANGES"
