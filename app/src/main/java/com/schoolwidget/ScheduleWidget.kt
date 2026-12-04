@@ -185,6 +185,8 @@ class ScheduleWidget : AppWidgetProvider() {
             if (focusStyle) {
                 views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_emerald_bg_glass)
                 views.setInt(R.id.widget_side_panel, "setBackgroundResource", R.drawable.widget_emerald_panel_glass)
+                views.setViewVisibility(R.id.widget_side_panel, android.view.View.VISIBLE)
+                views.setViewVisibility(R.id.widget_date, android.view.View.VISIBLE)
                 views.setTextViewText(R.id.widget_date, dayNames[scheduleDay])
                 views.setTextViewText(R.id.widget_next_day, dayNames[scheduleDay])
                 val upcoming = if (current != null) future else future.drop(1)
