@@ -1,38 +1,199 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
- android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
- android:orientation="horizontal" android:padding="10dp" android:background="@drawable/widget_emerald_bg_glass">
- <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35"
-  android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
-  <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-   android:text="СЛЕДУЮЩИЙ УРОК" android:textColor="#FFB8E7B5" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.05" android:maxLines="1"/>
-  <TextView android:id="@+id/widget_date" android:layout_width="match_parent" android:layout_height="wrap_content"
-   android:layout_marginTop="3dp" android:text="ПОНЕДЕЛЬНИК" android:textColor="#B8D9B8" android:textSize="10sp" android:maxLines="1"/>
-  <TextView android:id="@+id/widget_icon" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="✦"/>
-  <TextView android:id="@+id/widget_next_subject" android:layout_width="match_parent" android:layout_height="wrap_content"
-   android:layout_marginTop="8dp" android:text="История" android:textColor="#FFFFFFFF" android:textSize="19sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
-  <TextView android:id="@+id/widget_cabinet" android:layout_width="wrap_content" android:layout_height="wrap_content"
-   android:layout_marginTop="3dp" android:text="каб. 319" android:textColor="#B8D9B8" android:textSize="10sp" android:maxLines="1"/>
-  <TextView android:id="@+id/widget_next_day" android:layout_width="match_parent" android:layout_height="wrap_content"
-   android:layout_marginTop="3dp" android:text="Понедельник" android:textColor="#B8D9B8" android:textSize="10sp" android:maxLines="1"/>
-  <TextView android:id="@+id/widget_main_time" android:layout_width="match_parent" android:layout_height="wrap_content"
-   android:layout_marginTop="10dp" android:text="14:00 — 14:40" android:textColor="#FF72D65F" android:textSize="25sp"
-   android:textStyle="bold" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
-  <TextView android:id="@+id/widget_countdown" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text=""/>
-  <TextView android:id="@+id/widget_day_dots" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text=""/>
- </LinearLayout>
- <LinearLayout android:id="@+id/widget_side_panel" android:layout_width="0dp" android:layout_height="match_parent"
-  android:layout_weight="1.0" android:layout_marginStart="6dp" android:orientation="vertical" android:gravity="center_vertical"
-  android:paddingStart="12dp" android:paddingEnd="10dp" android:paddingTop="9dp" android:paddingBottom="9dp"
-  android:background="@drawable/widget_emerald_panel_glass">
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ДАЛЬШЕ"
-   android:textColor="#FFE7F4E4" android:textSize="11sp" android:textStyle="bold" android:letterSpacing="0.05"/>
-  <TextView android:id="@+id/widget_upcoming_list" android:layout_width="match_parent" android:layout_height="wrap_content"
-   android:layout_marginTop="7dp" android:text="📖 Русский язык&#10;14:45 · каб. 318" android:textColor="#FFF4FFF2"
-   android:textSize="10sp" android:lineSpacingExtra="2dp" android:maxLines="10" android:ellipsize="end"/>
-  <TextView android:id="@+id/widget_now_subject" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text=""/>
-  <TextView android:id="@+id/widget_now_time" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text=""/>
-  <TextView android:id="@+id/widget_later_subject" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text=""/>
-  <TextView android:id="@+id/widget_later_time" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text=""/>
- </LinearLayout>
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="11dp"
+    android:background="@drawable/widget_focus_emerald_bg_glass">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.55"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="7dp"
+        android:paddingEnd="7dp">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="СЛЕДУЮЩИЙ УРОК"
+            android:textColor="#FFC7D7C8"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.07"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/widget_icon"
+                android:layout_width="55dp"
+                android:layout_height="55dp"
+                android:gravity="center"
+                android:background="@drawable/widget_emerald_icon_glass"
+                android:text="🏛"
+                android:textColor="#FFFFFFFF"
+                android:textSize="27sp"
+                android:includeFontPadding="false" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_next_subject"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="История"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    android:maxLines="2"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:id="@+id/widget_cabinet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="3dp"
+                    android:paddingBottom="3dp"
+                    android:background="@drawable/widget_focus_cabinet"
+                    android:text="каб. 319"
+                    android:textColor="#FFDCE8DD"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/widget_next_day"
+                    android:layout_width="1dp"
+                    android:layout_height="1dp"
+                    android:visibility="gone"
+                    android:text="" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_main_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="13dp"
+            android:text="14:00 — 14:40"
+            android:textColor="#FF83D78A"
+            android:textSize="27sp"
+            android:textStyle="bold"
+            android:fontFamily="sans"
+            android:letterSpacing="-0.025"
+            android:maxLines="1"
+            android:includeFontPadding="false"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_date"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:text="Понедельник"
+            android:textColor="#FFB9CDBD"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_countdown"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_day_dots"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:text="" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_side_panel"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.0"
+        android:layout_marginStart="7dp"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:background="@drawable/widget_focus_emerald_panel_glass">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ДАЛЬШЕ"
+            android:textColor="#FFF0F5F0"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.07"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/widget_upcoming_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="📖 Русский язык&#10;14:45 · каб. 318"
+            android:textColor="#FFF4FFF6"
+            android:textSize="11sp"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="11"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_now_subject"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_now_time"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_later_subject"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_later_time"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:text="" />
+    </LinearLayout>
 </LinearLayout>
