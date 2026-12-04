@@ -139,6 +139,54 @@ object SchedulePhotoOcr {
             return result.filterValues { it.isNotEmpty() }.mapValues { it.value.distinctBy { lesson -> lesson.subject.lowercase(Locale.ROOT) + lesson.start }.toMutableList() }.toMutableMap()
         }
 
+        // Alternative layout: weekdays are labels down the left side,
+        // while lesson cells run horizontally across each weekday row.
+        val horizontalDays = rows.flatten().mapNotNull { word ->
+            dayNumber(word.text)?.let { it to word }
+        }
+        val distinctHorizontalDays = horizontalDays
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, found) -> found.minByOrNull { it.x }!! }
+        val dayLabelsAreVertical = distinctHorizontalDays.size >= 3 &&
+            (distinctHorizontalDays.values.maxOf { it.y } - distinctHorizontalDays.values.minOf { it.y }) > medianHeight * 5 &&
+            distinctHorizontalDays.values.maxOf { it.x } - distinctHorizontalDays.values.minOf { it.x } < medianHeight * 4
+
+        if (dayLabelsAreVertical) {
+            val orderedDays = distinctHorizontalDays.entries.sortedBy { it.value.y }
+            val leftDayX = orderedDays.map { it.value.x }.average().toInt()
+            val result = mutableMapOf<Int, MutableList<Lesson>>()
+            for ((index, entry) in orderedDays.withIndex()) {
+                val day = entry.key
+                val centerY = entry.value.y
+                val top = if (index == 0) Int.MIN_VALUE else
+                    (orderedDays[index - 1].value.y + centerY) / 2
+                val bottom = if (index == orderedDays.lastIndex) Int.MAX_VALUE else
+                    (centerY + orderedDays[index + 1].value.y) / 2
+
+                val rowWords = words.filter { it.y in top..bottom && it.x > leftDayX + medianHeight * 2 }
+                val sorted = rowWords.sortedBy { it.x }
+                val clusters = mutableListOf<MutableList<Word>>()
+                for (word in sorted) {
+                    val current = clusters.lastOrNull()
+                    val currentCenter = current?.map { it.x }?.average()?.toInt()
+                    if (current == null || currentCenter == null ||
+                        word.x - currentCenter > medianHeight * 3.5) {
+                        clusters.add(mutableListOf(word))
+                    } else {
+                        current.add(word)
+                    }
+                }
+
+                val lessons = clusters.mapNotNull { cluster ->
+                    val text = cluster.sortedWith(compareBy<Word> { it.y }.thenBy { it.x })
+                        .joinToString(" ") { it.text }
+                    lessonFromCell(text)
+                }.distinctBy { it.subject.lowercase(Locale.ROOT) }
+                if (lessons.isNotEmpty()) result[day] = lessons.toMutableList()
+            }
+            if (result.isNotEmpty()) return result
+        }
+
         return parsePlain(wordsToLines(rows))
     }
 
