@@ -164,19 +164,20 @@ class MainActivity:Activity() {
  }
  private fun showTab(tab:Int) {
   val previousTab=currentTab
-  currentTab=tab.coerceIn(0,3)
+  currentTab=tab.coerceIn(0,4)
   val direction=if(currentTab>=previousTab) 1 else -1
   val page=when(currentTab) {
    1 -> buildWeeklyPage()
    2 -> buildWidgetPage()
    3 -> buildSettingsPage()
+   4 -> buildCommutePage()
    else -> buildSchedulePage()
   }
   pageHost.removeAllViews()
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
   if(appAnimations){page.alpha=0f;page.translationX=dp(26*direction).toFloat();page.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}else{page.alpha=1f;page.translationX=0f}
   bottomBar.removeAllViews()
-  val items=listOf("Расписание" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙")
+  val items=listOf("Расписание" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
   items.forEachIndexed { index,item ->
    val active=index==currentTab
    val nav=LinearLayout(this).apply {
@@ -374,6 +375,69 @@ class MainActivity:Activity() {
   val note=glassCard(20f).apply{setPadding(dp(16),dp(15),dp(16),dp(15))}
   note.addView(label("КАК ДОБАВИТЬ НА ЭКРАН",10f,0xFFC9BEFF.toInt(),true))
   note.addView(label("Зажми пустое место на рабочем столе телефона, открой «Виджеты» и выбери School Widget.",13f,0xFFE0E3EF.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  content.addView(note)
+  scroll.addView(content)
+  page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  return page
+ }
+ private fun buildCommutePage():android.view.View {
+  val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  page.addView(pageHeader("SCHOOL WIDGET  •  МАРШРУТЫ","Дорога","Путь до школы и обратно — без обязательной платной подписки"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val scroll=ScrollView(this).apply{clipToPadding=false}
+  val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  val prefs=getSharedPreferences("school_commute_prefs",MODE_PRIVATE)
+  fun field(title:String,key:String,hint:String):EditText {
+   val block=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+   block.addView(label(title,12f,0xFFC9BEFF.toInt(),true))
+   val input=EditText(this).apply{
+    setText(prefs.getString(key,"") ?: "")
+    this.hint=hint
+    setHintTextColor(0xFF8993AA.toInt())
+    setTextColor(Color.WHITE)
+    textSize=14f
+    singleLine=true
+    setPadding(dp(13),dp(11),dp(13),dp(11))
+    background=glassBackground(0x33FFFFFF,14f)
+    inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+   }
+   block.addView(input,LinearLayout.LayoutParams(-1,dp(50)).apply{topMargin=dp(6)})
+   content.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+   return input
+  }
+  val intro=glassCard(20f).apply{setPadding(dp(15),dp(14),dp(15),dp(14))}
+  intro.addView(label("🚌  ТВОЙ МАРШРУТ",11f,0xFFBDB0FF.toInt(),true))
+  intro.addView(label("Сначала укажи город и основные точки. Адреса сохраняются только на этом устройстве и пока никуда не отправляются.",13f,0xFFE0E3EF.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  content.addView(intro,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+  val city=field("ГОРОД","city","Например, Казань")
+  val home=field("ДОМ","home","Улица и номер дома")
+  val school=field("ШКОЛА","school","Адрес школы")
+  val toSchool=field("ОСТАНОВКА ПО ДОРОГЕ В ШКОЛУ","stop_to_school","Название или адрес остановки")
+  val toHome=field("ОСТАНОВКА ПО ДОРОГЕ ДОМОЙ","stop_to_home","Название или адрес остановки")
+  val auto=Switch(this).apply{
+   text="Автоматически показывать дорогу после последнего урока"
+   setTextColor(Color.WHITE)
+   textSize=13f
+   isChecked=prefs.getBoolean("auto_after_last_lesson",true)
+  }
+  val autoCard=glassCard(18f).apply{setPadding(dp(13),dp(11),dp(13),dp(11));addView(auto)}
+  content.addView(autoCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val save=glassButton("Сохранить маршрут",true).apply{
+   setOnClickListener{
+    prefs.edit()
+     .putString("city",city.text.toString().trim())
+     .putString("home",home.text.toString().trim())
+     .putString("school",school.text.toString().trim())
+     .putString("stop_to_school",toSchool.text.toString().trim())
+     .putString("stop_to_home",toHome.text.toString().trim())
+     .putBoolean("auto_after_last_lesson",auto.isChecked)
+     .apply()
+    Toast.makeText(this@MainActivity,"Настройки маршрута сохранены на устройстве",Toast.LENGTH_SHORT).show()
+   }
+  }
+  content.addView(save,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(12)})
+  val note=glassCard(18f).apply{setPadding(dp(14),dp(13),dp(14),dp(13))}
+  note.addView(label("ЧТО БУДЕТ ДАЛЬШЕ",10f,0xFFC9BEFF.toInt(),true))
+  note.addView(label("Следующий этап — поиск адресов на карте OpenStreetMap, расчёт пешего пути и подключение открытого расписания автобусов. Реальное время прибытия появится только там, где город публикует такие данные.",12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   content.addView(note)
   scroll.addView(content)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
