@@ -95,32 +95,61 @@ jobs:
           fi
 
           TAG="schoolwidget-v1.0.${GITHUB_RUN_NUMBER}"
-          PREVIOUS_TAG="schoolwidget-v1.0.$((GITHUB_RUN_NUMBER - 1))"
           RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
           REPO_URL="https://github.com/$GITHUB_REPOSITORY"
-          COMPARE_URL="https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG"
+          COMPARE_URL="https://github.com/$GITHUB_REPOSITORY/compare/${PREVIOUS_TAG}...$TAG"
 
-          # Берём только заранее подготовленные русские заметки для пользователей.
-          # Файл должен измениться в этом релизе; старые заметки не повторяем.
-          NOTES_CHANGED="false"
-          if git rev-parse "$PREVIOUS_TAG" >/dev/null 2>&1; then
-            if ! git diff --quiet "$PREVIOUS_TAG" "$GITHUB_SHA" -- UPDATE_NOTES_RU.md; then
-              NOTES_CHANGED="true"
-            fi
-          else
-            NOTES_CHANGED="true"
+          # Подождём, чтобы несколько быстрых обновлений объединились в один пост.
+          sleep 120
+          git fetch --force --tags origin
+
+          # Если более новый запуск ещё выполняется, дадим ему завершиться.
+          for attempt in 1 2 3 4 5 6; do
+            RUNS_JSON="$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs?branch=main&per_page=50")"
+            NEWER_ACTIVE="$(printf '%s' "$RUNS_JSON" | jq --argjson current "$GITHUB_RUN_NUMBER" '[.workflow_runs[] | select(.run_number > $current and (.status == "queued" or .status == "in_progress"))] | length')"
+            [ "$NEWER_ACTIVE" = "0" ] && break
+            sleep 30
+          done
+
+          # Не публикуем из старого запуска, если более новая сборка уже завершилась успешно.
+          NEWER_SUCCESS="$(printf '%s' "$RUNS_JSON" | jq --argjson current "$GITHUB_RUN_NUMBER" '[.workflow_runs[] | select(.run_number > $current and .status == "completed" and .conclusion == "success")] | length')"
+          if [ "$NEWER_SUCCESS" != "0" ]; then
+            echo "A newer successful release will publish the combined update post."
+            exit 0
           fi
 
-          if [ "$NOTES_CHANGED" = "true" ] && git cat-file -e "$GITHUB_SHA:UPDATE_NOTES_RU.md" 2>/dev/null; then
-            CHANGES="$(git show "$GITHUB_SHA:UPDATE_NOTES_RU.md" \
-              | sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*[-*][[:space:]]*/• /' \
-              | head -n 8)"
+          # Последняя отметка показывает, до какого релиза изменения уже объявлены.
+          LAST_ANNOUNCED="$(git tag -l 'schoolwidget-announced-v1.0.*' --sort=-version:refname | head -n 1)"
+          if [ -n "$LAST_ANNOUNCED" ]; then
+            BASE="$LAST_ANNOUNCED"
+          else
+            BASE=""
+          fi
+
+          # Собираем заметки из каждого коммита, в котором менялся файл релизных заметок.
+          if [ -n "$BASE" ]; then
+            NOTE_COMMITS="$(git log --format='%H' "$BASE..$GITHUB_SHA" -- UPDATE_NOTES_RU.md)"
+          else
+            NOTE_COMMITS="$(git log --format='%H' --reverse "$GITHUB_SHA" -- UPDATE_NOTES_RU.md | tail -n 20)"
+          fi
+
+          CHANGES=""
+          while IFS= read -r NOTE_COMMIT; do
+            [ -z "$NOTE_COMMIT" ] && continue
+            NOTE_TEXT="$(git show "$NOTE_COMMIT:UPDATE_NOTES_RU.md" 2>/dev/null | sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*[-*][[:space:]]*/• /')"
+            if [ -n "$NOTE_TEXT" ]; then
+              CHANGES="$(printf '%s\n%s' "$CHANGES" "$NOTE_TEXT")"
+            fi
+          done <<< "$NOTE_COMMITS"
+
+          # Убираем повторяющиеся строки и ограничиваем длину поста.
+          if [ -n "$CHANGES" ]; then
+            CHANGES="$(printf '%s\n' "$CHANGES" | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | head -n 12)"
           else
             CHANGES="• Техническое обновление: внутренние исправления и повышение стабильности. Новых пользовательских функций нет."
-          fi
-
-          if [ -z "$CHANGES" ]; then
-            CHANGES="• Техническое обновление. Новых пользовательских функций нет."
           fi
 
           escape_html() {
@@ -142,3 +171,10 @@ jobs:
             echo "::error::Telegram rejected the update post. Check the bot token and group permissions."
             exit 1
           }
+
+          # Отмечаем текущий релиз как объявленный, чтобы следующие посты не повторяли его.
+          ANNOUNCED_TAG="schoolwidget-announced-v1.0.${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$ANNOUNCED_TAG" "$GITHUB_SHA" -m "Telegram update announced"
+          git push origin "$ANNOUNCED_TAG"
