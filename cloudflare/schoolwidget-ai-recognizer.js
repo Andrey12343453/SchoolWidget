@@ -1,5 +1,5 @@
 const MODEL = "@cf/moondream/moondream3.1-9B-A2B";
-const WORKER_VERSION = "2026-12-04-moondream-ocr-v5";
+const WORKER_VERSION = "2026-12-04-moondream-ocr-v6";
 const MAX_IMAGE_CHARS = 7_000_000;
 
 const cors = {
@@ -105,7 +105,14 @@ export default {
     try {
       const body = await request.json();
       const image = String(body.image || "").trim();
-      if (!/^data:image\\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(image)) {
+      const validImagePrefix = [
+        "data:image/jpeg;base64,",
+        "data:image/jpg;base64,",
+        "data:image/png;base64,",
+        "data:image/webp;base64,",
+      ].some(prefix => image.startsWith(prefix));
+      const imageData = image.slice(image.indexOf(",") + 1);
+      if (!validImagePrefix || !imageData || !/^[A-Za-z0-9+/=]+$/.test(imageData)) {
         return json({ ok: false, error: "Не удалось получить изображение. Выбери фотографию ещё раз." }, 400);
       }
       if (image.length > MAX_IMAGE_CHARS) {
