@@ -113,7 +113,7 @@ object AppLog {
 
     private fun sanitize(value: String): String {
         return value
-            .replace(Regex("(?i)(token|secret|password|authorization)\\s*[:=]\\s*[^\\s,;]+"), "$1=[redacted]")
+            .replace(Regex("(?i)(token|secret|password|authorization)\\s*[:=]\\s*[^\\s,;]+"), "[credential redacted]")
             .replace(Regex("content://[^\\s]+"), "[content-uri]")
             .replace(Regex("https?://[^\\s]+"), "[url]")
             .replace(Regex("[\\r\\n]+"), " ")

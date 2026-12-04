@@ -29,17 +29,11 @@ object SchedulePhotoOcr {
     private val timeRange = Regex("(?<!\\d)([01]?\\d|2[0-3])[:.]([0-5]\\d)\\s*[-–—]\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)(?!\\d)")
 
     fun recognize(context: Context, uri: Uri): MutableMap<Int, MutableList<Lesson>> {
-        AppLog.write(context, "PHOTO_LOCAL", "Local Russian OCR started")
         val root = File(context.filesDir, "schoolwidget_ocr")
         val tessdata = File(root, "tessdata")
         if (!tessdata.exists()) tessdata.mkdirs()
         val model = File(tessdata, "rus.traineddata")
-        if (!model.exists() || model.length() < 1_000_000L) {
-            AppLog.write(context, "PHOTO_LOCAL", "Russian OCR model download required")
-            downloadModel(model)
-        } else {
-            AppLog.write(context, "PHOTO_LOCAL", "Russian OCR model already cached")
-        }
+        if (!model.exists() || model.length() < 1_000_000L) downloadModel(model)
 
         // Gallery providers may expose content URIs that need descriptor-based reading.
         val imageBytes = readPhotoBytes(context, uri)
@@ -54,9 +48,7 @@ object SchedulePhotoOcr {
             api.setImage(bitmap)
             val hocr = api.getHOCRText(0) ?: ""
             val plain = api.getUTF8Text() ?: ""
-            val parsed = parseHocr(hocr).ifEmpty { parsePlain(plain) }
-            AppLog.write(context, "PHOTO_LOCAL", "Tesseract completed; lessons=${parsed.values.sumOf { it.size }}; image=${bitmap.width}x${bitmap.height}")
-            return parsed
+            return parseHocr(hocr).ifEmpty { parsePlain(plain) }
         } finally {
             api.recycle()
             bitmap.recycle()

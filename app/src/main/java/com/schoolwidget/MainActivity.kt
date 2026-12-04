@@ -4,8 +4,6 @@ import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.net.Uri
 import android.graphics.Color
 import android.os.Bundle
@@ -33,7 +31,7 @@ class MainActivity:Activity() {
  private lateinit var bottomBar:LinearLayout
  private var schedulePhotoUri:Uri?=null
  private val PHOTO_REQUEST=7314
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); AppLog.installCrashHandler(applicationContext); AppLog.write(applicationContext,"APP","MainActivity created"); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
@@ -369,8 +367,6 @@ class MainActivity:Activity() {
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
-  content.addView(label("ДИАГНОСТИКА",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
-  setting("Журнал и сообщить о баге","Последние ошибки и отправка технического отчёта"){showAppLogs()}
   content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
   setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
   setting("Импорт уроков и настроек","Загрузить резервную копию из JSON-файла"){importBackup()}
@@ -397,78 +393,6 @@ class MainActivity:Activity() {
   scroll.addView(content)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   return page
- }
-
- private fun showAppLogs() {
-  AppLog.write(this,"LOGS","Opened diagnostics screen")
-  val column=LinearLayout(this).apply {
-   orientation=LinearLayout.VERTICAL
-   setPadding(dp(16),dp(8),dp(16),dp(8))
-  }
-  column.addView(label("Журнал хранится только на этом устройстве. В отчёт не включаются фото и содержание расписания.",12f,0xFFB7C0D3.toInt()))
-  val logView=TextView(this).apply {
-   text=AppLog.recent(this@MainActivity)
-   textSize=10.5f
-   typeface=android.graphics.Typeface.MONOSPACE
-   setTextColor(0xFFE0E3EF.toInt())
-   setPadding(dp(10),dp(10),dp(10),dp(10))
-   isTextSelectable=true
-   background=glassBackground(0xFF171A27.toInt(),12f)
-  }
-  val logScroll=ScrollView(this).apply {
-   addView(logView)
-   layoutParams=LinearLayout.LayoutParams(-1,dp(300)).apply{topMargin=dp(12)}
-  }
-  column.addView(logScroll)
-  val copyButton=glassButton("Скопировать отчёт").apply {
-   setOnClickListener {
-    val clipboard=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("School Widget bug report",AppLog.buildReport(this@MainActivity)))
-    Toast.makeText(this@MainActivity,"Отчёт скопирован",Toast.LENGTH_SHORT).show()
-   }
-  }
-  column.addView(copyButton,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
-  val dialog=AlertDialog.Builder(this)
-   .setTitle("Журнал приложения")
-   .setView(column)
-   .setPositiveButton("Сообщить о баге",null)
-   .setNeutralButton("Очистить журнал",null)
-   .setNegativeButton("Закрыть",null)
-   .create()
-  dialog.setOnShowListener {
-   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-    shareBugReport()
-    dialog.dismiss()
-   }
-   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-    AlertDialog.Builder(this)
-     .setTitle("Очистить журнал?")
-     .setMessage("Старые технические записи будут удалены.")
-     .setNegativeButton("Отмена",null)
-     .setPositiveButton("Очистить") { _,_ ->
-      AppLog.clear(this)
-      logView.text=AppLog.recent(this)
-     }
-     .show()
-   }
-  }
-  dialog.show()
- }
-
- private fun shareBugReport() {
-  AppLog.write(this,"REPORT","User requested bug report share")
-  val report=AppLog.buildReport(this)
-  val send=Intent(Intent.ACTION_SEND).apply {
-   type="text/plain"
-   putExtra(Intent.EXTRA_SUBJECT,"School Widget — отчёт об ошибке")
-   putExtra(Intent.EXTRA_TEXT,"Помоги разобрать ошибку в School Widget. Ниже технический отчёт:\n\n$report")
-  }
-  try {
-   startActivity(Intent.createChooser(send,"Куда отправить отчёт о баге?"))
-  } catch(e:Exception) {
-   AppLog.writeError(this,"REPORT","Could not open Android share menu",e)
-   Toast.makeText(this,"Не удалось открыть меню отправки",Toast.LENGTH_LONG).show()
-  }
  }
  private fun render() {
   dayBar.removeAllViews()
@@ -580,7 +504,6 @@ class MainActivity:Activity() {
   }
  }
  private fun recognizeSchedulePhoto(uri:Uri) {
-  AppLog.write(this,"PHOTO","Recognition started")
   val progress=android.app.ProgressDialog(this).apply {
    setMessage("ИИ анализирует фотографию расписания…")
    setCancelable(false)
@@ -588,10 +511,10 @@ class MainActivity:Activity() {
   }
   Thread {
    var cloudError:Exception?=null
+
+   // First try Cloudflare AI.
    try {
-    AppLog.write(this,"PHOTO_AI","Cloud recognition started")
     val recognized=ScheduleAiOcr.recognize(this,uri)
-    AppLog.write(this,"PHOTO_AI","Cloud recognition returned ${recognized.values.sumOf { it.size }} lessons")
     if(recognized.isNotEmpty()) {
      runOnUiThread {
       if(!isFinishing) {
@@ -604,10 +527,9 @@ class MainActivity:Activity() {
     cloudError=IllegalStateException("ИИ не вернул список уроков.")
    } catch(e:Exception) {
     cloudError=e
-    AppLog.writeError(this,"PHOTO_AI","Cloud recognition failed",e)
    }
 
-   AppLog.write(this,"PHOTO_LOCAL","Starting local OCR fallback")
+   // If the cloud model times out or returns an error, fall back to local Russian OCR.
    runOnUiThread {
     if(!isFinishing && progress.isShowing) {
      progress.setMessage("Облачный ИИ не ответил. Пробую распознать фото на устройстве…")
@@ -616,7 +538,6 @@ class MainActivity:Activity() {
 
    try {
     val localResult=SchedulePhotoOcr.recognize(this,uri)
-    AppLog.write(this,"PHOTO_LOCAL","Local recognition returned ${localResult.values.sumOf { it.size }} lessons")
     runOnUiThread {
      if(!isFinishing) {
       progress.dismiss()
@@ -631,7 +552,6 @@ class MainActivity:Activity() {
      }
     }
    } catch(localError:Exception) {
-    AppLog.writeError(this,"PHOTO_LOCAL","Local OCR fallback failed",localError)
     runOnUiThread {
      if(!isFinishing) {
       progress.dismiss()

@@ -20,9 +20,7 @@ object ScheduleAiOcr {
     private const val JPEG_QUALITY = 82
 
     fun recognize(context: Context, uri: Uri): MutableMap<Int, MutableList<Lesson>> {
-        AppLog.write(context, "PHOTO_AI", "Preparing selected image")
         val imageBytes = readAndResize(context, uri)
-        AppLog.write(context, "PHOTO_AI", "Image prepared: ${imageBytes.size} bytes")
         val encoded = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
         val payload = JSONObject()
             .put("image", "data:image/jpeg;base64,$encoded")
@@ -38,24 +36,15 @@ object ScheduleAiOcr {
             setRequestProperty("Cache-Control", "no-store")
         }
         try {
-            AppLog.write(context, "PHOTO_AI", "Sending image to recognition service; request size=${payload.toString().toByteArray(Charsets.UTF_8).size} bytes")
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
-            AppLog.write(context, "PHOTO_AI", "Recognition service responded with HTTP $status")
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 val message = try { JSONObject(body).optString("error") } catch (_: Exception) { "" }
-                val error = IllegalStateException(message.ifBlank { "Сервис ИИ временно недоступен (HTTP $status)." })
-                AppLog.writeError(context, "PHOTO_AI", "Recognition service returned an error", error)
-                throw error
+                throw IllegalStateException(message.ifBlank { "Сервис ИИ временно недоступен (HTTP $status)." })
             }
-            val parsed = parseResponse(JSONObject(body))
-            AppLog.write(context, "PHOTO_AI", "Parsed ${parsed.values.sumOf { it.size }} lessons from AI response")
-            return parsed
-        } catch (error: Exception) {
-            AppLog.writeError(context, "PHOTO_AI", "AI request failed", error)
-            throw error
+            return parseResponse(JSONObject(body))
         } finally {
             connection.disconnect()
         }
