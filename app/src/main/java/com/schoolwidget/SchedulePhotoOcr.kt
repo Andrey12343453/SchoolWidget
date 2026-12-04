@@ -117,12 +117,22 @@ object SchedulePhotoOcr {
             val result = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
             for (row in rows) {
                 if (row.map { it.y }.average().toInt() <= headerY + medianHeight) continue
+                val firstDayColumn = columns.values.minOrNull() ?: 0
+                val timeInLeftColumn = timeRange.find(
+                    row.filter { it.x < firstDayColumn - medianHeight }.joinToString(" ") { it.text }
+                )
                 for ((day, x) in columns) {
                     val cell = row.filter { word ->
                         val nearest = columns.minByOrNull { kotlin.math.abs(it.value - word.x) }?.key
                         nearest == day && dayNumber(word.text) == null
                     }.sortedBy { it.x }
-                    val lesson = lessonFromCell(cell.joinToString(" ") { it.text })
+                    var lesson = lessonFromCell(cell.joinToString(" ") { it.text })
+                    if (lesson != null && lesson.start.isBlank() && timeInLeftColumn != null) {
+                        lesson = lesson.copy(
+                            start = normalizeTime(timeInLeftColumn.groupValues[1], timeInLeftColumn.groupValues[2]),
+                            end = normalizeTime(timeInLeftColumn.groupValues[3], timeInLeftColumn.groupValues[4])
+                        )
+                    }
                     if (lesson != null) result[day]?.add(lesson)
                 }
             }
