@@ -39,3 +39,7 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    implementation("com.rmtheis:tess-two:9.1.0")
+}
