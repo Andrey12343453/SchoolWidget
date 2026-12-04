@@ -10,19 +10,19 @@ import android.widget.RemoteViews
 
 object WidgetTheme {
     private val themes = mapOf(
-        "amber" to intArrayOf(R.drawable.widget_amber_bg_glass, R.drawable.widget_amber_panel_glass, R.drawable.widget_amber_icon_glass, R.drawable.widget_amber_bg_flat, R.drawable.widget_amber_panel_flat, R.drawable.widget_amber_icon_flat),
-        "blue" to intArrayOf(R.drawable.widget_blue_bg_glass, R.drawable.widget_blue_panel_glass, R.drawable.widget_blue_icon_glass, R.drawable.widget_blue_bg_flat, R.drawable.widget_blue_panel_flat, R.drawable.widget_blue_icon_flat),
-        "purple" to intArrayOf(R.drawable.widget_purple_bg_glass, R.drawable.widget_purple_panel_glass, R.drawable.widget_purple_icon_glass, R.drawable.widget_purple_bg_flat, R.drawable.widget_purple_panel_flat, R.drawable.widget_purple_icon_flat),
-        "emerald" to intArrayOf(R.drawable.widget_emerald_bg_glass, R.drawable.widget_emerald_panel_glass, R.drawable.widget_emerald_icon_glass, R.drawable.widget_emerald_bg_flat, R.drawable.widget_emerald_panel_flat, R.drawable.widget_emerald_icon_flat),
-        "graphite" to intArrayOf(R.drawable.widget_graphite_bg_glass, R.drawable.widget_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_graphite_bg_flat, R.drawable.widget_graphite_panel_flat, R.drawable.widget_graphite_icon_flat)
+        "amber" to intArrayOf(R.drawable.widget_amber_bg_glass, R.drawable.widget_amber_panel_glass, R.drawable.widget_amber_icon_glass, R.drawable.widget_amber_bg_flat, R.drawable.widget_amber_panel_flat, R.drawable.widget_focus_amber_icon_flat),
+        "blue" to intArrayOf(R.drawable.widget_blue_bg_glass, R.drawable.widget_blue_panel_glass, R.drawable.widget_blue_icon_glass, R.drawable.widget_blue_bg_flat, R.drawable.widget_blue_panel_flat, R.drawable.widget_focus_blue_icon_flat),
+        "purple" to intArrayOf(R.drawable.widget_purple_bg_glass, R.drawable.widget_purple_panel_glass, R.drawable.widget_purple_icon_glass, R.drawable.widget_purple_bg_flat, R.drawable.widget_purple_panel_flat, R.drawable.widget_focus_purple_icon_flat),
+        "emerald" to intArrayOf(R.drawable.widget_emerald_bg_glass, R.drawable.widget_emerald_panel_glass, R.drawable.widget_emerald_icon_glass, R.drawable.widget_emerald_bg_flat, R.drawable.widget_emerald_panel_flat, R.drawable.widget_focus_emerald_icon_flat),
+        "graphite" to intArrayOf(R.drawable.widget_graphite_bg_glass, R.drawable.widget_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_graphite_bg_flat, R.drawable.widget_graphite_panel_flat, R.drawable.widget_focus_graphite_icon_flat)
     )
 
     private val focusThemes = mapOf(
-        "amber" to intArrayOf(R.drawable.widget_focus_amber_bg_glass, R.drawable.widget_focus_amber_panel_glass, R.drawable.widget_amber_icon_glass, R.drawable.widget_focus_amber_bg_flat, R.drawable.widget_focus_amber_panel_flat, R.drawable.widget_amber_icon_flat),
-        "blue" to intArrayOf(R.drawable.widget_focus_blue_bg_glass, R.drawable.widget_focus_blue_panel_glass, R.drawable.widget_blue_icon_glass, R.drawable.widget_focus_blue_bg_flat, R.drawable.widget_focus_blue_panel_flat, R.drawable.widget_blue_icon_flat),
-        "purple" to intArrayOf(R.drawable.widget_focus_purple_bg_glass, R.drawable.widget_focus_purple_panel_glass, R.drawable.widget_purple_icon_glass, R.drawable.widget_focus_purple_bg_flat, R.drawable.widget_focus_purple_panel_flat, R.drawable.widget_purple_icon_flat),
-        "emerald" to intArrayOf(R.drawable.widget_focus_emerald_bg_glass, R.drawable.widget_focus_emerald_panel_glass, R.drawable.widget_emerald_icon_glass, R.drawable.widget_focus_emerald_bg_flat, R.drawable.widget_focus_emerald_panel_flat, R.drawable.widget_emerald_icon_flat),
-        "graphite" to intArrayOf(R.drawable.widget_focus_graphite_bg_glass, R.drawable.widget_focus_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_focus_graphite_bg_flat, R.drawable.widget_focus_graphite_panel_flat, R.drawable.widget_graphite_icon_flat)
+        "amber" to intArrayOf(R.drawable.widget_focus_amber_bg_glass, R.drawable.widget_focus_amber_panel_glass, R.drawable.widget_focus_amber_icon_glass, R.drawable.widget_focus_amber_bg_flat, R.drawable.widget_focus_amber_panel_flat, R.drawable.widget_amber_icon_flat),
+        "blue" to intArrayOf(R.drawable.widget_focus_blue_bg_glass, R.drawable.widget_focus_blue_panel_glass, R.drawable.widget_focus_blue_icon_glass, R.drawable.widget_focus_blue_bg_flat, R.drawable.widget_focus_blue_panel_flat, R.drawable.widget_blue_icon_flat),
+        "purple" to intArrayOf(R.drawable.widget_focus_purple_bg_glass, R.drawable.widget_focus_purple_panel_glass, R.drawable.widget_focus_purple_icon_glass, R.drawable.widget_focus_purple_bg_flat, R.drawable.widget_focus_purple_panel_flat, R.drawable.widget_purple_icon_flat),
+        "emerald" to intArrayOf(R.drawable.widget_focus_emerald_bg_glass, R.drawable.widget_focus_emerald_panel_glass, R.drawable.widget_focus_emerald_icon_glass, R.drawable.widget_focus_emerald_bg_flat, R.drawable.widget_focus_emerald_panel_flat, R.drawable.widget_emerald_icon_flat),
+        "graphite" to intArrayOf(R.drawable.widget_focus_graphite_bg_glass, R.drawable.widget_focus_graphite_panel_glass, R.drawable.widget_focus_graphite_icon_glass, R.drawable.widget_focus_graphite_bg_flat, R.drawable.widget_focus_graphite_panel_flat, R.drawable.widget_graphite_icon_flat)
     )
 
     fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false) {
