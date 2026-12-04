@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -75,7 +77,8 @@ jobs:
           tag_name: ${{ format('schoolwidget-v1.0.{0}', github.run_number) }}
           name: ${{ format('School Widget 1.0.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          generate_release_notes: false
+          body: "Релиз School Widget. Описание пользовательских изменений опубликовано в Telegram."
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
       - name: Publish update post to Telegram group
@@ -97,45 +100,28 @@ jobs:
           REPO_URL="https://github.com/$GITHUB_REPOSITORY"
           COMPARE_URL="https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG"
 
-          COMPARE_JSON="$(curl --fail --silent --show-error \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG")"
-
-          CHANGES="$(printf '%s' "$COMPARE_JSON" | jq -r '
-            [.commits[]?.commit.message
-              | split("\n")[0]
-              | select(length > 0)
-              | select(startswith("Merge ") | not)
-              | "- " + .]
-            | unique
-            | .[:12]
-            | join("\n")
-          ')"
-          if [ -z "$CHANGES" ]; then
-            CHANGES="• Исправления ошибок и улучшение стабильности приложения."
+          # Берём только заранее подготовленные русские заметки для пользователей.
+          # Файл должен измениться в этом релизе; старые заметки не повторяем.
+          NOTES_CHANGED="false"
+          if git rev-parse "$PREVIOUS_TAG" >/dev/null 2>&1; then
+            if ! git diff --quiet "$PREVIOUS_TAG" "$GITHUB_SHA" -- UPDATE_NOTES_RU.md; then
+              NOTES_CHANGED="true"
+            fi
+          else
+            NOTES_CHANGED="true"
           fi
 
-          # Автоматически переводим каждую строку изменений с английского на русский.
-          TRANSLATED_CHANGES=""
-          while IFS= read -r CHANGE_LINE; do
-            [ -z "$CHANGE_LINE" ] && continue
-            CHANGE_TEXT="${CHANGE_LINE#- }"
-            TRANSLATED_TEXT="$(curl --fail --silent --show-error --retry 2 --max-time 20 --get \
-              --data-urlencode "client=gtx" \
-              --data-urlencode "sl=auto" \
-              --data-urlencode "tl=ru" \
-              --data-urlencode "dt=t" \
-              --data-urlencode "q=$CHANGE_TEXT" \
-              "https://translate.googleapis.com/translate_a/single" \
-              | jq -r '[.[0][]?[0]] | join("")' 2>/dev/null || true)"
-            if [ -z "$TRANSLATED_TEXT" ] || [ "$TRANSLATED_TEXT" = "null" ]; then
-              echo "::warning::Не удалось перевести строку изменений; используем нейтральное русское описание."
-              TRANSLATED_TEXT="$CHANGE_TEXT"
-            fi
-            TRANSLATED_CHANGES+="- $TRANSLATED_TEXT"$'\\n'
-          done <<< "$CHANGES"
-          CHANGES="${TRANSLATED_CHANGES%$'\\n'}"
+          if [ "$NOTES_CHANGED" = "true" ] && git cat-file -e "$GITHUB_SHA:UPDATE_NOTES_RU.md" 2>/dev/null; then
+            CHANGES="$(git show "$GITHUB_SHA:UPDATE_NOTES_RU.md" \
+              | sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*[-*][[:space:]]*/• /' \
+              | head -n 8)"
+          else
+            CHANGES="• Техническое обновление: внутренние исправления и повышение стабильности. Новых пользовательских функций нет."
+          fi
+
+          if [ -z "$CHANGES" ]; then
+            CHANGES="• Техническое обновление. Новых пользовательских функций нет."
+          fi
 
           escape_html() {
             sed -e 's/\\&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g'
