@@ -210,9 +210,11 @@ class MainActivity:Activity() {
   page.addView(info)
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   val add=glassButton("+ Добавить",true).apply{setOnClickListener{addLesson()}}
-  val copy=glassButton("Копировать день").apply{setOnClickListener{copyDayDialog()}}
-  actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1.1f).apply{marginEnd=dp(6)})
-  actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
+  val copy=glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}}
+  val stats=glassButton("📊 Неделя").apply{setOnClickListener{showWeeklySummary()}}
+  actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1.05f).apply{marginEnd=dp(5)})
+  actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),0.9f).apply{marginEnd=dp(5)})
+  actions.addView(stats,LinearLayout.LayoutParams(0,dp(48),1f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
@@ -459,6 +461,55 @@ class MainActivity:Activity() {
     if(n.isNotEmpty()&&valid(st)&&valid(en)&&st<en){data[selectedDay]?.set(index,Lesson(n,st,en));data[selectedDay]=data[selectedDay].orEmpty().sortedBy{it.start}.toMutableList();persist();render()}
     else Toast.makeText(this,"Проверь название и время ЧЧ:ММ",Toast.LENGTH_LONG).show()
    }.show()
+ }
+
+ private fun showWeeklySummary() {
+  val names=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
+  val counts=(1..7).map{data[it].orEmpty().size}
+  val total=counts.sum()
+  val totalMinutes=(1..7).sumOf{day->
+   data[day].orEmpty().sumOf{lesson->
+    val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
+    val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
+    (end-start).coerceAtLeast(0)
+   }
+  }
+  val hours=totalMinutes/60
+  val minutes=totalMinutes%60
+  val busiest=counts.maxOrNull() ?: 0
+  val busiestNames=if(busiest==0) "—" else names.filterIndexed{index,_->counts[index]==busiest}.joinToString(", ")
+  val freeDays=names.filterIndexed{index,_->counts[index]==0}
+  val panel=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(20),dp(10),dp(20),dp(4))
+  }
+  val summary=glassCard(20f).apply{
+   setPadding(dp(16),dp(14),dp(16),dp(14))
+   addView(label("📚  $total занятий за неделю",17f,Color.WHITE,true))
+   addView(label("⏱  $hours ч $minutes мин учебного времени",13f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+   addView(label("🔥  Самые загруженные дни: $busiestNames",12f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  }
+  panel.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+  panel.addView(label("РАСПРЕДЕЛЕНИЕ ПО ДНЯМ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(2),0,0,dp(8))})
+  val maxCount=counts.maxOrNull()?.coerceAtLeast(1) ?: 1
+  names.forEachIndexed{index,name->
+   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+   row.addView(label(name,12f,Color.WHITE,true),LinearLayout.LayoutParams(dp(28),-2))
+   val track=FrameLayout(this).apply{background=glassBackground(0x24FFFFFF,8f);clipToOutline=true}
+   val fill=android.view.View(this).apply{background=glassBackground(appAccent,8f)}
+   track.addView(fill,FrameLayout.LayoutParams(0,dp(9),Gravity.START or Gravity.CENTER_VERTICAL))
+   track.post {
+    val ratio=counts[index].toFloat()/maxCount
+    fill.layoutParams=FrameLayout.LayoutParams((track.width*ratio).toInt(),dp(9),Gravity.START or Gravity.CENTER_VERTICAL)
+   }
+   row.addView(track,LinearLayout.LayoutParams(0,dp(18),1f).apply{marginStart=dp(8);marginEnd=dp(8)})
+   row.addView(label(counts[index].toString(),12f,0xFFD0D5E4.toInt(),true),LinearLayout.LayoutParams(dp(18),-2))
+   panel.addView(row,LinearLayout.LayoutParams(-1,dp(30)))
+  }
+  val freeText=if(freeDays.isEmpty()) "Свободных дней нет" else "Свободные дни: "+freeDays.joinToString(", ")
+  panel.addView(label(freeText,12f,0xFFB7C0D3.toInt()).apply{setPadding(dp(2),dp(9),0,0)})
+  AlertDialog.Builder(this).setTitle("Итоги недели").setView(panel)
+   .setPositiveButton("Отлично",null).show()
  }
 
  private fun copyDayDialog() {
