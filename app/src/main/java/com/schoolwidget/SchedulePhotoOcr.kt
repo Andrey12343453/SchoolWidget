@@ -48,7 +48,7 @@ object SchedulePhotoOcr {
             val plain = api.getUTF8Text() ?: ""
             return parseHocr(hocr).ifEmpty { parsePlain(plain) }
         } finally {
-            api.end()
+            api.recycle()
             bitmap.recycle()
         }
     }
