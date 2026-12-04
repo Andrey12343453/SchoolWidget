@@ -20,7 +20,6 @@ class MainActivity:Activity() {
  private lateinit var list:LinearLayout
  private lateinit var dayBar:LinearLayout
  private lateinit var info:TextView
- private lateinit var scheduleScroll:ScrollView
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
  private var appAccent=0xFF9B83FF.toInt()
  private var appGlassOpacity=42
@@ -241,16 +240,6 @@ class MainActivity:Activity() {
    else -> "На сегодня все уроки завершены"
   }
   card.addView(label("${lessons.size} занятий  ·  $status",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
-  val open=glassButton("Открыть расписание на сегодня",true).apply {
-   setOnClickListener {
-    selectedDay=day
-    render()
-    if(::scheduleScroll.isInitialized) scheduleScroll.post { scheduleScroll.smoothScrollTo(0,0) }
-    val message=if(data[day].orEmpty().isEmpty()) "На сегодня занятий нет" else "Открыто расписание на сегодня"
-    Toast.makeText(this@MainActivity,message,Toast.LENGTH_SHORT).show()
-   }
-  }
-  card.addView(open,LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(10)})
   return card
  }
  private fun buildSchedulePage():android.view.View {
@@ -267,10 +256,10 @@ class MainActivity:Activity() {
   actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
   actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
-  scheduleScroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
+  val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
-  scheduleScroll.addView(list)
-  page.addView(scheduleScroll,LinearLayout.LayoutParams(-1,0,1f))
+  scroll.addView(list)
+  page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   page.addView(label("Удерживай пустое место на главном экране → Виджеты → School Widget.",11f,0xFF9EA6BC.toInt()).apply{setPadding(dp(4),dp(8),dp(4),0)})
   render()
   return page
