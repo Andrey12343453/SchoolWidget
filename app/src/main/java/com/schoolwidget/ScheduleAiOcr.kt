@@ -51,18 +51,21 @@ object ScheduleAiOcr {
     }
 
     private fun readAndResize(context: Context, uri: Uri): ByteArray {
+        // Gallery apps may return provider URIs that do not work with openInputStream().
+        // Read through the available Android descriptor APIs as fallbacks.
+        val imageData = readImageBytes(context, uri)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IllegalArgumentException("Не удалось открыть фотографию")
+        BitmapFactory.decodeByteArray(imageData, 0, imageData.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw IllegalArgumentException("Не удалось прочитать изображение")
+            throw IllegalArgumentException("Не удалось прочитать изображение. Выбери обычное фото JPG или PNG.")
         }
         var sample = 1
         while (bounds.outWidth / sample > MAX_IMAGE_SIDE * 2 ||
             bounds.outHeight / sample > MAX_IMAGE_SIDE * 2) sample *= 2
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: throw IllegalArgumentException("Не удалось загрузить фотографию")
+        val bitmap = BitmapFactory.decodeByteArray(
+            imageData, 0, imageData.size,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: throw IllegalArgumentException("Не удалось декодировать фотографию. Попробуй выбрать другое фото.")
         val scale = minOf(1f, MAX_IMAGE_SIDE.toFloat() / maxOf(bitmap.width, bitmap.height))
         val resized = if (scale < 1f) Bitmap.createScaledBitmap(
             bitmap,
@@ -80,6 +83,27 @@ object ScheduleAiOcr {
             if (resized !== bitmap) resized.recycle()
             bitmap.recycle()
         }
+    }
+
+    private fun readImageBytes(context: Context, uri: Uri): ByteArray {
+        val resolver = context.contentResolver
+        try {
+            resolver.openInputStream(uri)?.use { return it.readBytes() }
+        } catch (_: Exception) { }
+
+        try {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                descriptor.createInputStream().use { return it.readBytes() }
+            }
+        } catch (_: Exception) { }
+
+        try {
+            resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                java.io.FileInputStream(descriptor.fileDescriptor).use { return it.readBytes() }
+            }
+        } catch (_: Exception) { }
+
+        throw IllegalArgumentException("Галерея не передала доступ к фотографии. Попробуй выбрать её ещё раз.")
     }
 
     private fun parseResponse(root: JSONObject): MutableMap<Int, MutableList<Lesson>> {
