@@ -83,6 +83,23 @@
                     android:ellipsize="end" />
 
                 <TextView
+                    android:id="@+id/widget_cabinet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:background="@drawable/widget_cabinet_bg"
+                    android:text=""
+                    android:textColor="#FFFFE8B8"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    android:maxLines="1" />
+
+                <TextView
                     android:id="@+id/widget_next_day"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -108,18 +125,6 @@
             android:maxLines="1"
             android:includeFontPadding="false"
             android:ellipsize="end" />
-
-        <TextView
-            android:id="@+id/widget_cabinet"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text=""
-            android:textColor="#FFFFE6A6"
-            android:textSize="11sp"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_countdown"
