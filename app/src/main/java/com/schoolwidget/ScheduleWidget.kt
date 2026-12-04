@@ -175,6 +175,10 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
+            val cabinet = main?.lesson?.cabinet.orEmpty()
+            views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "Кабинет: $cabinet")
+            views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
+
             WidgetTheme.apply(context, views)
 
             // Highlight the current weekday in the seven-dot progress row.
