@@ -627,6 +627,17 @@ class MainActivity:Activity() {
   preview.addView(previewTop);preview.addView(previewSubject,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)});preview.addView(previewTime,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)});preview.addView(previewBottom,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
   rounded(preview,selectedColor,22f)
   panel.addView(section("ПРЕДПРОСМОТР"));panel.addView(preview,LinearLayout.LayoutParams(-1,-2))
+  panel.addView(section("ВИД ВИДЖЕТА"))
+  val widgetStyleGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+  arrayOf("Классический — текущий дизайн","Следующий урок — как на примере").forEachIndexed{index,title->
+   widgetStyleGroup.addView(RadioButton(this).apply{
+    text=title;textSize=13f;setTextColor(Color.WHITE);id=8000+index
+    buttonTintList=android.content.res.ColorStateList.valueOf(0xFF52C7A5.toInt())
+    isChecked=(index==if(selectedWidgetStyle=="focus")1 else 0)
+   })
+  }
+  panel.addView(widgetStyleGroup)
+  panel.addView(label("Выбор применится ко всем уже добавленным виджетам на главном экране.",11f,0xFFB8B8C8.toInt()))
   val previewHex=label("",11f,0xFFB8B8C8.toInt()).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,0)}
   panel.addView(previewHex)
   panel.addView(section("ГОТОВЫЕ ЦВЕТА"))
