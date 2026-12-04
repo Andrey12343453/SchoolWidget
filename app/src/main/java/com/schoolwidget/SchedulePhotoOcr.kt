@@ -45,7 +45,7 @@ object SchedulePhotoOcr {
             api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
             api.setImage(bitmap)
             val hocr = api.getHOCRText(0) ?: ""
-            val plain = api.utF8Text ?: ""
+            val plain = api.getUTF8Text() ?: ""
             return parseHocr(hocr).ifEmpty { parsePlain(plain) }
         } finally {
             api.end()
@@ -92,7 +92,7 @@ object SchedulePhotoOcr {
             val y1 = box[2].toInt()
             val x2 = box[3].toInt()
             val y2 = box[4].toInt()
-            val raw = Html.fromHtml(match.groupValues[2], Html.FROM_HTML_MODE_LEGACY).toString()
+            val raw = Html.fromHtml(match.groupValues[2]).toString()
                 .trim().replace(Regex("\\s+"), " ")
             if (raw.isNotBlank()) words.add(Word(raw, (x1 + x2) / 2, (y1 + y2) / 2, (y2 - y1).coerceAtLeast(1)))
         }
@@ -126,7 +126,7 @@ object SchedulePhotoOcr {
                     if (lesson != null) result[day]?.add(lesson)
                 }
             }
-            return result.filterValues { it.isNotEmpty() }.mapValues { it.value.distinctBy { lesson -> lesson.subject.lowercase(Locale.ROOT) + lesson.start } }.toMutableMap()
+            return result.filterValues { it.isNotEmpty() }.mapValues { it.value.distinctBy { lesson -> lesson.subject.lowercase(Locale.ROOT) + lesson.start }.toMutableList() }.toMutableMap()
         }
 
         return parsePlain(wordsToLines(rows))
