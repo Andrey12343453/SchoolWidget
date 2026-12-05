@@ -165,10 +165,10 @@ object ScheduleTextParser {
         if (classes.size < 2) return emptyList()
 
         val minClassX = classes.first().second
-        val dayAnchors = lines.mapNotNull { line ->
-            val day = findDay(line.text) ?: return@mapNotNull null
-            if (line.centerX >= minClassX - page.imageWidth * 0.015f) return@mapNotNull null
-            day to line.centerY
+        val dayAnchors = page.words.mapNotNull { word ->
+            val day = findDay(word.text) ?: return@mapNotNull null
+            if (word.centerX >= minClassX - page.imageWidth * 0.015f) return@mapNotNull null
+            day to word.centerY
         }.sortedBy { it.second }
 
         // A printed table should have several distinct day anchors. The coordinate
@@ -326,16 +326,37 @@ object ScheduleTextParser {
         }.sortedBy { it.top }
     }
 
-    private fun findDays(text: String): List<Int> =
-        dayPatterns.mapIndexedNotNull { index, pattern ->
-            if (pattern.containsMatchIn(normalizeDayText(text))) index + 1 else null
+    private fun findDays(text: String): List<Int> {
+        val normalized = normalizeDayText(text)
+        val found = dayPatterns.mapIndexedNotNull { index, pattern ->
+            if (pattern.containsMatchIn(normalized)) index + 1 else null
         }
+        if (found.isNotEmpty()) return found.distinct()
+        val compact = normalized.replace(Regex("""[^а-я]"""), "")
+        val abbreviation = when (compact) {
+            "пн" -> 1
+            "вт" -> 2
+            "ср" -> 3
+            "чт" -> 4
+            "пт" -> 5
+            "сб" -> 6
+            "вс" -> 7
+            else -> null
+        }
+        return abbreviation?.let { listOf(it) } ?: emptyList()
+    }
 
     private fun findDay(text: String): Int? = findDays(text).singleOrNull()
 
+    private fun removeDayLabels(value: String): String {
+        var result = normalizeDayText(value)
+        dayPatterns.forEach { pattern -> result = pattern.replace(result, " ") }
+        return result.replace(Regex("""\s+"""), " ").trim()
+    }
+
     private fun normalizeDayText(value: String): String =
         value.lowercase(Locale.ROOT).replace('ё', 'е')
-            .replace('В', 'в').replace('B', 'в')
+            .replace('b', 'в')
 
     private fun normalizeTimeCharacters(value: String): String =
         value.replace(Regex("""(?i)(?<![а-яa-z0-9])[оo](?=\d)"""), "0")
