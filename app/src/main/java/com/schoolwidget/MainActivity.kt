@@ -1092,11 +1092,11 @@ private fun showRecognizedBells(text:String) {
     orientation=LinearLayout.VERTICAL
     setPadding(dp(14),dp(4),dp(14),dp(4))
     addView(TextView(this@MainActivity).apply {
-     text="БУДНИ (ПН–ПТ)";setTextColor(Color.WHITE);textSize=14f
+     setText("БУДНИ (ПН–ПТ)");setTextColor(Color.WHITE);textSize=14f
     })
     addView(weekdayEditor,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
     addView(TextView(this@MainActivity).apply {
-     text="СУББОТА";setTextColor(Color.WHITE);textSize=14f
+     setText("СУББОТА");setTextColor(Color.WHITE);textSize=14f
     },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
     addView(saturdayEditor,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
    }
