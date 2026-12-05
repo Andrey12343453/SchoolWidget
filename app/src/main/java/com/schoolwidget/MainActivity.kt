@@ -594,6 +594,14 @@ class MainActivity:Activity() {
    importBackupFrom(uri)
   } else if((requestCode==OCR_SCHEDULE_REQUEST || requestCode==OCR_BELLS_REQUEST) && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
+   // Persist the document grant before OCR starts on a background thread.
+   try {
+    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+   } catch(_:SecurityException) {
+    // Some providers offer temporary access only.
+   } catch(_:IllegalArgumentException) {
+    // Provider does not support persistable grants.
+   }
    recognizeSchedulePhoto(uri,requestCode)
   } else if(requestCode==BACKUP_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
