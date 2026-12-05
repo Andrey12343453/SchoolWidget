@@ -322,6 +322,14 @@ object ScheduleOcr {
 
                     val confidence = selectedWords.map { it.confidence.coerceIn(0f, 100f) }
                         .average().toInt()
+                    val compact = value.replace(Regex("""[^А-Яа-яЁёA-Za-z]"""), "")
+                    val isShortAbbreviation = compact.length in 2..6 &&
+                        compact.all { it.isUpperCase() }
+                    // Low-confidence noise from blank neighboring cells and
+                    // teacher footnotes should not become fake lessons. Keep a
+                    // lower threshold for short all-caps school abbreviations.
+                    if (confidence < if (isShortAbbreviation) 10 else 18) return null
+
                     val tokens = selectedWords.map { it.text.filter { ch -> ch.isLetter() } }
                         .filter { it.isNotEmpty() }
                     val isolatedGlyphs = tokens.count { it.length == 1 }
