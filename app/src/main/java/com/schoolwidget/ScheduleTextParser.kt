@@ -175,30 +175,62 @@ object ScheduleTextParser {
             }
         }
 
-        val classes = classLefts.mapNotNull { (grade, positions) ->
+        val detectedClasses = classLefts.mapNotNull { (grade, positions) ->
             if (positions.isEmpty()) null else grade to positions.average().toFloat()
-        }.distinctBy { it.first }.sortedBy { it.second }
-        if (classes.size < 2) return emptyList()
+        }.distinctBy { it.first }.sortedBy { it.first }
+        if (detectedClasses.size < 2) return emptyList()
 
-        val minClassX = classes.first().second
-        val dayAnchors = page.words.mapNotNull { word ->
-            val day = findDay(word.text) ?: return@mapNotNull null
-            if (word.centerX >= minClassX - page.imageWidth * 0.008f) return@mapNotNull null
-            day to word.centerY
-        }.sortedBy { it.second }
-
-        val anchors = collapseDayAnchors(dayAnchors, page.imageHeight)
+        val minClassX = detectedClasses.minOf { it.second }
+        val dayAnchors = findVerticalDayAnchors(
+            page.words, page.imageWidth, page.imageHeight,
+            minClassX - page.imageWidth * 0.008f
+        )
+        val anchors = inferOrderedDayAnchors(
+            collapseDayAnchors(dayAnchors, page.imageHeight),
+            expectedDays = 5,
+            imageHeight = page.imageHeight
+        )
         if (anchors.size < 3) return emptyList()
 
-        // Headers and subject entries are left-aligned inside each class column.
-        // Using their left edges (not their centers) preserves the first narrow
-        // column and avoids pulling the weekday gutter into class 5.
-        val inset = maxOf(2f, page.imageWidth * 0.008f)
-        val xBoundaries = mutableListOf((classes.first().second - inset).coerceAtLeast(0f))
-        for (index in 1 until classes.size) {
-            xBoundaries.add((classes[index].second - inset).coerceAtLeast(xBoundaries.last() + 1f))
+        // Many printouts contain a continuous run of classes (e.g. 5–10), but
+        // OCR may read only the first two and last headings. Fill the missing
+        // labels by horizontal interpolation, never by inventing subject text.
+        val firstGrade = detectedClasses.first().first
+        val lastGrade = detectedClasses.last().first
+        val classCount = lastGrade - firstGrade + 1
+        if (classCount !in 2..8) return emptyList()
+
+        fun classX(grade: Int): Float {
+            detectedClasses.firstOrNull { it.first == grade }?.let { return it.second }
+            val lower = detectedClasses.lastOrNull { it.first < grade }
+            val upper = detectedClasses.firstOrNull { it.first > grade }
+            if (lower == null) return upper?.second ?: 0f
+            if (upper == null) return lower.second
+            val fraction = (grade - lower.first).toFloat() / (upper.first - lower.first)
+            return lower.second + (upper.second - lower.second) * fraction
         }
-        xBoundaries.add(page.imageWidth.toFloat())
+
+        val inferredClasses = (firstGrade..lastGrade).map { grade -> grade to classX(grade) }
+        val firstLeft = (inferredClasses.first().second - page.imageWidth * 0.01f).coerceAtLeast(0f)
+        val firstRight = if (detectedClasses.size >= 2 && detectedClasses[1].first == firstGrade + 1) {
+            (detectedClasses[1].second - page.imageWidth * 0.004f).coerceAtLeast(firstLeft + 1f)
+        } else {
+            firstLeft + (page.imageWidth * 0.12f)
+        }
+        val rightmostText = page.words
+            .filter { it.centerY > page.imageHeight * 0.18f && it.centerX > inferredClasses.last().second - page.imageWidth * 0.16f && it.centerX < page.imageWidth * 0.90f }
+            .maxOfOrNull { it.right.toFloat() } ?: page.imageWidth * 0.84f
+        val tableRight = minOf(
+            page.imageWidth * 0.84f,
+            maxOf(firstRight + (classCount - 1) * page.imageWidth * 0.07f, rightmostText + page.imageWidth * 0.005f)
+        )
+        val restWidth = (tableRight - firstRight).coerceAtLeast((classCount - 1) * 1f) / (classCount - 1)
+        val xBoundaries = mutableListOf(firstLeft, firstRight)
+        for (index in 2..classCount) {
+            xBoundaries.add((firstRight + restWidth * (index - 1)).coerceAtMost(tableRight))
+        }
+        while (xBoundaries.size < classCount + 1) xBoundaries.add(tableRight)
+        val classes = inferredClasses
 
         return classes.mapIndexedNotNull { classIndex, (grade, _) ->
             val dayMap = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
