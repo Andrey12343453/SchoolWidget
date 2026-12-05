@@ -95,6 +95,51 @@ object ScheduleOcr {
         return hash == EXPECTED_GIT_BLOB_SHA1
     }
 
+    private fun cropToDocument(source: Bitmap): Bitmap {
+        val width = source.width
+        val height = source.height
+        if (width < 100 || height < 100) return source
+
+        val step = maxOf(1, minOf(width, height) / 500)
+        val rowCounts = IntArray(height)
+        val colCounts = IntArray(width)
+        for (y in 0 until height step step) {
+            for (x in 0 until width step step) {
+                val pixel = source.getPixel(x, y)
+                val luminance = (android.graphics.Color.red(pixel) * 299 +
+                    android.graphics.Color.green(pixel) * 587 +
+                    android.graphics.Color.blue(pixel) * 114) / 1000
+                if (luminance > 105) {
+                    rowCounts[y]++
+                    colCounts[x]++
+                }
+            }
+        }
+
+        val rowThreshold = maxOf(8, (width / step * 0.18f).toInt())
+        var top = 0
+        while (top < height && rowCounts[top] < rowThreshold) top += step
+        var bottom = height - 1
+        while (bottom > top && rowCounts[bottom] < rowThreshold) bottom -= step
+        if (bottom - top < height * 0.18f) return source
+
+        val colThreshold = maxOf(8, ((bottom - top) / step * 0.12f).toInt())
+        var left = 0
+        while (left < width && colCounts[left] < colThreshold) left += step
+        var right = width - 1
+        while (right > left && colCounts[right] < colThreshold) right -= step
+        if (right - left < width * 0.35f) return source
+
+        val marginX = ((right - left) * 0.025f).toInt()
+        val marginY = ((bottom - top) * 0.025f).toInt()
+        left = (left - marginX).coerceAtLeast(0)
+        right = (right + marginX).coerceAtMost(width - 1)
+        top = (top - marginY).coerceAtLeast(0)
+        bottom = (bottom + marginY).coerceAtMost(height - 1)
+
+        return Bitmap.createBitmap(source, left, top, right - left + 1, bottom - top + 1)
+    }
+
     private fun loadBitmap(context: Context, uri: Uri): Bitmap {
         // Providers such as Google Photos, Samsung Gallery and Telegram may expose
         // different content:// streams. Copy the selected image once into our cache
@@ -137,8 +182,17 @@ object ScheduleOcr {
             while (longest / sample > 2600) sample *= 2
 
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, options)
+            var bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, options)
                 ?: throw IllegalArgumentException("Не удалось декодировать фото. Попробуй JPG или PNG.")
+
+            // A photo is sometimes selected from a gallery screenshot. Crop the
+            // large bright document/table area so gallery controls and black bars
+            // do not dominate OCR recognition.
+            val documentCrop = cropToDocument(bitmap)
+            if (documentCrop !== bitmap) {
+                bitmap.recycle()
+                bitmap = documentCrop
+            }
 
             val orientation = try {
                 ExifInterface(sourceFile.absolutePath).getAttributeInt(
