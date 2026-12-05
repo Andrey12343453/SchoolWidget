@@ -983,6 +983,12 @@ class MainActivity:Activity() {
    return
   }
 
+  val collegeTable=ScheduleTextParser.parseSingleGroupTable(page)
+  if(collegeTable.isNotEmpty()) {
+   showLessonEditor(collegeTable,"Расписание колледжа")
+   return
+  }
+
   val parsed=ScheduleTextParser.parseLessons(page.text)
   if(parsed.isEmpty()) {
    AlertDialog.Builder(this).setTitle("Не получилось разобрать расписание")
