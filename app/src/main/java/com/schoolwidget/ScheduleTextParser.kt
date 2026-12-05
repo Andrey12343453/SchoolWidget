@@ -145,7 +145,7 @@ object ScheduleTextParser {
         // In school tables, Tesseract often reads class headings as "5x", "6Kq",
         // or just "10", without the word "кл". The grade is therefore detected
         // from the numeric part of words in the top header band.
-        val headerWords = page.words.filter { it.centerY < page.imageHeight * 0.24f }
+        val headerWords = page.words.filter { it.centerY < page.imageHeight * 0.18f }
         val classLefts = mutableMapOf<Int, MutableList<Float>>()
         headerWords.forEach { word ->
             val grade = word.text.filter { it.isDigit() }.toIntOrNull()
@@ -281,7 +281,7 @@ object ScheduleTextParser {
         // Do not mistake the first class column of a multi-class school grid
         // for the lesson column of a single-group college timetable.
         val possibleGradeHeaders = page.words.count { word ->
-            word.centerY < page.imageHeight * 0.24f &&
+            word.centerY < page.imageHeight * 0.18f &&
                 word.text.filter { it.isDigit() }.toIntOrNull() in 5..11
         }
         if (possibleGradeHeaders >= 2) return emptyMap()
@@ -299,7 +299,7 @@ object ScheduleTextParser {
         val lines = groupWordsIntoLines(page.words)
         val dayColumnRight = dayWords.filter { word ->
             findDay(word.text) != null ||
-                (word.text.length == 1 && word.text.lowercase() in setOf("п", "н", "в", "т", "с", "р", "ч", "б"))
+                (word.text.length <= 2 && word.text.lowercase().all { it in 'а'..'я' })
         }.maxOfOrNull { it.right } ?: return emptyMap()
         val contentStart = dayColumnRight + maxOf(3f, page.imageWidth * 0.012f)
         val result = mutableMapOf<Int, MutableList<Lesson>>()
