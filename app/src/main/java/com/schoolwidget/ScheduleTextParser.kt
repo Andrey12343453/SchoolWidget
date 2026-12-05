@@ -226,7 +226,7 @@ object ScheduleTextParser {
                 val right = xBoundaries[classIndex + 1]
 
                 val subjects = lines.asSequence()
-                    .filter { it.centerY >= top && it.centerY < bottom && it.centerY > page.imageHeight * 0.20f }
+                    .filter { it.centerY >= top && it.centerY < bottom && it.centerY > page.imageHeight * 0.18f }
                     .mapNotNull { line ->
                         val cellWords = line.words.filter { it.centerX >= left && it.centerX < right }
                         if (cellWords.isEmpty()) null
@@ -256,17 +256,18 @@ object ScheduleTextParser {
      */
     fun parseSingleGroupTable(page: OcrPage): Map<Int, List<Lesson>> {
         if (page.words.size < 12 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
-        val dayWords = page.words.filter { word ->
-            findDay(word.text) != null && word.centerX < page.imageWidth * 0.32f
-        }
-        val anchors = collapseDayAnchors(dayWords.mapNotNull { word ->
-            val day = findDay(word.text) ?: return@mapNotNull null
-            day to word.centerY
-        }.sortedBy { it.second }, page.imageHeight)
+        val dayWords = page.words.filter { word -> word.centerX < page.imageWidth * 0.32f }
+        val rawAnchors = findVerticalDayAnchors(
+            dayWords, page.imageWidth, page.imageHeight, page.imageWidth * 0.32f
+        )
+        val directAnchors = collapseDayAnchors(rawAnchors, page.imageHeight)
+        val anchors = inferOrderedDayAnchors(directAnchors, expectedDays = 6, imageHeight = page.imageHeight)
+            .ifEmpty { directAnchors }
         if (anchors.size < 3) return emptyMap()
 
         val lines = groupWordsIntoLines(page.words)
-        val dayColumnRight = dayWords.maxOfOrNull { it.right } ?: return emptyMap()
+        val dayColumnRight = dayWords.filter { findDay(it.text) != null || it.text.length <= 2 }
+            .maxOfOrNull { it.right } ?: return emptyMap()
         val contentStart = dayColumnRight + page.imageWidth * 0.035f
         val result = mutableMapOf<Int, MutableList<Lesson>>()
 
@@ -308,6 +309,107 @@ object ScheduleTextParser {
             if (lessons.isNotEmpty()) result[day] = lessons
         }
         return result.filterValues { it.isNotEmpty() }
+    }
+
+    private fun findVerticalDayAnchors(
+        words: List<OcrWord>,
+        imageWidth: Int,
+        imageHeight: Int,
+        maxX: Float
+    ): List<Pair<Int, Float>> {
+        val candidates = words.filter { word ->
+            word.centerX < maxX &&
+                word.centerX > imageWidth * 0.045f &&
+                word.centerY > imageHeight * 0.12f &&
+                word.centerY < imageHeight * 0.98f &&
+                word.text.lowercase().replace('ё', 'е').all { it in 'а'..'я' } &&
+                word.text.length <= 14
+        }
+
+        val direct = candidates.mapNotNull { word ->
+            val day = findDay(word.text) ?: return@mapNotNull null
+            day to word.centerY
+        }.toMutableList()
+
+        // In some photographed tables a vertical weekday label is recognized as
+        // separate one-letter words ("в" above "т"). Join nearby glyphs in the
+        // narrow weekday gutter before trying to map the abbreviation.
+        val glyphs = candidates.filter { it.text.length == 1 }
+            .sortedBy { it.centerY }
+        val clusters = mutableListOf<MutableList<OcrWord>>()
+        glyphs.forEach { word ->
+            val cluster = clusters.lastOrNull { group ->
+                val center = group.map { it.centerY }.average().toFloat()
+                kotlin.math.abs(center - word.centerY) <= maxOf(
+                    imageHeight * 0.018f,
+                    maxOf(group.maxOf { it.height }, word.height) * 1.25f
+                )
+            }
+            if (cluster == null) clusters.add(mutableListOf(word)) else cluster.add(word)
+        }
+
+        clusters.forEach { group ->
+            val text = group.sortedBy { it.centerY }.joinToString("") {
+                it.text.lowercase().replace('ё', 'е')
+            }
+            val day = when (text) {
+                "пн", "пп" -> 1
+                "вт", "вг" -> 2
+                "ср", "сг" -> 3
+                "чт", "чг" -> 4
+                "пт", "пг" -> 5
+                "сб", "св" -> 6
+                "вс" -> 7
+                "с" -> 3
+                "ч" -> 4
+                else -> findDay(text)
+            }
+            if (day != null) {
+                val center = group.map { it.centerY }.average().toFloat()
+                if (direct.none { it.first == day && kotlin.math.abs(it.second - center) < imageHeight * 0.025f }) {
+                    direct.add(day to center)
+                }
+            }
+        }
+        return direct.sortedBy { it.second }
+    }
+
+    /**
+     * If three or more weekday labels survive OCR, use their vertical order to
+     * estimate the missing rows in a Monday-Friday / Monday-Saturday grid. The
+     * estimate is accepted only when the observed labels follow a near-linear
+     * top-to-bottom order; otherwise the parser keeps only actual anchors.
+     */
+    private fun inferOrderedDayAnchors(
+        anchors: List<Pair<Int, Float>>,
+        expectedDays: Int,
+        imageHeight: Int
+    ): List<Pair<Int, Float>> {
+        val valid = anchors.filter { it.first in 1..expectedDays }.distinctBy { it.first }.sortedBy { it.first }
+        if (valid.size < 3) return emptyList()
+
+        val slopes = mutableListOf<Float>()
+        for (i in valid.indices) {
+            for (j in i + 1 until valid.size) {
+                val dayDelta = valid[j].first - valid[i].first
+                val yDelta = valid[j].second - valid[i].second
+                if (dayDelta > 0 && yDelta > 0) slopes.add(yDelta / dayDelta)
+            }
+        }
+        if (slopes.isEmpty()) return emptyList()
+        val step = slopes.sorted().let { it[it.size / 2] }
+        if (step < imageHeight * 0.06f || step > imageHeight * 0.35f) return emptyList()
+
+        val intercepts = valid.map { it.second - step * (it.first - 1) }.sorted()
+        val intercept = intercepts[intercepts.size / 2]
+        val maxResidual = valid.maxOf { anchor ->
+            kotlin.math.abs(anchor.second - (intercept + step * (anchor.first - 1)))
+        }
+        if (maxResidual > imageHeight * 0.10f) return emptyList()
+
+        return (1..expectedDays).map { day ->
+            day to (intercept + step * (day - 1)).coerceIn(0f, imageHeight.toFloat())
+        }
     }
 
     private fun collapseDayAnchors(
