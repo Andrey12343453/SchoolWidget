@@ -1004,7 +1004,7 @@ class MainActivity:Activity() {
   val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
   if(weekdays.isNotEmpty() && saturday.isNotEmpty()) {
    val preview=TextView(this).apply {
-    text="БУДНИ (ПН–ПТ)\n${formatted(weekdays)}\n\nСУББОТА\n${formatted(saturday)}"
+    setText("БУДНИ (ПН–ПТ)\n${formatted(weekdays)}\n\nСУББОТА\n${formatted(saturday)}")
     textSize=16f;setTextColor(Color.WHITE);setPadding(dp(20),dp(12),dp(20),dp(8))
    }
    AlertDialog.Builder(this).setTitle("Проверь расписание звонков")
@@ -1020,7 +1020,7 @@ class MainActivity:Activity() {
   val isSaturday=saturday.isNotEmpty() || sections.hasSaturdayHeader
   val values=if(isSaturday) saturday.ifEmpty { weekdays } else weekdays
   val preview=TextView(this).apply {
-   text=formatted(values);textSize=16f;setTextColor(Color.WHITE)
+   setText(formatted(values));textSize=16f;setTextColor(Color.WHITE)
    setPadding(dp(20),dp(12),dp(20),dp(8))
   }
   AlertDialog.Builder(this).setTitle(if(isSaturday) "Звонки на субботу" else "Звонки на будни")
