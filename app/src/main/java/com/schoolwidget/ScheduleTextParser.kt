@@ -198,34 +198,26 @@ object ScheduleTextParser {
                 clusters.add(mutableListOf(token))
             } else previous.add(token)
         }
+        // Position is the reliable signal; OCR can read a printed 8 as 3 or
+        // a 10 as 1. Sort headings left-to-right and derive the column pitch
+        // from their physical spacing instead of sorting by the recognized digit.
         val headings = clusters.mapNotNull { it.maxByOrNull { token -> token.second.confidence } }
-            .sortedBy { it.first }
+            .sortedBy { it.second.centerX }
         if (headings.size < 3) return emptyList()
 
-        val steps = mutableListOf<Float>()
-        for (i in headings.indices) {
-            for (j in i + 1 until headings.size) {
-                val deltaNumber = headings[j].first - headings[i].first
-                val deltaX = headings[j].second.centerX - headings[i].second.centerX
-                if (deltaNumber > 0 && deltaX > page.imageWidth * 0.025f) {
-                    steps.add(deltaX / deltaNumber)
-                }
-            }
-        }
-        if (steps.isEmpty()) return emptyList()
-        val step = steps.sorted().let { it[it.size / 2] }
+        val xCenters = headings.map { it.second.centerX }.sorted()
+        val adjacentGaps = xCenters.zipWithNext { left, right -> right - left }
+            .filter { it > page.imageWidth * 0.025f && it < page.imageWidth * 0.30f }
+        if (adjacentGaps.isEmpty()) return emptyList()
+        val step = adjacentGaps.sorted().let { it[it.size / 2] }
         if (step < page.imageWidth * 0.025f) return emptyList()
 
-        val intercepts = headings.map { it.second.centerX - (it.first - 1) * step }.sorted()
-        val intercept = intercepts[intercepts.size / 2]
-        val bodyRight = page.words.asSequence()
-            .filter { it.centerY > topDayY && it.centerX > dayGutterRight }
-            .map { it.right.toFloat() }.maxOrNull() ?: page.imageWidth.toFloat()
-        val estimatedCount = (kotlin.math.round((bodyRight - intercept) / step).toInt() + 1).coerceIn(1, 16)
-        val count = maxOf(headings.maxOf { it.first }.coerceIn(1, 16), estimatedCount).coerceAtMost(16)
-        if (count < 3) return emptyList()
-
-        val centers = (1..count).map { intercept + (it - 1) * step }
+        val firstCenter = xCenters.first()
+        // Count actual header positions first. The largest OCR digit is only a
+        // fallback hint, because digit recognition is not fully reliable.
+        val maxPrintedNumber = headings.maxOfOrNull { it.first }?.coerceIn(1, 16) ?: 1
+        val count = maxOf(headings.size, maxPrintedNumber).coerceIn(3, 16)
+        val centers = (0 until count).map { firstCenter + it * step }
         val xBounds = mutableListOf<Float>()
         xBounds.add(maxOf(dayGutterRight + page.imageWidth * 0.004f, centers.first() - step * 0.52f))
         for (index in 1 until centers.size) xBounds.add((centers[index - 1] + centers[index]) / 2f)
