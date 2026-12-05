@@ -81,20 +81,45 @@ object ScheduleTextParser {
     }
 
     fun parseBellTimes(text: String): List<Pair<String, String>> {
-        val result = mutableListOf<Pair<String, String>>()
-        text.lines().forEach { rawLine ->
-            // OCR commonly confuses O/О with zero and I/l with one inside times.
-            val line = normalizeTimeCharacters(rawLine)
-            timeRange.findAll(line).forEach { match ->
-                val start = normalizeTime(match.groupValues[1], match.groupValues[2])
-                val end = normalizeTime(match.groupValues[3], match.groupValues[4])
-                if (start < end && (result.isEmpty() || result.last() != Pair(start, end))) {
-                    result.add(Pair(start, end))
-                }
+        // OCR engines sometimes return one edge of a table cell on the next line.
+        // Flatten whitespace before extracting times so "09.20" and "10.05" can
+        // still form one interval even if the table borders split the text.
+        val normalized = normalizeTimeCharacters(text)
+            .replace(Regex("""[\r\n\t]+"""), " ")
+            .replace(Regex("""\s+"""), " ")
+
+        data class ParsedInterval(val position: Int, val start: String, val end: String)
+        val intervalEvents = mutableListOf<ParsedInterval>()
+        val rangeMatches = timeRange.findAll(normalized).toList()
+
+        rangeMatches.forEach { match ->
+            val start = normalizeTime(match.groupValues[1], match.groupValues[2])
+            val end = normalizeTime(match.groupValues[3], match.groupValues[4])
+            if (start < end) intervalEvents.add(ParsedInterval(match.range.first, start, end))
+        }
+
+        // Capture standalone times outside already recognized ranges. This handles
+        // sparse-text OCR output where each cell is reported on a separate line.
+        val standalonePattern = Regex(
+            """(?<!\d)([01]?\d|2[0-3])\s*[:.,]\s*([0-5]\d)(?!\d)"""
+        )
+        val standalone = standalonePattern.findAll(normalized).filter { token ->
+            rangeMatches.none { range -> token.range.first <= range.range.last && token.range.last >= range.range.first }
+        }.map { match ->
+            match.range.first to normalizeTime(match.groupValues[1], match.groupValues[2])
+        }.toList()
+
+        standalone.chunked(2).forEach { pair ->
+            if (pair.size == 2 && pair[0].second < pair[1].second) {
+                intervalEvents.add(ParsedInterval(pair[0].first, pair[0].second, pair[1].second))
             }
         }
 
-        val ordered = result.distinct().toMutableList()
+        val ordered = intervalEvents.sortedBy { it.position }
+            .map { Pair(it.start, it.end) }
+            .distinct()
+            .toMutableList()
+
         // Repair the common OCR error 01:10 -> 11:10 only when the sequence
         // proves that the new lesson starts after the previous lesson.
         for (index in 1 until ordered.size) {
@@ -105,10 +130,9 @@ object ScheduleTextParser {
             val startHour = current.first.substringBefore(":").toIntOrNull() ?: continue
             val startMinute = current.first.substringAfter(":").toIntOrNull() ?: continue
             val endHour = current.second.substringBefore(":").toIntOrNull() ?: continue
-            val endMinute = current.second.substringAfter(":").toIntOrNull() ?: continue
             val previousTotal = previousHour * 60 + previousMinute
             val startTotal = startHour * 60 + startMinute
-            val endTotal = endHour * 60 + endMinute
+            val endTotal = endHour * 60 + (current.second.substringAfter(":").toIntOrNull() ?: continue)
             if (startTotal < previousTotal && endTotal > previousTotal &&
                 endHour == previousHour + 1 && startMinute > previousMinute) {
                 val repairedStart = "%02d:%02d".format(previousHour, startMinute)
