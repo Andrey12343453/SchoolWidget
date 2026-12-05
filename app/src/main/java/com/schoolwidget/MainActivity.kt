@@ -1056,47 +1056,109 @@ private fun showRecognizedBells(text:String) {
   val sections=ScheduleTextParser.parseBellScheduleSections(text)
   val weekdays=sections.weekdays
   val saturday=sections.saturday
-  if(weekdays.isEmpty() && saturday.isEmpty()) {
-   AlertDialog.Builder(this).setTitle("Не найдены интервалы звонков")
-    .setMessage("На фото не удалось найти время в формате 08:30–10:00. Попробуй сфотографировать таблицу ближе и ровнее.\n\nРаспознанный текст:\n"+text.take(2500))
-    .setPositiveButton("Понятно",null).show()
-   return
-  }
+  val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
+
   fun formatted(values:List<Pair<String,String>>) =
    values.mapIndexed { index, pair -> "${index + 1} пара: ${pair.first}–${pair.second}" }.joinToString("\n")
-  val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
-  if(weekdays.isNotEmpty() && saturday.isNotEmpty()) {
-   val preview=TextView(this).apply {
-    setText("БУДНИ (ПН–ПТ)\n${formatted(weekdays)}\n\nСУББОТА\n${formatted(saturday)}")
-    textSize=16f;setTextColor(Color.WHITE);setPadding(dp(20),dp(12),dp(20),dp(8))
-   }
-   AlertDialog.Builder(this).setTitle("Проверь расписание звонков")
-    .setView(ScrollView(this).apply { addView(preview) })
-    .setNegativeButton("Отмена",null)
-    .setPositiveButton("Сохранить оба"){_,_->
-     prefs.edit().putString("weekday_bells",formatted(weekdays))
-      .putString("saturday_bells",formatted(saturday)).apply()
-     Toast.makeText(this,"Звонки для будней и субботы сохранены",Toast.LENGTH_LONG).show()
-    }.show()
+
+  fun makeEditor(initial:String):EditText = EditText(this).apply {
+   setText(initial)
+   setTextColor(Color.WHITE)
+   setHintTextColor(0xFF8993AA.toInt())
+   textSize=15f
+   minLines=3
+   maxLines=8
+   inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+   gravity=Gravity.TOP or Gravity.START
+   setPadding(dp(12),dp(8),dp(12),dp(8))
+   background=glassBackground(0x33FFFFFF,12f)
+  }
+
+  fun showRecognitionError(message:String) {
+   AlertDialog.Builder(this).setTitle("Не удалось разобрать звонки")
+    .setMessage(message+"\n\nРаспознанный текст:\n"+text.take(2500))
+    .setPositiveButton("Понятно",null).show()
+  }
+
+  if(weekdays.isEmpty() && saturday.isEmpty()) {
+   showRecognitionError("На фото не найдены пары времени. Попробуй более чёткий снимок, чтобы были видны обе колонки времени.")
    return
   }
-  val isSaturday=saturday.isNotEmpty() || sections.hasSaturdayHeader
-  val values=if(isSaturday) saturday.ifEmpty { weekdays } else weekdays
-  val preview=TextView(this).apply {
-   setText(formatted(values));textSize=16f;setTextColor(Color.WHITE)
-   setPadding(dp(20),dp(12),dp(20),dp(8))
+
+  if(weekdays.isNotEmpty() && saturday.isNotEmpty()) {
+   val weekdayEditor=makeEditor(formatted(weekdays))
+   val saturdayEditor=makeEditor(formatted(saturday))
+   val content=LinearLayout(this).apply {
+    orientation=LinearLayout.VERTICAL
+    setPadding(dp(14),dp(4),dp(14),dp(4))
+    addView(TextView(this@MainActivity).apply {
+     text="БУДНИ (ПН–ПТ)";setTextColor(Color.WHITE);textSize=14f
+    })
+    addView(weekdayEditor,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+    addView(TextView(this@MainActivity).apply {
+     text="СУББОТА";setTextColor(Color.WHITE);textSize=14f
+    },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+    addView(saturdayEditor,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+   }
+   val dialog=AlertDialog.Builder(this).setTitle("Проверь и сохрани звонки")
+    .setView(ScrollView(this).apply{addView(content)})
+    .setNegativeButton("Отмена",null)
+    .setPositiveButton("Сохранить оба",null)
+    .create()
+   dialog.setOnShowListener {
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+     val checkedWeekdays=ScheduleTextParser.parseBellTimes(weekdayEditor.text.toString())
+     val checkedSaturday=ScheduleTextParser.parseBellTimes(saturdayEditor.text.toString())
+     if(checkedWeekdays.isEmpty() || checkedSaturday.isEmpty()) {
+      Toast.makeText(this,"Проверь интервалы в обоих расписаниях",Toast.LENGTH_LONG).show()
+      return@setOnClickListener
+     }
+     prefs.edit()
+      .putString("weekday_bells",formatted(checkedWeekdays))
+      .putString("saturday_bells",formatted(checkedSaturday))
+      .apply()
+     Toast.makeText(this,"Звонки для будней и субботы сохранены отдельно",Toast.LENGTH_LONG).show()
+     dialog.dismiss()
+    }
+   }
+   dialog.show()
+   return
   }
-  AlertDialog.Builder(this).setTitle(if(isSaturday) "Звонки на субботу" else "Звонки на будни")
-   .setView(ScrollView(this).apply { addView(preview) })
+
+  val isSaturday=sections.hasSaturdayHeader || saturday.isNotEmpty()
+  val values=if(isSaturday) saturday else weekdays
+  if(values.isEmpty()) {
+   showRecognitionError("Заголовок субботы распознан, но интервалы после него не удалось прочитать. Я не буду записывать расписание будней вместо субботнего.")
+   return
+  }
+
+  val editor=makeEditor(formatted(values))
+  val dialog=AlertDialog.Builder(this)
+   .setTitle(if(isSaturday) "Проверь звонки на субботу" else "Проверь звонки на будни")
+   .setView(ScrollView(this).apply {
+    setPadding(dp(12),dp(4),dp(12),dp(4))
+    addView(editor)
+   })
    .setNegativeButton("Отмена",null)
-   .setPositiveButton(if(isSaturday) "Сохранить на субботу" else "Сохранить на будни"){_,_->
+   .setPositiveButton(if(isSaturday) "Сохранить на субботу" else "Сохранить на будни",null)
+   .create()
+  dialog.setOnShowListener {
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    val checked=ScheduleTextParser.parseBellTimes(editor.text.toString())
+    if(checked.isEmpty()) {
+     Toast.makeText(this,"Проверь интервалы времени",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
     val key=if(isSaturday) "saturday_bells" else "weekday_bells"
-    prefs.edit().putString(key,formatted(values)).apply()
+    prefs.edit().putString(key,formatted(checked)).apply()
     Toast.makeText(this,if(isSaturday) "Звонки для субботы сохранены" else "Звонки для будней сохранены",Toast.LENGTH_LONG).show()
-   }.show()
+    dialog.dismiss()
+   }
+  }
+  dialog.show()
  }
 
- private fun openSourceCode() {
+private fun openSourceCode() {
   try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Andrey12343453/SchoolWidget"))) }
   catch(_:Exception) { Toast.makeText(this,"Не удалось открыть GitHub",Toast.LENGTH_SHORT).show() }
  }
