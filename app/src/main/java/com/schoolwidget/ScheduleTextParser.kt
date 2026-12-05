@@ -293,7 +293,7 @@ object ScheduleTextParser {
         if (page.cellTexts.isNotEmpty()) {
             return page.cellTexts.mapValues { (_, subjects) ->
                 subjects.flatMap { subject ->
-                    val repeated = Regex("""^(.{2,18}?)\s+\\1$""", RegexOption.IGNORE_CASE)
+                    val repeated = Regex("""^(.{2,18}?)\s+\1$""", RegexOption.IGNORE_CASE)
                         .matchEntire(subject.trim())
                     if (repeated != null) {
                         listOf(
