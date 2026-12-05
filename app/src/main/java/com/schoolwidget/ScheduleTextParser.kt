@@ -202,18 +202,49 @@ object ScheduleTextParser {
         }.sortedBy { it.second.centerX }
         if (headings.size < 3) return emptyMap()
 
-        val centers = headings.map { it.second.centerX }.sorted()
-        val gaps = centers.zipWithNext { a, b -> b - a }.filter { it > page.imageWidth * 0.025f }
-        if (gaps.isEmpty()) return emptyMap()
-        val typicalGap = gaps.sorted().let { it[it.size / 2] }
-        if (typicalGap < page.imageWidth * 0.035f) return emptyMap()
+        // Fit the lesson-column grid using the actual OCR'd lesson numbers.
+        // Tesseract can miss small headers 4-10; the old parser then treated
+        // the few detected headers as the entire table and dropped most lessons.
+        val orderedHeadings = headings.sortedBy { it.first }
+        val stepCandidates = mutableListOf<Float>()
+        for (i in orderedHeadings.indices) {
+            for (j in i + 1 until orderedHeadings.size) {
+                val numberDelta = orderedHeadings[j].first - orderedHeadings[i].first
+                val xDelta = orderedHeadings[j].second.centerX - orderedHeadings[i].second.centerX
+                if (numberDelta > 0 && xDelta > page.imageWidth * 0.025f) {
+                    stepCandidates.add(xDelta / numberDelta)
+                }
+            }
+        }
+        if (stepCandidates.isEmpty()) return emptyMap()
+        val typicalGap = stepCandidates.sorted().let { it[it.size / 2] }
+        if (typicalGap < page.imageWidth * 0.025f) return emptyMap()
 
+        val intercepts = orderedHeadings.map {
+            it.second.centerX - (it.first - 1) * typicalGap
+        }.sorted()
+        val intercept = intercepts[intercepts.size / 2]
+        val bodyRight = page.words.asSequence()
+            .filter { it.centerY > topDayY && it.centerX > dayGutterRight }
+            .map { it.right.toFloat() }
+            .maxOrNull() ?: page.imageWidth.toFloat()
+        val estimatedCount = (((bodyRight - intercept) / typicalGap) + 0.35f)
+            .toInt().coerceIn(1, 16)
+        val columnCount = maxOf(
+            orderedHeadings.maxOf { it.first }.coerceIn(1, 16),
+            estimatedCount
+        ).coerceAtMost(16)
+        if (columnCount < 3) return emptyMap()
+
+        val centers = (1..columnCount).map { number ->
+            intercept + (number - 1) * typicalGap
+        }
         val xBounds = mutableListOf<Float>()
-        xBounds.add(maxOf(dayGutterRight + page.imageWidth * 0.008f, centers.first() - typicalGap * 0.52f))
+        xBounds.add(maxOf(dayGutterRight + page.imageWidth * 0.004f, centers.first() - typicalGap * 0.52f))
         for (index in 1 until centers.size) {
             xBounds.add((centers[index - 1] + centers[index]) / 2f)
         }
-        xBounds.add(minOf(page.imageWidth.toFloat(), centers.last() + typicalGap * 0.52f))
+        xBounds.add(minOf(page.imageWidth.toFloat(), centers.last() + typicalGap * 0.58f))
 
         val sortedAnchors = anchors.sortedBy { it.second }
         val result = mutableMapOf<Int, MutableList<Lesson>>()
