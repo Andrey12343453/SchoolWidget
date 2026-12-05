@@ -265,16 +265,17 @@ object ScheduleOcr {
                     width < 85 || height < 95 -> 5
                     else -> 4
                 }
-                enlarged = Bitmap.createScaledBitmap(
+                val enlargedBitmap = Bitmap.createScaledBitmap(
                     crop,
                     (width * scale).coerceAtMost(900),
                     (height * scale).coerceAtMost(1200),
                     true
                 )
+                enlarged = enlargedBitmap
 
                 fun readCell(mode: Int): String {
                     api.setPageSegMode(mode)
-                    api.setImage(enlarged)
+                    api.setImage(enlargedBitmap)
                     api.getUTF8Text()
                     val words = readWords(api)
                     if (words.isEmpty()) return ""
@@ -288,7 +289,7 @@ object ScheduleOcr {
                         .filter { it.height >= minHeight && it.text.any { ch -> ch.isLetter() } }
                         .sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
                         .joinToString(" ") { it.text }
-                        .replace(Regex("""\\s+"""), " ")
+                        .replace(Regex("""\s+"""), " ")
                         .trim(' ', '|', '¦', '.', ',', ':', ';')
                 }
 
@@ -298,7 +299,7 @@ object ScheduleOcr {
                     text = readCell(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
                 }
                 val cleaned = text
-                    .replace(Regex("""(?i)^(?:[1-9]|1[0-6])\\s*[.)]\\s*"""), "")
+                    .replace(Regex("""(?i)^(?:[1-9]|1[0-6])\s*[.)]\s*"""), "")
                     .replace(Regex("""\\s+"""), " ")
                     .trim()
                 val meaningfulLetters = cleaned.count { it.isLetter() }
