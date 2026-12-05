@@ -182,8 +182,7 @@ object ScheduleTextParser {
         )
         if (anchors.size < 3) return emptyList()
 
-        // Keep every detected class heading as a real column anchor.
-        // Interpolate only the missing grade labels between two detected headings.
+        // Keep every detected class heading as a real anchor.
         val firstGrade = detectedClasses.first().first
         val lastGrade = detectedClasses.last().first
         val classCount = lastGrade - firstGrade + 1
@@ -205,16 +204,27 @@ object ScheduleTextParser {
         if (steps.isEmpty()) return emptyList()
         val typicalColumnWidth = steps.sorted().let { it[it.size / 2] }
 
-        // Class numbers are printed just inside their cells. Using the next
-        // class heading as the real separator avoids stretching columns to the
-        // right edge when OCR has missed one or more headings.
+        // Repeated numbered lesson entries (1., 2., 3., ...) reveal the actual
+        // left edge of each subject column even when intermediate class headings
+        // are missed by OCR. Prefer these measured positions when all columns
+        // have a stable cluster; otherwise interpolate from the class headings.
+        val measuredStarts = findNumberedColumnStarts(page)
         val xBoundaries = mutableListOf<Float>()
-        xBoundaries.add((inferredClasses.first().second + page.imageWidth * 0.006f).coerceAtLeast(0f))
-        for (index in 1 until inferredClasses.size) {
-            val boundary = inferredClasses[index].second + page.imageWidth * 0.003f
-            xBoundaries.add(boundary.coerceAtLeast(xBoundaries.last() + 1f))
+        if (measuredStarts.size == classCount) {
+            xBoundaries.add((measuredStarts.first() - page.imageWidth * 0.007f).coerceAtLeast(0f))
+            for (index in 1 until measuredStarts.size) {
+                val boundary = measuredStarts[index] - page.imageWidth * 0.012f
+                xBoundaries.add(boundary.coerceAtLeast(xBoundaries.last() + 1f))
+            }
+            xBoundaries.add(page.imageWidth.toFloat())
+        } else {
+            xBoundaries.add((inferredClasses.first().second - page.imageWidth * 0.006f).coerceAtLeast(0f))
+            for (index in 1 until inferredClasses.size) {
+                val boundary = inferredClasses[index].second - page.imageWidth * 0.003f
+                xBoundaries.add(boundary.coerceAtLeast(xBoundaries.last() + 1f))
+            }
+            xBoundaries.add((inferredClasses.last().second + typicalColumnWidth).coerceAtMost(page.imageWidth.toFloat()))
         }
-        xBoundaries.add((inferredClasses.last().second + typicalColumnWidth).coerceAtMost(page.imageWidth.toFloat()))
         val classes = inferredClasses
 
         return classes.mapIndexedNotNull { classIndex, (grade, _) ->
@@ -337,6 +347,34 @@ object ScheduleTextParser {
             if (lessons.isNotEmpty()) result[day] = lessons
         }
         return result.filterValues { it.isNotEmpty() }
+    }
+
+    private fun findNumberedColumnStarts(page: OcrPage): List<Float> {
+        val numbered = page.words.filter { word ->
+            word.centerY > page.imageHeight * 0.18f &&
+                word.centerY < page.imageHeight * 0.96f &&
+                word.centerX > page.imageWidth * 0.12f &&
+                word.centerX < page.imageWidth * 0.96f &&
+                word.confidence >= 12f &&
+                Regex("""^(?:[1-9]|1[0-2])[.)](?:$|\\S.*)""").containsMatchIn(word.text.trim())
+        }.sortedBy { it.left }
+
+        val tolerance = maxOf(10f, page.imageWidth * 0.016f)
+        val clusters = mutableListOf<MutableList<OcrWord>>()
+        numbered.forEach { word ->
+            val target = clusters.lastOrNull { group ->
+                val center = group.map { it.left.toFloat() }.sorted()
+                    .let { it[it.size / 2] }
+                kotlin.math.abs(center - word.left) <= tolerance
+            }
+            if (target == null) clusters.add(mutableListOf(word)) else target.add(word)
+        }
+
+        return clusters.mapNotNull { group ->
+            if (group.size < 3) null
+            else group.map { it.left.toFloat() }.sorted()
+                .let { it[it.size / 2] }
+        }.sorted()
     }
 
     private fun findVerticalDayAnchors(
