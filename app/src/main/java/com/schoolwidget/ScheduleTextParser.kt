@@ -1,5 +1,7 @@
 package com.schoolwidget
 
+import java.util.Locale
+
 data class BellScheduleSections(
     val weekdays: List<Pair<String, String>>,
     val saturday: List<Pair<String, String>>,
@@ -142,31 +144,19 @@ object ScheduleTextParser {
                 }
 
                 val number = compact.toIntOrNull()
-                if (number in 5..11) {
+                if (number != null && number in 5..11) {
                     val next = tokens.getOrNull(index + 1)?.text?.lowercase()
                         ?.replace("ё", "е")?.trim('.', ',', ':')
                     if (next == "кл" || next == "класс" || next == "кп") {
                         val nextWord = tokens[index + 1]
                         if (kotlin.math.abs(word.centerY - nextWord.centerY) < maxOf(word.height, nextWord.height)) {
                             classCenters.getOrPut(number!!) { mutableListOf() }
-                                .add((word.centerX + nextWord.centerX) / 2f)
+                                 .add((word.centerX + nextWord.centerX) / 2f)
                         }
                     }
                 }
             }
 
-            // Also support a single Tesseract word such as "5кл.".
-            Regex("""(?<!\d)(5|6|7|8|9|10|11)\s*(?:кл|класс)\.?""", RegexOption.IGNORE_CASE)
-                .findAll(line.text).forEach { match ->
-                    val grade = match.groupValues[1].toInt()
-                    val matchedWords = line.words.filter { word ->
-                        word.text.contains(match.groupValues[1]) || word.text.contains("кл", true)
-                    }
-                    if (matchedWords.isNotEmpty()) {
-                        classCenters.getOrPut(grade) { mutableListOf() }
-                            .add(matchedWords.map { it.centerX }.average().toFloat())
-                    }
-                }
         }
 
         val classes = classCenters.mapNotNull { (grade, centers) ->
@@ -374,11 +364,10 @@ object ScheduleTextParser {
 
     private fun looksLikeHeader(value: String): Boolean {
         val normalized = value.lowercase().replace('ё', 'е')
-        return Regex("""расписан|предмет|день недели|класс|кабинет|аудитори|понедельник|вторник|среда|четверг|пятниц|суббот|воскресенье""")
+        return Regex("""расписан|предмет|день недели|класс|кабинет|аудитори""")
             .containsMatchIn(normalized)
     }
 
-    private fun looksLikeHeader(value: String, ignored: Unit = Unit): Boolean = looksLikeHeader(value)
 
     private fun isNoise(value: String): Boolean {
         val normalized = value.lowercase().replace('ё', 'е').trim('.', ':', ';', ',')
