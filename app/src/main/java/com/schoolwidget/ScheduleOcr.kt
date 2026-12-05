@@ -229,7 +229,21 @@ object ScheduleOcr {
                     // underneath or misses neighboring cells altogether.
                     val cellTexts = recognizeDayRowCells(api, bitmap, selected)
                     if (cellTexts.isNotEmpty()) {
-                        selected = selected.copy(cellTexts = cellTexts)
+                        // Keep the cell-crop OCR as the primary source. If an
+                        // entire day failed in the second pass, fall back to the
+                        // first full-page layout parse for that day rather than
+                        // silently dropping it from the preview.
+                        val fallback = ScheduleTextParser.parseDayRowGrid(selected)
+                        val combined = (cellTexts.keys + fallback.keys).distinct().associateWith { day ->
+                            val precise = cellTexts[day].orEmpty()
+                            val previous = fallback[day].orEmpty().map { it.subject }
+                            when {
+                                precise.isEmpty() -> previous
+                                previous.size > precise.size + 1 -> previous
+                                else -> precise
+                            }
+                        }.filterValues { it.isNotEmpty() }
+                        selected = selected.copy(cellTexts = combined)
                     }
                 }
                 return selected
@@ -284,10 +298,10 @@ object ScheduleOcr {
                     // Keep the large printed lettering and discard the smaller
                     // teacher, room and footer captions beneath it. Multiple large
                     // lines remain, so double lessons are not lost.
-                    val minHeight = maxOf(8f, largest * 0.52f)
+                    val minHeight = maxOf(8f, largest * 0.58f)
                     val selectedWords = words.filter { word ->
                         word.height >= minHeight &&
-                            word.centerY < scaled.height * 0.80f &&
+                            word.centerY < scaled.height * 0.78f &&
                             word.text.any { it.isLetter() }
                     }.sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
                     if (selectedWords.isEmpty()) return "" to Int.MIN_VALUE
@@ -324,9 +338,11 @@ object ScheduleOcr {
             }
         }
 
-        return results.mapValues { (_, entries) ->
+        val parsed = results.mapValues { (_, entries) ->
             entries.sortedBy { it.first }.map { it.second }
         }.filterValues { it.isNotEmpty() }
+        val subjectCount = parsed.values.sumOf { it.size }
+        return if (parsed.size >= 3 && subjectCount >= 5) parsed else emptyMap()
     }
 
     private fun readWords(api: TessBaseAPI): List<OcrWord> {
