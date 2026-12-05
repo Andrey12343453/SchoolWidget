@@ -263,7 +263,10 @@ object ScheduleTextParser {
                 else (centerY + next) / 2f
 
             val lessons = mutableListOf<Lesson>()
-            headings.forEachIndexed { columnIndex, heading ->
+            // Parse every inferred column, not only headings Tesseract
+            // successfully recognized. Missing tiny header digits must not
+            // truncate the timetable at lesson 3, 5, or 6.
+            centers.forEachIndexed { columnIndex, cellCenter ->
                 val left = xBounds[columnIndex]
                 val right = xBounds[columnIndex + 1]
                 // Filter words into the cell BEFORE grouping lines. Tesseract may
@@ -285,7 +288,6 @@ object ScheduleTextParser {
                 val subjectParts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
                     val mainWords = line.words.filter { word ->
                         word.height >= mainLineHeight * 0.46f &&
-                            word.confidence >= 5f &&
                             word.text.any { it.isLetter() }
                     }
                     if (mainWords.isEmpty()) null else mainWords.sortedBy { it.left }
