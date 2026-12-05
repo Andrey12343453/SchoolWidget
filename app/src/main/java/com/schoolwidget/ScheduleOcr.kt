@@ -39,9 +39,9 @@ data class OcrPage(
 )
 
 object ScheduleOcr {
-    private const val MODEL_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/rus.traineddata"
-    private const val EXPECTED_GIT_BLOB_SHA1 = "b146cb2263acbc6383f8e92ea0ce759537687bb8"
-    private const val MAX_MODEL_BYTES = 8 * 1024 * 1024
+    private const val MODEL_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/rus.traineddata"
+    private const val EXPECTED_GIT_BLOB_SHA1 = "702e3c43c863cf3325002c9d2cc38045e01314a9"
+    private const val MAX_MODEL_BYTES = 20 * 1024 * 1024
     private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
     private const val MAX_IMAGE_SIDE = 1800
 
