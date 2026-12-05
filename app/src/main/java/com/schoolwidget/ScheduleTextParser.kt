@@ -128,65 +128,51 @@ object ScheduleTextParser {
         val lines = groupWordsIntoLines(page.words)
         if (lines.isEmpty()) return emptyList()
 
-        val headerLines = lines.filter {
-            it.centerY < page.imageHeight * 0.34f &&
-                Regex("""кл|класс""", RegexOption.IGNORE_CASE).containsMatchIn(it.text)
-        }
-        val classCenters = mutableMapOf<Int, MutableList<Float>>()
-        headerLines.forEach { line ->
-            val tokens = line.words.sortedBy { it.left }
-            tokens.forEachIndexed { index, word ->
-                val compact = word.text.lowercase().replace("ё", "е").replace(Regex("[^0-9а-я]"), "")
-                val compactMatch = Regex("""^(5|6|7|8|9|10|11)(?:кл|класс)$""").matchEntire(compact)
-                if (compactMatch != null) {
-                    val grade = compactMatch.groupValues[1].toInt()
-                    classCenters.getOrPut(grade) { mutableListOf() }.add(word.centerX)
+        // In school tables, Tesseract often reads class headings as "5x", "6Kq",
+        // or just "10", without the word "кл". The grade is therefore detected
+        // from the numeric part of words in the top header band.
+        val headerWords = page.words.filter { it.centerY < page.imageHeight * 0.24f }
+        val classLefts = mutableMapOf<Int, MutableList<Float>>()
+        headerWords.forEach { word ->
+            val grade = word.text.filter { it.isDigit() }.toIntOrNull()
+            if (grade != null && grade in 5..11) {
+                val nearbyClassWord = headerWords.firstOrNull { other ->
+                    other !== word &&
+                        other.text.lowercase().contains("кл") &&
+                        kotlin.math.abs(other.centerY - word.centerY) < maxOf(word.height, other.height) &&
+                        kotlin.math.abs(other.left - word.right) < page.imageWidth * 0.035f
                 }
-
-                val number = compact.toIntOrNull()
-                if (number != null && number in 5..11) {
-                    val next = tokens.getOrNull(index + 1)?.text?.lowercase()
-                        ?.replace("ё", "е")?.trim('.', ',', ':')
-                    if (next == "кл" || next == "класс" || next == "кп") {
-                        val nextWord = tokens[index + 1]
-                        if (kotlin.math.abs(word.centerY - nextWord.centerY) < maxOf(word.height, nextWord.height)) {
-                            classCenters.getOrPut(number!!) { mutableListOf() }
-                                 .add((word.centerX + nextWord.centerX) / 2f)
-                        }
-                    }
+                val headerLeft = if (nearbyClassWord != null) {
+                    minOf(word.left, nearbyClassWord.left).toFloat()
+                } else {
+                    word.left.toFloat()
                 }
+                classLefts.getOrPut(grade) { mutableListOf() }.add(headerLeft)
             }
-
         }
 
-        val classes = classCenters.mapNotNull { (grade, centers) ->
-            if (centers.isEmpty()) null else grade to centers.average().toFloat()
+        val classes = classLefts.mapNotNull { (grade, positions) ->
+            if (positions.isEmpty()) null else grade to positions.average().toFloat()
         }.distinctBy { it.first }.sortedBy { it.second }
         if (classes.size < 2) return emptyList()
 
         val minClassX = classes.first().second
         val dayAnchors = page.words.mapNotNull { word ->
             val day = findDay(word.text) ?: return@mapNotNull null
-            if (word.centerX >= minClassX - page.imageWidth * 0.015f) return@mapNotNull null
+            if (word.centerX >= minClassX - page.imageWidth * 0.008f) return@mapNotNull null
             day to word.centerY
         }.sortedBy { it.second }
 
-        // A printed table should have several distinct day anchors. The coordinate
-        // parser deliberately refuses to guess when the day column was not read.
-        val anchors = mutableListOf<Pair<Int, Float>>()
-        dayAnchors.forEach { anchor ->
-            val previous = anchors.lastOrNull()
-            if (previous == null || previous.first != anchor.first ||
-                kotlin.math.abs(previous.second - anchor.second) > page.imageHeight * 0.025f) {
-                anchors.add(anchor)
-            }
-        }
+        val anchors = collapseDayAnchors(dayAnchors, page.imageHeight)
         if (anchors.size < 3) return emptyList()
 
-        val headerBottom = headerLines.maxOfOrNull { it.bottom } ?: 0
-        val xBoundaries = mutableListOf(0f)
-        for (index in 0 until classes.lastIndex) {
-            xBoundaries.add((classes[index].second + classes[index + 1].second) / 2f)
+        // Headers and subject entries are left-aligned inside each class column.
+        // Using their left edges (not their centers) preserves the first narrow
+        // column and avoids pulling the weekday gutter into class 5.
+        val inset = maxOf(2f, page.imageWidth * 0.008f)
+        val xBoundaries = mutableListOf((classes.first().second - inset).coerceAtLeast(0f))
+        for (index in 1 until classes.size) {
+            xBoundaries.add((classes[index].second - inset).coerceAtLeast(xBoundaries.last() + 1f))
         }
         xBoundaries.add(page.imageWidth.toFloat())
 
@@ -203,12 +189,12 @@ object ScheduleTextParser {
                     else -> page.imageHeight / 5f
                 }.coerceAtLeast(page.imageHeight * 0.07f)
                 val top = if (previousCenter == null) {
-                    maxOf(headerBottom.toFloat(), centerY - averageGap * 0.55f)
+                    (centerY - averageGap * 0.55f).coerceAtLeast(0f)
                 } else {
                     (previousCenter + centerY) / 2f
                 }
                 val bottom = if (nextCenter == null) {
-                    minOf(page.imageHeight.toFloat(), centerY + averageGap * 0.55f)
+                    (centerY + averageGap * 0.55f).coerceAtMost(page.imageHeight.toFloat())
                 } else {
                     (centerY + nextCenter) / 2f
                 }
@@ -216,7 +202,7 @@ object ScheduleTextParser {
                 val right = xBoundaries[classIndex + 1]
 
                 val subjects = lines.asSequence()
-                    .filter { it.centerY >= top && it.centerY < bottom && it.centerY > headerBottom }
+                    .filter { it.centerY >= top && it.centerY < bottom && it.centerY > page.imageHeight * 0.20f }
                     .mapNotNull { line ->
                         val cellWords = line.words.filter { it.centerX >= left && it.centerX < right }
                         if (cellWords.isEmpty()) null
@@ -227,18 +213,92 @@ object ScheduleTextParser {
                     .filter { it.length >= 2 && !isNoise(it) && !looksLikeHeader(it) }
                     .toList()
 
-                val target = dayMap[day] ?: mutableListOf()
+                val target = dayMap[day]!!
                 subjects.forEach { subject ->
                     if (target.isEmpty() || !target.last().subject.equals(subject, true)) {
                         target.add(Lesson(subject, "", "", ""))
                     }
                 }
-                dayMap[day] = target
             }
             val nonEmpty = dayMap.filterValues { it.isNotEmpty() }
             if (nonEmpty.values.sumOf { it.size } < 4) null
             else GradeSchedule("$grade класс", nonEmpty)
         }
+    }
+
+    /**
+     * Handles single-group college tables where weekday names are printed vertically
+     * down the left edge and lesson subjects are in one wide column to the right.
+     */
+    fun parseSingleGroupTable(page: OcrPage): Map<Int, List<Lesson>> {
+        if (page.words.size < 12 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
+        val dayWords = page.words.filter { word ->
+            findDay(word.text) != null && word.centerX < page.imageWidth * 0.32f
+        }
+        val anchors = collapseDayAnchors(dayWords.mapNotNull { word ->
+            val day = findDay(word.text) ?: return@mapNotNull null
+            day to word.centerY
+        }.sortedBy { it.second }, page.imageHeight)
+        if (anchors.size < 3) return emptyMap()
+
+        val lines = groupWordsIntoLines(page.words)
+        val dayColumnRight = dayWords.maxOfOrNull { it.right } ?: return emptyMap()
+        val contentStart = dayColumnRight + page.imageWidth * 0.035f
+        val result = mutableMapOf<Int, MutableList<Lesson>>()
+
+        anchors.forEachIndexed { dayIndex, (day, centerY) ->
+            val previousCenter = anchors.getOrNull(dayIndex - 1)?.second
+            val nextCenter = anchors.getOrNull(dayIndex + 1)?.second
+            val averageGap = when {
+                previousCenter != null && nextCenter != null ->
+                    ((centerY - previousCenter) + (nextCenter - centerY)) / 2f
+                nextCenter != null -> nextCenter - centerY
+                previousCenter != null -> centerY - previousCenter
+                else -> page.imageHeight / 5f
+            }.coerceAtLeast(page.imageHeight * 0.07f)
+            val top = if (previousCenter == null) (centerY - averageGap * 0.55f).coerceAtLeast(0f)
+                else (previousCenter + centerY) / 2f
+            val bottom = if (nextCenter == null) (centerY + averageGap * 0.55f).coerceAtMost(page.imageHeight.toFloat())
+                else (centerY + nextCenter) / 2f
+
+            val lessons = mutableListOf<Lesson>()
+            lines.asSequence()
+                .filter { it.centerY >= top && it.centerY < bottom }
+                .mapNotNull { line ->
+                    val content = line.words.filter {
+                        it.centerX >= contentStart && findDay(it.text) == null
+                    }
+                    if (content.isEmpty()) null else content.sortedBy { it.left }.joinToString(" ") { it.text }
+                }
+                .flatMap { splitNumberedItems(it).asSequence() }
+                .forEach { raw ->
+                    val normalized = raw.replace(Regex("""^\s*\d{1,2}\s*[.)]?\s*"""), "").trim()
+                    val roomMatch = Regex("""\s+(\d{3,4})$""").find(normalized)
+                    val room = roomMatch?.groupValues?.getOrNull(1).orEmpty()
+                    val subject = cleanSubject(if (roomMatch != null) normalized.removeRange(roomMatch.range) else normalized)
+                    if (subject.length >= 2 && !isNoise(subject) && !looksLikeHeader(subject) &&
+                        lessons.none { it.subject.equals(subject, true) && it.cabinet == room }) {
+                        lessons.add(Lesson(subject, "", "", room))
+                    }
+                }
+            if (lessons.isNotEmpty()) result[day] = lessons
+        }
+        return result.filterValues { it.isNotEmpty() }
+    }
+
+    private fun collapseDayAnchors(
+        values: List<Pair<Int, Float>>,
+        imageHeight: Int
+    ): List<Pair<Int, Float>> {
+        val result = mutableListOf<Pair<Int, Float>>()
+        values.sortedBy { it.second }.forEach { value ->
+            val previous = result.lastOrNull()
+            if (previous == null || previous.first != value.first ||
+                kotlin.math.abs(previous.second - value.second) > imageHeight * 0.025f) {
+                result.add(value)
+            }
+        }
+        return result
     }
 
     fun parseLessons(text: String): Map<Int, List<Lesson>> {
