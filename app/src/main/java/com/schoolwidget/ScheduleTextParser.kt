@@ -549,8 +549,7 @@ object ScheduleTextParser {
 
         val lines = groupWordsIntoLines(page.words)
         val dayColumnRight = dayWords.filter { word ->
-            findDay(word.text) != null ||
-                (word.text.length <= 2 && word.text.lowercase().all { it in 'а'..'я' })
+            findDay(word.text) != null
         }.maxOfOrNull { it.right } ?: return emptyMap()
         val contentStart = dayColumnRight + maxOf(3f, page.imageWidth * 0.012f)
         val result = mutableMapOf<Int, MutableList<Lesson>>()
