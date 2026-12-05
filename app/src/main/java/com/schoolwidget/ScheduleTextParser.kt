@@ -174,7 +174,7 @@ object ScheduleTextParser {
         val headerRows = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
         headerTokens.sortedBy { it.second.centerY }.forEach { token ->
             val target = headerRows.lastOrNull { row ->
-                kotlin.math.abs(row.map { it.second.centerY }.average().toFloat() - token.second.centerY) < page.imageHeight * 0.025f
+                kotlin.math.abs(row.map { it.second.centerY }.average().toFloat() - token.second.centerY) < page.imageHeight * 0.05f
             }
             if (target == null) headerRows.add(mutableListOf(token)) else target.add(token)
         }
