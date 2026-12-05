@@ -255,7 +255,33 @@ object ScheduleTextParser {
                 regions.add(OcrCellRegion(day, column + 1, left, cellTop, right, cellBottom))
             }
         }
-        return regions
+        // Some timetable cells span two lesson columns (for example a
+        // double lesson printed once across periods 4-5). If a recognized word
+        // physically crosses the estimated column boundary, OCR the merged
+        // rectangle instead of cutting the subject in half.
+        val mergedRegions = mutableListOf<OcrCellRegion>()
+        regions.groupBy { it.day }.toSortedMap().forEach { (_, dayRegions) ->
+            val ordered = dayRegions.sortedBy { it.column }
+            var current = ordered.firstOrNull() ?: return@forEach
+            for (next in ordered.drop(1)) {
+                val boundary = current.right
+                val crossingWord = page.words.any { word ->
+                    word.centerY >= current.top && word.centerY < current.bottom &&
+                        word.text.any { it.isLetter() } &&
+                        word.left < boundary - page.imageWidth * 0.004f &&
+                        word.right > boundary + page.imageWidth * 0.004f &&
+                        word.height >= page.imageHeight * 0.018f
+                }
+                if (crossingWord && next.column == current.column + 1) {
+                    current = current.copy(right = next.right)
+                } else {
+                    mergedRegions.add(current)
+                    current = next
+                }
+            }
+            mergedRegions.add(current)
+        }
+        return mergedRegions
     }
 
     /**
@@ -266,7 +292,18 @@ object ScheduleTextParser {
     fun parseDayRowGrid(page: OcrPage): Map<Int, List<Lesson>> {
         if (page.cellTexts.isNotEmpty()) {
             return page.cellTexts.mapValues { (_, subjects) ->
-                subjects.map { subject -> Lesson(subject, "", "", "") }
+                subjects.flatMap { subject ->
+                    val repeated = Regex("""^(.{2,18}?)\\s+\\1$""", RegexOption.IGNORE_CASE)
+                        .matchEntire(subject.trim())
+                    if (repeated != null) {
+                        listOf(
+                            Lesson(repeated.groupValues[1], "", "", ""),
+                            Lesson(repeated.groupValues[1], "", "", "")
+                        )
+                    } else {
+                        listOf(Lesson(subject, "", "", ""))
+                    }
+                }
             }.filterValues { it.isNotEmpty() }
         }
         if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
