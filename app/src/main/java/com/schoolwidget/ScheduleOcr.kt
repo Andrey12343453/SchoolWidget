@@ -83,20 +83,49 @@ object ScheduleOcr {
                 var best: OcrPage? = null
                 var bestScore = Int.MIN_VALUE
 
-                fun attempt(image: Bitmap, mode: Int, coordinateScale: Float = 1f) {
+                fun attempt(
+                    image: Bitmap,
+                    mode: Int,
+                    coordinateScale: Float = 1f,
+                    rotationDegrees: Float = 0f
+                ) {
                     try {
                         api.setPageSegMode(mode)
                         api.setImage(image)
                         val text = api.getUTF8Text().orEmpty().trim()
                         val confidence = try { api.meanConfidence() } catch (_: Exception) { 0 }
                         if (text.isNotBlank()) {
-                            val rawWords = readWords(api)
-                            val words = if (coordinateScale == 1f) rawWords else rawWords.map { word ->
+                            // Convert every word rectangle to the original, upright photo
+                            // coordinate system before a layout parser sees it.
+                            val words = readWords(api).map { word ->
+                                val l = (word.left / coordinateScale).toInt()
+                                val t = (word.top / coordinateScale).toInt()
+                                val r = (word.right / coordinateScale).toInt()
+                                val b = (word.bottom / coordinateScale).toInt()
+                                when (rotationDegrees.toInt()) {
+                                    90 -> word.copy(
+                                        left = t.coerceIn(0, bitmap.width - 1),
+                                        top = (bitmap.height - b).coerceIn(0, bitmap.height - 1),
+                                        right = b.coerceIn(1, bitmap.width),
+                                        bottom = (bitmap.height - l).coerceIn(1, bitmap.height)
+                                    )
+                                    270 -> word.copy(
+                                        left = (bitmap.width - b).coerceIn(0, bitmap.width - 1),
+                                        top = l.coerceIn(0, bitmap.height - 1),
+                                        right = (bitmap.width - t).coerceIn(1, bitmap.width),
+                                        bottom = r.coerceIn(1, bitmap.height)
+                                    )
+                                    else -> word.copy(
+                                        left = l.coerceIn(0, bitmap.width - 1),
+                                        top = t.coerceIn(0, bitmap.height - 1),
+                                        right = r.coerceIn(1, bitmap.width),
+                                        bottom = b.coerceIn(1, bitmap.height)
+                                    )
+                                }
+                            }.map { word ->
                                 word.copy(
-                                    left = (word.left / coordinateScale).toInt(),
-                                    top = (word.top / coordinateScale).toInt(),
-                                    right = (word.right / coordinateScale).toInt(),
-                                    bottom = (word.bottom / coordinateScale).toInt()
+                                    right = word.right.coerceAtLeast(word.left + 1).coerceAtMost(bitmap.width),
+                                    bottom = word.bottom.coerceAtLeast(word.top + 1).coerceAtMost(bitmap.height)
                                 )
                             }
                             val page = OcrPage(text, words, confidence, bitmap.width, bitmap.height)
@@ -167,15 +196,15 @@ object ScheduleOcr {
                     for (degrees in listOf(90f, 270f)) {
                         val rotated = rotateBitmap(bitmap, degrees)
                         try {
-                            attempt(rotated, auto)
-                            attempt(rotated, sparse)
+                            attempt(rotated, auto, rotationDegrees = degrees)
+                            attempt(rotated, sparse, rotationDegrees = degrees)
                         } finally {
                             if (rotated !== bitmap) rotated.recycle()
                         }
                         if (adaptive != null) {
                             val rotatedAdaptive = rotateBitmap(adaptive, degrees)
                             try {
-                                attempt(rotatedAdaptive, auto)
+                                attempt(rotatedAdaptive, auto, rotationDegrees = degrees)
                             } finally {
                                 if (rotatedAdaptive !== adaptive) rotatedAdaptive.recycle()
                             }
