@@ -264,6 +264,111 @@ object ScheduleTextParser {
     private fun OcrWord.widthForParser(): Int = (right - left).coerceAtLeast(1)
 
     /**
+     * Parses the transposed timetable layout: weekdays are column headers,
+     * while lesson rows run downward. Supports both numbered rows and simple
+     * one-subject-per-line columns.
+     */
+    fun parseDayColumnGrid(page: OcrPage): Map<Int, List<Lesson>> {
+        if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
+        val headerWords = page.words.filter { word ->
+            word.centerY < page.imageHeight * 0.38f &&
+                word.text.any { it.isLetter() } &&
+                findDay(word.text) != null &&
+                word.widthForParser() >= word.height * 0.48f
+        }
+        val headers = headerWords.mapNotNull { word ->
+            val day = findDay(word.text) ?: return@mapNotNull null
+            day to word
+        }.distinctBy { it.first }.sortedBy { it.second.centerX }
+        if (headers.size < 3) return emptyMap()
+        val headerY = headers.map { it.second.centerY }.average().toFloat()
+        if (headers.maxOf { kotlin.math.abs(it.second.centerY - headerY) } > page.imageHeight * 0.10f) return emptyMap()
+
+        val xBounds = mutableListOf(0f)
+        for (index in 1 until headers.size) {
+            xBounds.add((headers[index - 1].second.centerX + headers[index].second.centerX) / 2f)
+        }
+        xBounds.add(page.imageWidth.toFloat())
+        val bodyTop = headers.maxOf { it.second.bottom } + page.imageHeight * 0.008f
+        val bodyLines = groupWordsIntoLines(page.words.filter { it.centerY > bodyTop })
+        if (bodyLines.isEmpty()) return emptyMap()
+
+        // Optional numbered row labels in the narrow left gutter.
+        val rowNumbers = page.words.mapNotNull { word ->
+            if (word.centerX > page.imageWidth * 0.16f || word.centerY <= bodyTop) return@mapNotNull null
+            val digits = word.text.trim().trim('.', ')', ':').filter { it.isDigit() }
+            val number = digits.toIntOrNull() ?: return@mapNotNull null
+            if (number !in 1..16 || word.text.any { it.isLetter() }) return@mapNotNull null
+            number to word.centerY
+        }.distinctBy { it.first }.sortedBy { it.second }
+        val rowAnchors = rowNumbers.map { it.second }
+
+        val result = mutableMapOf<Int, MutableList<Lesson>>()
+        headers.forEachIndexed { dayIndex, (day, header) ->
+            val left = xBounds[dayIndex]
+            val right = xBounds[dayIndex + 1]
+            val lessons = mutableListOf<Lesson>()
+
+            if (rowAnchors.size >= 3) {
+                rowAnchors.forEachIndexed { rowIndex, centerY ->
+                    val previous = rowAnchors.getOrNull(rowIndex - 1)
+                    val next = rowAnchors.getOrNull(rowIndex + 1)
+                    val gap = when {
+                        previous != null && next != null -> ((centerY - previous) + (next - centerY)) / 2f
+                        next != null -> next - centerY
+                        previous != null -> centerY - previous
+                        else -> page.imageHeight / 6f
+                    }.coerceAtLeast(page.imageHeight * 0.025f)
+                    val top = if (previous == null) (centerY - gap * 0.55f).coerceAtLeast(bodyTop) else (previous + centerY) / 2f
+                    val bottom = if (next == null) (centerY + gap * 0.55f).coerceAtMost(page.imageHeight.toFloat()) else (centerY + next) / 2f
+                    val subject = extractCellSubject(page.words, left, right, top, bottom, page.imageHeight)
+                    if (subject.isNotBlank()) lessons.add(Lesson(subject, "", "", ""))
+                }
+            } else {
+                // Without explicit period numbers, use separate text rows in each
+                // weekday column. This is intentionally conservative: it will not
+                // merge a caption from a neighboring day into the subject.
+                val columnWords = page.words.filter { word ->
+                    word.centerX >= left && word.centerX < right && word.centerY > bodyTop &&
+                        word.text.any { it.isLetter() }
+                }
+                val lines = groupWordsIntoLines(columnWords)
+                val mainHeight = lines.map { line ->
+                    line.words.map { it.height }.sorted().let { it[it.size / 2] }
+                }.maxOrNull()?.toFloat() ?: 0f
+                lines.sortedBy { it.centerY }.forEach { line ->
+                    val words = line.words.filter { it.height >= mainHeight * 0.52f && it.confidence >= 8f }
+                    val subject = cleanSubject(words.sortedBy { it.left }.joinToString(" ") { it.text })
+                    if (subject.length >= 2 && !isNoise(subject) && !looksLikeHeader(subject)) {
+                        lessons.add(Lesson(subject, "", "", ""))
+                    }
+                }
+            }
+            if (lessons.isNotEmpty()) result[day] = lessons
+        }
+
+        val parsed = result.filterValues { it.isNotEmpty() }
+        return if (parsed.size >= 3 && parsed.values.sumOf { it.size } >= 5) parsed else emptyMap()
+    }
+
+    private fun extractCellSubject(
+        words: List<OcrWord>, left: Float, right: Float, top: Float, bottom: Float, imageHeight: Int
+    ): String {
+        val selected = words.filter { word ->
+            word.centerX >= left && word.centerX < right && word.centerY >= top && word.centerY < bottom &&
+                word.text.any { it.isLetter() }
+        }
+        if (selected.isEmpty()) return ""
+        val lines = groupWordsIntoLines(selected)
+        val mainHeight = lines.map { line -> line.words.map { it.height }.sorted().let { it[it.size / 2] } }
+            .maxOrNull()?.toFloat() ?: return ""
+        val parts = lines.sortedBy { it.centerY }.mapNotNull { line ->
+            val mainWords = line.words.filter { it.height >= mainHeight * 0.52f && it.confidence >= 8f }
+            if (mainWords.isEmpty()) null else mainWords.sortedBy { it.left }.joinToString(" ") { it.text }
+        }
+        return cleanSubject(parts.joinToString(" "))
+    }
+    /**
      * Reads multi-class school timetables by word coordinates. The class headers
      * define the column centers; weekday labels in the left margin define row bands.
      * If the image is not this kind of grid, the caller should use parseLessons().
