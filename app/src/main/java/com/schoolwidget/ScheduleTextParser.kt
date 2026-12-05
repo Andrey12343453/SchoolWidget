@@ -1,0 +1,82 @@
+package com.schoolwidget
+
+object ScheduleTextParser {
+    private val timeRange = Regex("(?<!\\d)([01]?\\d|2[0-3])[:.]([0-5]\\d)\\s*[-–—]\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)(?!\\d)")
+    private val dayPatterns = listOf(
+        Regex("(^|[^А-Яа-яЁё])(?:понедельник|пн)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
+        Regex("(^|[^А-Яа-яЁё])(?:вторник|вт)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
+        Regex("(^|[^А-Яа-яЁё])(?:среда|ср)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
+        Regex("(^|[^А-Яа-яЁё])(?:четверг|чт)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
+        Regex("(^|[^А-Яа-яЁё])(?:пятница|пт)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
+        Regex("(^|[^А-Яа-яЁё])(?:суббота|сб)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
+        Regex("(^|[^А-Яа-яЁё])(?:воскресенье|вс)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE)
+    )
+
+    fun parseBellTimes(text: String): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
+        text.lines().forEach { line ->
+            timeRange.findAll(line).forEach { match ->
+                val start = normalizeTime(match.groupValues[1], match.groupValues[2])
+                val end = normalizeTime(match.groupValues[3], match.groupValues[4])
+                if (start < end && (result.isEmpty() || result.last() != Pair(start, end))) {
+                    result.add(Pair(start, end))
+                }
+            }
+        }
+        return result.distinct().take(16)
+    }
+
+    fun parseLessons(text: String): Map<Int, List<Lesson>> {
+        val result = (1..7).associateWith { mutableListOf<Lesson>() }.toMutableMap()
+        var activeDay: Int? = null
+
+        text.lines().forEach { raw ->
+            val line = raw.replace('\t', ' ').replace(Regex("\\s+"), " ").trim()
+            if (line.isBlank()) return@forEach
+
+            val foundDays = dayPatterns.mapIndexedNotNull { index, pattern ->
+                if (pattern.containsMatchIn(line)) index + 1 else null
+            }
+            if (foundDays.size == 1) activeDay = foundDays.first()
+            if (foundDays.size > 1) activeDay = null
+
+            val day = activeDay ?: return@forEach
+            val time = timeRange.find(line)
+            val subjectSource = if (time != null) line.removeRange(time.range) else line
+            val subject = cleanSubject(subjectSource)
+            if (subject.length < 2 || isNoise(subject)) return@forEach
+
+            val start = time?.let { normalizeTime(it.groupValues[1], it.groupValues[2]) } ?: ""
+            val end = time?.let { normalizeTime(it.groupValues[3], it.groupValues[4]) } ?: ""
+            val roomMatch = Regex("(?:каб(?:инет)?\\.?|ауд(?:итория)?\\.?)\\s*([\\w/-]+)", RegexOption.IGNORE_CASE).find(line)
+            val cabinet = roomMatch?.groupValues?.getOrNull(1).orEmpty()
+            val finalSubject = cleanSubject(
+                subject.replace(Regex("(?:каб(?:инет)?\\.?|ауд(?:итория)?\\.?)\\s*[\\w/-]+", RegexOption.IGNORE_CASE), "")
+            )
+            if (finalSubject.length >= 2 && result[day].orEmpty().none {
+                    it.subject.equals(finalSubject, true) && it.start == start && it.end == end
+                }) {
+                result[day]?.add(Lesson(finalSubject, start, end, cabinet))
+            }
+        }
+        return result.mapValues { (_, lessons) ->
+            lessons.sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start })
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    private fun normalizeTime(hour: String, minute: String): String =
+        hour.padStart(2, '0') + ":" + minute
+
+    private fun cleanSubject(value: String): String =
+        value.replace(Regex("^\\s*[№#]?\\s*\\d{1,2}[.)]?\\s*"), "")
+            .replace(Regex("\\b(?:понедельник|вторник|среда|четверг|пятница|суббота|воскресенье|пн|вт|ср|чт|пт|сб|вс)\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("[|¦]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '-', '–', '—', ':', ';', '.', ',')
+
+    private fun isNoise(value: String): Boolean {
+        val normalized = value.lowercase()
+        return normalized in setOf("расписание", "предмет", "день", "понедельник", "вторник", "среда",
+            "четверг", "пятница", "суббота", "воскресенье", "пн", "вт", "ср", "чт", "пт", "сб", "вс")
+    }
+}

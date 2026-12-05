@@ -1,14 +1,19 @@
 package com.schoolwidget
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.ProgressDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
+import androidx.exifinterface.media.ExifInterface
 import android.view.Gravity
 import android.widget.*
 import java.text.SimpleDateFormat
@@ -259,7 +264,11 @@ class MainActivity:Activity() {
   val copy=glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}}
   actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
   actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
-  page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+  page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+  val ocrActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  ocrActions.addView(glassButton("📷 Распознать занятия",true).apply{setOnClickListener{chooseOcrImage(OCR_SCHEDULE_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
+  ocrActions.addView(glassButton("🔔 Фото звонков").apply{setOnClickListener{chooseOcrImage(OCR_BELLS_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f))
+  page.addView(ocrActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
   scroll.addView(list)
