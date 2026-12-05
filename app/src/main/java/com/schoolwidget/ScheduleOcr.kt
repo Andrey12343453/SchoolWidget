@@ -9,6 +9,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -95,35 +96,79 @@ object ScheduleOcr {
     }
 
     private fun loadBitmap(context: Context, uri: Uri): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IllegalArgumentException("Не удалось открыть изображение")
+        // Providers such as Google Photos, Samsung Gallery and Telegram may expose
+        // different content:// streams. Copy the selected image once into our cache
+        // and decode that local file instead of reopening the provider URI several times.
+        val sourceFile = File.createTempFile("schedule-ocr-", ".image", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("Android не предоставил доступ к выбранному фото")
 
-        var sample = 1
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        while (longest / sample > 2600) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, options)
-        } ?: throw IllegalArgumentException("Не удалось прочитать изображение")
+            input.use { source ->
+                FileOutputStream(sourceFile).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 40L * 1024L * 1024L) {
+                            throw IllegalArgumentException("Фото слишком большое. Выбери изображение размером до 40 МБ.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
 
-        val orientation = try {
-            context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
-            ) } ?: ExifInterface.ORIENTATION_NORMAL
-        } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+            if (sourceFile.length() == 0L) {
+                throw IllegalArgumentException("Выбранный файл пустой")
+            }
 
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            // decodeFile returns null in bounds-only mode by design. We intentionally
+            // ignore that return value and validate the dimensions populated in Options.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("Выбранный файл не является поддерживаемым изображением")
+            }
+
+            var sample = 1
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longest / sample > 2600) sample *= 2
+
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, options)
+                ?: throw IllegalArgumentException("Не удалось декодировать фото. Попробуй JPG или PNG.")
+
+            val orientation = try {
+                ExifInterface(sourceFile.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            }
+            if (matrix.isIdentity) return bitmap
+
+            return try {
+                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
+                    if (it !== bitmap) bitmap.recycle()
+                }
+            } catch (e: Exception) {
+                bitmap.recycle()
+                throw e
+            }
+        } finally {
+            sourceFile.delete()
         }
-        if (matrix.isIdentity) return bitmap
-        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        if (rotated !== bitmap) bitmap.recycle()
-        return rotated
     }
 }
