@@ -99,20 +99,26 @@ object ScheduleTextParser {
             val day = activeDay ?: return@forEach
             val time = timeRange.find(line)
             val subjectSource = if (time != null) line.removeRange(time.range) else line
-            val subject = cleanSubject(subjectSource)
-            if (subject.length < 2 || isNoise(subject)) return@forEach
-
             val start = time?.let { normalizeTime(it.groupValues[1], it.groupValues[2]) } ?: ""
             val end = time?.let { normalizeTime(it.groupValues[3], it.groupValues[4]) } ?: ""
             val roomMatch = Regex("(?:каб(?:инет)?\\.?|ауд(?:итория)?\\.?)\\s*([\\w/-]+)", RegexOption.IGNORE_CASE).find(line)
             val cabinet = roomMatch?.groupValues?.getOrNull(1).orEmpty()
-            val finalSubject = cleanSubject(
-                subject.replace(Regex("(?:каб(?:инет)?\\.?|ауд(?:итория)?\\.?)\\s*[\\w/-]+", RegexOption.IGNORE_CASE), "")
-            )
-            if (finalSubject.length >= 2 && result[day].orEmpty().none {
-                    it.subject.equals(finalSubject, true) && it.start == start && it.end == end
-                }) {
-                result[day]?.add(Lesson(finalSubject, start, end, cabinet))
+
+            // OCR often reads a timetable as one line per weekday. Preserve wide
+            // column gaps and vertical separators so individual subjects do not
+            // get merged into one long "subject".
+            val rawCells = raw.trim().split(Regex("\\s{2,}|[|¦]"))
+            val cells = if (rawCells.size > 1) rawCells else listOf(subjectSource)
+            cells.forEach { cell ->
+                val finalSubject = cleanSubject(
+                    cell.replace(Regex("(?:каб(?:инет)?\\.?|ауд(?:итория)?\\.?)\\s*[\\w/-]+", RegexOption.IGNORE_CASE), "")
+                )
+                if (finalSubject.length >= 2 && !isNoise(finalSubject) &&
+                    result[day].orEmpty().none {
+                        it.subject.equals(finalSubject, true) && it.start == start && it.end == end
+                    }) {
+                    result[day]?.add(Lesson(finalSubject, start, end, cabinet))
+                }
             }
         }
         return result.mapValues { (_, lessons) ->
