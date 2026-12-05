@@ -1013,9 +1013,9 @@ class MainActivity:Activity() {
 
  private fun showLessonEditor(parsed:Map<Int,List<Lesson>>,title:String) {
   val dayNames=listOf("Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье")
-  val preview=buildString {
-   parsed.toSortedMap().forEach { (day,lessons) ->
-    append(dayNames[day-1]).append("\n")
+  fun formatLessons(values:Map<Int,List<Lesson>>):String = buildString {
+   values.toSortedMap().forEach { (day,lessons) ->
+    append(dayNames.getOrElse(day-1){"День $day"}).append("\n")
     lessons.forEachIndexed { index,lesson ->
      append(index+1).append(". ")
      if(lesson.start.isNotBlank()) append(lesson.start).append("–").append(lesson.end).append("  ")
@@ -1026,38 +1026,100 @@ class MainActivity:Activity() {
     append("\n")
    }
   }.trim()
-  val editor=EditText(this).apply {
-   setText(preview)
+
+  val originalText=formatLessons(parsed)
+  val totalLessons=parsed.values.sumOf { it.size }
+  val summary=TextView(this).apply {
+   text="Распознано: ${parsed.size} дней · $totalLessons занятий"
+   setTextColor(0xFFB7A7FF.toInt())
+   textSize=13f
+   setPadding(dp(16),dp(10),dp(16),dp(8))
+  }
+  val preview=TextView(this).apply {
+   text=originalText
    setTextColor(Color.WHITE)
-   setHintTextColor(0xFF8993AA.toInt())
-   textSize=15f
-   minLines=8
-   maxLines=22
-   inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+   textSize=16f
+   setPadding(dp(16),dp(8),dp(16),dp(16))
+   setTextIsSelectable(true)
    gravity=Gravity.TOP or Gravity.START
-   setPadding(dp(14),dp(12),dp(14),dp(12))
-   background=glassBackground(0x33FFFFFF,14f)
+   setLineSpacing(dp(2).toFloat(),1f)
   }
   val scroll=ScrollView(this).apply {
-   setPadding(dp(12),dp(4),dp(12),dp(4))
-   addView(editor)
+   isFillViewport=true
+   setPadding(dp(4),dp(2),dp(4),dp(2))
+   addView(preview,ScrollView.LayoutParams(-1,-2))
+   background=glassBackground(0x33FFFFFF,14f)
   }
+  val content=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   addView(summary,LinearLayout.LayoutParams(-1,-2))
+   addView(scroll,LinearLayout.LayoutParams(-1,-2))
+  }
+
+  var editor:EditText?=null
+  var editing=false
   val dialog=AlertDialog.Builder(this).setTitle(title)
-   .setView(scroll)
+   .setView(content)
    .setNegativeButton("Отмена",null)
+   .setNeutralButton("Изменить",null)
    .setPositiveButton("Сохранить",null)
    .create()
+
   dialog.setOnShowListener {
+   scroll.post { scroll.scrollTo(0,0) }
+
+   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+    if(!editing) {
+     val field=EditText(this).apply {
+      setText(originalText)
+      setTextColor(Color.WHITE)
+      setHintTextColor(0xFF8993AA.toInt())
+      textSize=16f
+      inputType=android.text.InputType.TYPE_CLASS_TEXT or
+       android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+       android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+      gravity=Gravity.TOP or Gravity.START
+      setPadding(dp(16),dp(8),dp(16),dp(16))
+      background=glassBackground(0x33FFFFFF,14f)
+     }
+     editor=field
+     scroll.removeAllViews()
+     scroll.addView(field,ScrollView.LayoutParams(-1,-2))
+     field.setSelection(0)
+     scroll.post { scroll.scrollTo(0,0); field.scrollTo(0,0) }
+     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text="Предпросмотр"
+     editing=true
+    } else {
+     val text=editor?.text?.toString().orEmpty()
+     val field=TextView(this).apply {
+      this.text=text
+      setTextColor(Color.WHITE)
+      textSize=16f
+      setPadding(dp(16),dp(8),dp(16),dp(16))
+      setTextIsSelectable(true)
+      gravity=Gravity.TOP or Gravity.START
+      setLineSpacing(dp(2).toFloat(),1f)
+     }
+     scroll.removeAllViews()
+     scroll.addView(field,ScrollView.LayoutParams(-1,-2))
+     scroll.post { scroll.scrollTo(0,0) }
+     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text="Изменить"
+     editing=false
+    }
+   }
+
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-    val corrected=ScheduleTextParser.parseLessons(editor.text.toString())
+    val corrected=if(editing) {
+     ScheduleTextParser.parseLessons(editor?.text?.toString().orEmpty())
+    } else parsed
     if(corrected.isEmpty()) {
-     Toast.makeText(this,"Не удалось разобрать исправленный текст. Проверь названия дней.",Toast.LENGTH_LONG).show()
+     Toast.makeText(this,"Расписание пустое или не удалось прочитать дни. Ничего не сохранено.",Toast.LENGTH_LONG).show()
      return@setOnClickListener
     }
     corrected.forEach{(day,lessons)->data[day]=lessons.toMutableList()}
     persist()
     render()
-    Toast.makeText(this,"Расписание сохранено",Toast.LENGTH_LONG).show()
+    Toast.makeText(this,"Сохранено: ${corrected.size} дней, ${corrected.values.sumOf{it.size}} занятий",Toast.LENGTH_LONG).show()
     dialog.dismiss()
    }
   }
