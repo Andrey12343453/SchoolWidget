@@ -155,14 +155,20 @@ object ScheduleTextParser {
                 word.text.any { it.isLetter() } &&
                 word.widthForParser() >= word.height * 0.42f
         }
-        val anchors = collapseDayAnchors(
+        val observedAnchors = collapseDayAnchors(
             dayWords.mapNotNull { word ->
                 val day = findDay(word.text) ?: return@mapNotNull null
                 day to word.centerY
             },
             page.imageHeight
         )
-        if (anchors.size < 3) return emptyList()
+        if (observedAnchors.size < 3) return emptyList()
+        // The schedule has five weekday bands even when OCR misses one or two
+        // short labels in the left gutter. Infer their row centers from the
+        // observed weekday positions; never infer subjects for empty cells.
+        val anchors = inferOrderedDayAnchors(
+            observedAnchors, expectedDays = 5, imageHeight = page.imageHeight
+        ).ifEmpty { observedAnchors }
         val dayGutterRight = dayWords.filter { findDay(it.text) != null }
             .maxOfOrNull { it.right.toFloat() } ?: return emptyList()
 
@@ -313,8 +319,11 @@ object ScheduleTextParser {
             val day = findDay(word.text) ?: return@mapNotNull null
             day to word.centerY
         }
-        val anchors = collapseDayAnchors(directDays, page.imageHeight)
-        if (anchors.size < 3) return emptyMap()
+        val observedAnchors = collapseDayAnchors(directDays, page.imageHeight)
+        if (observedAnchors.size < 3) return emptyMap()
+        val anchors = inferOrderedDayAnchors(
+            observedAnchors, expectedDays = 5, imageHeight = page.imageHeight
+        ).ifEmpty { observedAnchors }
 
         val dayGutterRight = dayWords.filter { word -> findDay(word.text) != null }
             .maxOfOrNull { it.right.toFloat() } ?: return emptyMap()
