@@ -592,6 +592,9 @@ class MainActivity:Activity() {
   if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    importBackupFrom(uri)
+  } else if((requestCode==OCR_SCHEDULE_REQUEST || requestCode==OCR_BELLS_REQUEST) && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   recognizeSchedulePhoto(uri,requestCode)
   } else if(requestCode==BACKUP_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    try {
@@ -916,6 +919,88 @@ class MainActivity:Activity() {
 
  private val BACKUP_REQUEST=7315
  private val IMPORT_REQUEST=7316
+ private val OCR_SCHEDULE_REQUEST=7317
+ private val OCR_BELLS_REQUEST=7318
+
+ private fun chooseOcrImage(requestCode:Int) {
+  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+   addCategory(Intent.CATEGORY_OPENABLE)
+   type="image/*"
+   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  try { startActivityForResult(intent,requestCode) }
+  catch(_:Exception) { Toast.makeText(this,"Не удалось открыть выбор изображения",Toast.LENGTH_SHORT).show() }
+ }
+
+ private fun recognizeSchedulePhoto(uri:Uri,requestCode:Int) {
+  val progress=ProgressDialog(this).apply {
+   setTitle("Распознавание")
+   setMessage("Читаем фото на телефоне. Изображение не отправляется в интернет…")
+   setCancelable(false)
+   show()
+  }
+  Thread {
+   val result=try { Result.success(ScheduleOcr.recognize(this,uri)) }
+    catch(e:Exception) { Result.failure<String>(e) }
+   runOnUiThread {
+    progress.dismiss()
+    result.onSuccess { text ->
+     if(requestCode==OCR_SCHEDULE_REQUEST) showRecognizedLessons(text) else showRecognizedBells(text)
+    }.onFailure { error ->
+     AlertDialog.Builder(this).setTitle("Не удалось распознать фото")
+      .setMessage(error.message ?: "Попробуй другое, более чёткое фото.")
+      .setPositiveButton("Понятно",null).show()
+    }
+   }
+  }.start()
+ }
+
+ private fun showRecognizedLessons(text:String) {
+  val parsed=ScheduleTextParser.parseLessons(text)
+  if(parsed.isEmpty()) {
+   AlertDialog.Builder(this).setTitle("Не получилось найти расписание")
+    .setMessage("Попробуй фото, где хорошо видны дни и названия занятий.\n\nРаспознанный текст:\n"+text.take(3000))
+    .setPositiveButton("Понятно",null).show()
+   return
+  }
+  val dayNames=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
+  val preview=parsed.entries.sortedBy{it.key}.joinToString("\n\n") { entry ->
+   dayNames[entry.key-1]+":\n"+entry.value.joinToString("\n"){ lesson ->
+    (if(lesson.start.isNotBlank()) lesson.start+"–"+lesson.end+"  " else "")+lesson.subject+
+     (if(lesson.cabinet.isNotBlank()) " · "+lesson.cabinet else "")
+   }
+  }
+  AlertDialog.Builder(this).setTitle("Проверь распознанное расписание")
+   .setMessage(preview+"\n\nБудут заменены только дни, которые удалось распознать.")
+   .setNegativeButton("Отмена",null)
+   .setPositiveButton("Сохранить"){_,_->
+    parsed.forEach{(day,lessons)->data[day]=lessons.toMutableList()}
+    persist()
+    render()
+    Toast.makeText(this,"Расписание добавлено",Toast.LENGTH_LONG).show()
+   }.show()
+ }
+
+ private fun showRecognizedBells(text:String) {
+  val parsed=ScheduleTextParser.parseBellTimes(text)
+  if(parsed.isEmpty()) {
+   AlertDialog.Builder(this).setTitle("Не найдены интервалы звонков")
+    .setMessage("На фото не удалось найти время в формате 08:30–10:00.\n\nРаспознанный текст:\n"+text.take(2500))
+    .setPositiveButton("Понятно",null).show()
+   return
+  }
+  val formatted=parsed.mapIndexed{i,pair->"\${i+1} пара: \${pair.first}–\${pair.second}"}.joinToString("\n")
+  val choices=arrayOf("Будни · понедельник–пятница","Суббота")
+  AlertDialog.Builder(this).setTitle("Куда сохранить звонки?")
+   .setMessage(formatted)
+   .setItems(choices){_,which->
+    val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
+    val key=if(which==1) "saturday_bells" else "weekday_bells"
+    prefs.edit().putString(key,formatted).apply()
+    Toast.makeText(this,if(which==1) "Звонки для субботы сохранены" else "Звонки для будней сохранены",Toast.LENGTH_LONG).show()
+   }
+   .setNegativeButton("Отмена",null).show()
+ }
  private fun openSourceCode() {
   try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Andrey12343453/SchoolWidget"))) }
   catch(_:Exception) { Toast.makeText(this,"Не удалось открыть GitHub",Toast.LENGTH_SHORT).show() }
