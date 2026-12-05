@@ -108,13 +108,16 @@ object ScheduleOcr {
                 val auto = TessBaseAPI.PageSegMode.PSM_AUTO
                 val sparse = TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
                 val column = TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN
+                val block = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
 
                 attempt(bitmap, auto)
                 attempt(bitmap, sparse)
                 attempt(bitmap, column)
+                attempt(bitmap, block)
                 if (adaptive != null) {
                     attempt(adaptive, auto)
                     attempt(adaptive, sparse)
+                    attempt(adaptive, block)
                 }
 
                 // Try rotated copies only when the straight-page passes do not
@@ -141,7 +144,17 @@ object ScheduleOcr {
                     }
                 }
 
-                return best ?: throw IllegalStateException("На фото не найден читаемый текст. Попробуй сделать снимок ближе и ровнее.")
+                var selected = best ?: throw IllegalStateException("На фото не найден читаемый текст. Попробуй сделать снимок ближе и ровнее.")
+                // Some schools print weekday names vertically in the narrow left
+                // column. Read that strip separately after rotating it; do not rotate
+                // the entire timetable and lose the horizontal subject rows.
+                if (!forBells && selected.imageWidth == bitmap.width && selected.imageHeight == bitmap.height) {
+                    val verticalDays = extractVerticalDayWords(api, bitmap)
+                    if (verticalDays.isNotEmpty()) {
+                        selected = selected.copy(words = selected.words + verticalDays)
+                    }
+                }
+                return selected
             } finally {
                 api.recycle()
             }
@@ -202,7 +215,8 @@ object ScheduleOcr {
         ).findAll(text).count()
         val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""", RegexOption.IGNORE_CASE)
             .findAll(text).count()
-        return confidence + dayCount * 55 + classCount * 45 + russianWords * 2 + numberedLines * 5
+        val gradeTokens = countGradeHeaderWords(page)
+        return confidence + dayCount * 55 + (classCount + gradeTokens) * 45 + russianWords * 2 + numberedLines * 5
     }
 
     private fun isGoodEnough(page: OcrPage, forBells: Boolean): Boolean {
@@ -212,8 +226,153 @@ object ScheduleOcr {
             """понедел|вторник|среда|четверг|пятниц|суббот|(^|\W)(пн|вт|ср|чт|пт|сб)(?=\W|$)"""
         ).findAll(text).count()
         val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""").findAll(text).count()
+        val gradeTokens = countGradeHeaderWords(page)
         val russianWords = Regex("[а-яё]{3,}", RegexOption.IGNORE_CASE).findAll(text).count()
-        return dayCount >= 4 || (classCount >= 2 && russianWords >= 18)
+        return dayCount >= 4 || (classCount + gradeTokens >= 3 && russianWords >= 18)
+    }
+
+    private fun countGradeHeaderWords(page: OcrPage): Int {
+        return page.words.count { word ->
+            word.centerY < page.imageHeight * 0.24f &&
+                word.text.filter { it.isDigit() }.toIntOrNull() in 5..11
+        }
+    }
+
+    private fun extractVerticalDayWords(api: TessBaseAPI, source: Bitmap): List<OcrWord> {
+        val cropLeft = (source.width * 0.07f).toInt().coerceAtLeast(0)
+        val cropRight = (source.width * 0.25f).toInt().coerceAtMost(source.width)
+        val cropTop = (source.height * 0.13f).toInt().coerceAtLeast(0)
+        val cropBottom = (source.height * 0.96f).toInt().coerceAtMost(source.height)
+        val cropWidth = cropRight - cropLeft
+        val cropHeight = cropBottom - cropTop
+        if (cropWidth < 16 || cropHeight < 120) return emptyList()
+
+        val crop = try {
+            Bitmap.createBitmap(source, cropLeft, cropTop, cropWidth, cropHeight)
+        } catch (_: Exception) {
+            return emptyList()
+        }
+
+        val found = mutableListOf<OcrWord>()
+        try {
+            for (degrees in listOf(90f, 270f)) {
+                val rotated = rotateBitmap(crop, degrees)
+                val scaled = try {
+                    Bitmap.createScaledBitmap(rotated, rotated.width * 2, rotated.height * 2, true)
+                } catch (_: Exception) {
+                    rotated
+                }
+                try {
+                    for (mode in listOf(
+                        TessBaseAPI.PageSegMode.PSM_AUTO,
+                        TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
+                    )) {
+                        try {
+                            api.setPageSegMode(mode)
+                            api.setImage(scaled)
+                            api.getUTF8Text()
+                            val words = readWords(api)
+                            val rows = mutableListOf<MutableList<OcrWord>>()
+                            words.sortedBy { it.centerY }.forEach { word ->
+                                val target = rows.lastOrNull { row ->
+                                    val rowTop = row.minOf { it.top }
+                                    val rowBottom = row.maxOf { it.bottom }
+                                    val rowHeight = (rowBottom - rowTop).coerceAtLeast(1)
+                                    val overlap = minOf(rowBottom, word.bottom) - maxOf(rowTop, word.top)
+                                    overlap > minOf(rowHeight, word.height) * 0.25f ||
+                                        kotlin.math.abs((rowTop + rowBottom) / 2f - word.centerY) <
+                                        maxOf(5f, minOf(rowHeight, word.height) * 0.45f)
+                                }
+                                if (target == null) rows.add(mutableListOf(word)) else target.add(word)
+                            }
+
+                            rows.forEach { row ->
+                                val rowWords = row.sortedBy { it.left }
+                                val raw = rowWords.joinToString("") { it.text }
+                                val canonical = canonicalWeekday(raw) ?: return@forEach
+                                val minX = rowWords.minOf { it.left }
+                                val maxX = rowWords.maxOf { it.right }
+                                val minY = rowWords.minOf { it.top }
+                                val maxY = rowWords.maxOf { it.bottom }
+                                val scale = 2f
+                                val original = if (degrees == 90f) {
+                                    val x = cropLeft + ((minY + maxY) / 2f) / scale
+                                    val top = cropTop + cropHeight - maxX / scale
+                                    val bottom = cropTop + cropHeight - minX / scale
+                                    OcrWord(canonical, (x - 3).toInt(), top.toInt(), (x + 3).toInt(), bottom.toInt(),
+                                        rowWords.map { it.confidence }.average().toFloat())
+                                } else {
+                                    val x = cropLeft + cropWidth - ((minY + maxY) / 2f) / scale
+                                    val top = cropTop + minX / scale
+                                    val bottom = cropTop + maxX / scale
+                                    OcrWord(canonical, (x - 3).toInt(), top.toInt(), (x + 3).toInt(), bottom.toInt(),
+                                        rowWords.map { it.confidence }.average().toFloat())
+                                }
+                                if (found.none { it.text == canonical && kotlin.math.abs(it.centerY - original.centerY) < source.height * 0.025f }) {
+                                    found.add(original)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // Try the next segmentation mode/orientation.
+                        } finally {
+                            try { api.clear() } catch (_: Exception) {}
+                        }
+                        if (found.map { it.text }.distinct().size >= 4) break
+                    }
+                } finally {
+                    if (scaled !== rotated) scaled.recycle()
+                    if (rotated !== crop) rotated.recycle()
+                }
+                if (found.map { it.text }.distinct().size >= 4) break
+            }
+        } finally {
+            crop.recycle()
+        }
+        return found.sortedBy { it.centerY }
+    }
+
+    private fun canonicalWeekday(raw: String): String? {
+        val value = raw.lowercase().replace('ё', 'е').filter { it in 'а'..'я' }
+        if (value.isBlank()) return null
+        val exact = mapOf(
+            "пн" to "пн", "вт" to "вт", "ср" to "ср", "чт" to "чт",
+            "пт" to "пт", "сб" to "сб", "вс" to "вс"
+        )
+        exact[value]?.let { return it }
+        val prefixes = listOf(
+            "понед" to "пн", "позел" to "пн", "поне" to "пн",
+            "втор" to "вт", "сред" to "ср", "четвер" to "чт",
+            "чеевер" to "чт", "пятниц" to "пт", "суббот" to "сб",
+            "воскрес" to "вс"
+        )
+        prefixes.firstOrNull { value.startsWith(it.first) }?.let { return it.second }
+        val full = listOf(
+            "понедельник" to "пн", "вторник" to "вт", "среда" to "ср",
+            "четверг" to "чт", "пятница" to "пт", "суббота" to "сб",
+            "воскресенье" to "вс"
+        )
+        val closest = full.map { it.first to editDistance(value, it.first) }.minByOrNull { it.second }
+            ?: return null
+        val maxDistance = if (value.length >= 9) 4 else if (value.length >= 6) 2 else 0
+        return if (closest.second <= maxDistance) full.first { it.first == closest.first }.second else null
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        val previous = IntArray(b.length + 1) { it }
+        val current = IntArray(b.length + 1)
+        for (i in a.indices) {
+            current[0] = i + 1
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + cost
+                )
+            }
+            for (j in previous.indices) previous[j] = current[j]
+        }
+        return previous[b.length]
     }
 
     private fun downloadModel(): ByteArray {
