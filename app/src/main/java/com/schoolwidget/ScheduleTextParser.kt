@@ -264,6 +264,11 @@ object ScheduleTextParser {
      * small teacher/room captions under the subject are discarded by font size.
      */
     fun parseDayRowGrid(page: OcrPage): Map<Int, List<Lesson>> {
+        if (page.cellTexts.isNotEmpty()) {
+            return page.cellTexts.mapValues { (_, subjects) ->
+                subjects.map { subject -> Lesson(subject, "", "", "") }
+            }.filterValues { it.isNotEmpty() }
+        }
         if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
         val lines = groupWordsIntoLines(page.words)
         if (lines.isEmpty()) return emptyMap()
