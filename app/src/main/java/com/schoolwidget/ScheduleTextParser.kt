@@ -253,8 +253,8 @@ object ScheduleTextParser {
                 val mainLineHeight = lineHeights.lastOrNull() ?: return@forEachIndexed
                 val subjectParts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
                     val mainWords = line.words.filter { word ->
-                        word.height >= mainLineHeight * 0.52f &&
-                            word.confidence >= 8f &&
+                        word.height >= mainLineHeight * 0.46f &&
+                            word.confidence >= 5f &&
                             word.text.any { it.isLetter() }
                     }
                     if (mainWords.isEmpty()) null else mainWords.sortedBy { it.left }
@@ -503,17 +503,12 @@ object ScheduleTextParser {
                 val left = xBoundaries[classIndex]
                 val right = xBoundaries[classIndex + 1]
 
-                val subjects = lines.asSequence()
-                    .filter { it.centerY >= top && it.centerY < bottom && it.centerY > page.imageHeight * 0.18f }
-                    .mapNotNull { line ->
-                        val cellWords = line.words.filter { it.centerX >= left && it.centerX < right }
-                        if (cellWords.isEmpty()) null
-                        else cellWords.sortedBy { it.left }.joinToString(" ") { it.text }
-                    }
-                    .flatMap { splitNumberedItems(it).asSequence() }
+                val cellText = extractCellSubject(
+                    page.words, left, right, top, bottom, page.imageHeight
+                )
+                val subjects = splitNumberedItems(cellText)
                     .map { cleanSubject(it) }
                     .filter { it.length >= 2 && !isNoise(it) && !looksLikeHeader(it) }
-                    .toList()
 
                 val target = dayMap[day]!!
                 subjects.forEach { subject ->
@@ -576,25 +571,19 @@ object ScheduleTextParser {
                 else (centerY + nextCenter) / 2f
 
             val lessons = mutableListOf<Lesson>()
-            lines.asSequence()
-                .filter { it.centerY >= top && it.centerY < bottom }
-                .mapNotNull { line ->
-                    val content = line.words.filter {
-                        it.centerX >= contentStart && findDay(it.text) == null
-                    }
-                    if (content.isEmpty()) null else content.sortedBy { it.left }.joinToString(" ") { it.text }
+            val cellText = extractCellSubject(
+                page.words, contentStart, page.imageWidth.toFloat(), top, bottom, page.imageHeight
+            )
+            splitNumberedItems(cellText).forEach { raw ->
+                val normalized = raw.replace(Regex("""^\\s*\\d{1,2}\\s*[.)]?\\s*"""), "").trim()
+                val roomMatch = Regex("""\\s+(\\d{3,4})$""").find(normalized)
+                val room = roomMatch?.groupValues?.getOrNull(1).orEmpty()
+                val subject = cleanSubject(if (roomMatch != null) normalized.removeRange(roomMatch.range) else normalized)
+                if (subject.length >= 2 && !isNoise(subject) && !looksLikeHeader(subject) &&
+                    lessons.none { it.subject.equals(subject, true) && it.cabinet == room }) {
+                    lessons.add(Lesson(subject, "", "", room))
                 }
-                .flatMap { splitNumberedItems(it).asSequence() }
-                .forEach { raw ->
-                    val normalized = raw.replace(Regex("""^\s*\d{1,2}\s*[.)]?\s*"""), "").trim()
-                    val roomMatch = Regex("""\s+(\d{3,4})$""").find(normalized)
-                    val room = roomMatch?.groupValues?.getOrNull(1).orEmpty()
-                    val subject = cleanSubject(if (roomMatch != null) normalized.removeRange(roomMatch.range) else normalized)
-                    if (subject.length >= 2 && !isNoise(subject) && !looksLikeHeader(subject) &&
-                        lessons.none { it.subject.equals(subject, true) && it.cabinet == room }) {
-                        lessons.add(Lesson(subject, "", "", room))
-                    }
-                }
+            }
             if (lessons.isNotEmpty()) result[day] = lessons
         }
         return result.filterValues { it.isNotEmpty() }
