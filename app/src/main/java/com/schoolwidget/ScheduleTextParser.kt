@@ -133,6 +133,129 @@ object ScheduleTextParser {
     }
 
     /**
+     * Parses tables where weekdays are horizontal row headers and lesson numbers
+     * are column headers. Every subject is read from its own rectangular cell;
+     * small teacher/room captions under the subject are discarded by font size.
+     */
+    fun parseDayRowGrid(page: OcrPage): Map<Int, List<Lesson>> {
+        if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
+        val lines = groupWordsIntoLines(page.words)
+        if (lines.isEmpty()) return emptyMap()
+
+        val leftLimit = page.imageWidth * 0.24f
+        val dayWords = page.words.filter { word ->
+            word.centerX < leftLimit && word.centerY > page.imageHeight * 0.12f &&
+                word.centerY < page.imageHeight * 0.97f &&
+                word.text.any { it.isLetter() } &&
+                word.widthForParser() >= word.height * 0.42f
+        }
+        val directDays = dayWords.mapNotNull { word ->
+            val day = findDay(word.text) ?: return@mapNotNull null
+            day to word.centerY
+        }
+        val anchors = collapseDayAnchors(directDays, page.imageHeight)
+        if (anchors.size < 3) return emptyMap()
+
+        val dayGutterRight = dayWords.filter { word -> findDay(word.text) != null }
+            .maxOfOrNull { it.right.toFloat() } ?: return emptyMap()
+        val topDayY = anchors.minOf { it.second }
+        val headerTokens = page.words.mapNotNull { word ->
+            if (word.centerY >= topDayY - page.imageHeight * 0.025f) return@mapNotNull null
+            if (word.centerX <= dayGutterRight) return@mapNotNull null
+            val value = word.text.trim().trim('.', ',', ':', ';', '#').filter { it.isDigit() }
+            val number = value.toIntOrNull() ?: return@mapNotNull null
+            if (number !in 1..16 || word.text.any { it.isLetter() }) return@mapNotNull null
+            number to word
+        }
+        if (headerTokens.size < 3) return emptyMap()
+
+        // Select the densest horizontal row of lesson-number headings, not title
+        // numbers (such as group 76) elsewhere on the page.
+        val headerRows = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
+        headerTokens.sortedBy { it.second.centerY }.forEach { token ->
+            val target = headerRows.lastOrNull { row ->
+                kotlin.math.abs(row.map { it.second.centerY }.average().toFloat() - token.second.centerY) < page.imageHeight * 0.025f
+            }
+            if (target == null) headerRows.add(mutableListOf(token)) else target.add(token)
+        }
+        val numberRow = headerRows.map { row -> row.distinctBy { it.first }.sortedBy { it.second.left } }
+            .filter { it.size >= 3 }
+            .maxByOrNull { row -> row.size * 100 + row.map { it.first }.distinct().size }
+            ?: return emptyMap()
+        val headings = numberRow.distinctBy { it.first }.sortedBy { it.first }
+        if (headings.size < 3) return emptyMap()
+        val headingNumbers = headings.map { it.first }
+        if (headingNumbers.zipWithNext().any { (a, b) -> b <= a }) return emptyMap()
+
+        val centers = headings.map { it.second.centerX }.sorted()
+        val gaps = centers.zipWithNext { a, b -> b - a }.filter { it > page.imageWidth * 0.025f }
+        if (gaps.isEmpty()) return emptyMap()
+        val typicalGap = gaps.sorted().let { it[it.size / 2] }
+        if (typicalGap < page.imageWidth * 0.035f) return emptyMap()
+
+        val xBounds = mutableListOf<Float>()
+        xBounds.add(maxOf(dayGutterRight + page.imageWidth * 0.008f, centers.first() - typicalGap * 0.52f))
+        for (index in 1 until centers.size) {
+            xBounds.add((centers[index - 1] + centers[index]) / 2f)
+        }
+        xBounds.add(minOf(page.imageWidth.toFloat(), centers.last() + typicalGap * 0.52f))
+
+        val sortedAnchors = anchors.sortedBy { it.second }
+        val result = mutableMapOf<Int, MutableList<Lesson>>()
+        sortedAnchors.forEachIndexed { dayIndex, (day, centerY) ->
+            val previous = sortedAnchors.getOrNull(dayIndex - 1)?.second
+            val next = sortedAnchors.getOrNull(dayIndex + 1)?.second
+            val averageGap = when {
+                previous != null && next != null -> ((centerY - previous) + (next - centerY)) / 2f
+                next != null -> next - centerY
+                previous != null -> centerY - previous
+                else -> page.imageHeight / 5f
+            }.coerceAtLeast(page.imageHeight * 0.07f)
+            val top = if (previous == null) (centerY - averageGap * 0.52f).coerceAtLeast(0f)
+                else (previous + centerY) / 2f
+            val bottom = if (next == null) (centerY + averageGap * 0.52f).coerceAtMost(page.imageHeight.toFloat())
+                else (centerY + next) / 2f
+
+            val lessons = mutableListOf<Lesson>()
+            headings.forEachIndexed { columnIndex, heading ->
+                val left = xBounds[columnIndex]
+                val right = xBounds[columnIndex + 1]
+                val cellLines = lines.filter { line ->
+                    line.centerY in top..bottom && line.centerX >= left && line.centerX < right
+                }
+                if (cellLines.isEmpty()) return@forEachIndexed
+
+                val mainLineHeight = cellLines.maxOfOrNull { line ->
+                    line.words.map { it.height.toFloat() }.sorted().let { it[it.size / 2] }
+                } ?: return@forEachIndexed
+                val subjectParts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
+                    val cellWords = line.words.filter { word ->
+                        word.centerX >= left && word.centerX < right &&
+                            word.height >= mainLineHeight * 0.48f &&
+                            word.confidence >= 8f
+                    }
+                    if (cellWords.isEmpty()) null else cellWords.sortedBy { it.left }
+                        .joinToString(" ") { it.text }
+                }
+                val subject = cleanSubject(subjectParts.joinToString(" "))
+                if (subject.length >= 2 && !isNoise(subject) && !looksLikeHeader(subject) &&
+                    !subject.matches(Regex("""[0-9.,:/ -]+"""))) {
+                    lessons.add(Lesson(subject, "", "", ""))
+                }
+            }
+            if (lessons.isNotEmpty()) result[day] = lessons
+        }
+
+        val parsed = result.filterValues { it.isNotEmpty() }
+        val total = parsed.values.sumOf { it.size }
+        // Reject accidental grids where the selected numeric row was not really
+        // the lesson header; the list parser can still try those documents.
+        return if (parsed.size >= 3 && total >= 5) parsed else emptyMap()
+    }
+
+    private fun OcrWord.widthForParser(): Int = (right - left).coerceAtLeast(1)
+
+    /**
      * Reads multi-class school timetables by word coordinates. The class headers
      * define the column centers; weekday labels in the left margin define row bands.
      * If the image is not this kind of grid, the caller should use parseLessons().
