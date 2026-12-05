@@ -1,5 +1,12 @@
 package com.schoolwidget
 
+data class BellScheduleSections(
+    val weekdays: List<Pair<String, String>>,
+    val saturday: List<Pair<String, String>>,
+    val hasSaturdayHeader: Boolean,
+    val hasWeekdayHeader: Boolean
+)
+
 object ScheduleTextParser {
     private val timeRange = Regex("(?<!\\d)([01]?\\d|2[0-3])[:.]([0-5]\\d)\\s*[-–—]\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)(?!\\d)")
     private val dayPatterns = listOf(
@@ -11,6 +18,33 @@ object ScheduleTextParser {
         Regex("(^|[^А-Яа-яЁё])(?:суббота|сб)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE),
         Regex("(^|[^А-Яа-яЁё])(?:воскресенье|вс)(?=$|[^А-Яа-яЁё])", RegexOption.IGNORE_CASE)
     )
+
+    fun parseBellScheduleSections(text: String): BellScheduleSections {
+        val lines = text.lines()
+        val saturdayHeader = Regex("суббот", RegexOption.IGNORE_CASE)
+        val weekdayHeader = Regex("будн|понедельник|пятниц", RegexOption.IGNORE_CASE)
+        val saturdayIndex = lines.indexOfFirst { saturdayHeader.containsMatchIn(it) }
+        val weekdayIndex = lines.indexOfFirst { weekdayHeader.containsMatchIn(it) }
+
+        if (saturdayIndex >= 0) {
+            val weekdayText = lines.take(saturdayIndex).joinToString("\n")
+            val saturdayText = lines.drop(saturdayIndex + 1).joinToString("\n")
+            return BellScheduleSections(
+                weekdays = parseBellTimes(weekdayText),
+                saturday = parseBellTimes(saturdayText),
+                hasSaturdayHeader = true,
+                hasWeekdayHeader = weekdayIndex >= 0 || parseBellTimes(weekdayText).isNotEmpty()
+            )
+        }
+
+        val all = parseBellTimes(text)
+        return BellScheduleSections(
+            weekdays = if (saturdayHeader.containsMatchIn(text)) emptyList() else all,
+            saturday = if (saturdayHeader.containsMatchIn(text)) all else emptyList(),
+            hasSaturdayHeader = saturdayHeader.containsMatchIn(text),
+            hasWeekdayHeader = weekdayIndex >= 0
+        )
+    }
 
     fun parseBellTimes(text: String): List<Pair<String, String>> {
         val result = mutableListOf<Pair<String, String>>()
