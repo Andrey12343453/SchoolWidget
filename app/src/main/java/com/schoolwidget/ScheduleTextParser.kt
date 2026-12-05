@@ -220,21 +220,29 @@ object ScheduleTextParser {
             headings.forEachIndexed { columnIndex, heading ->
                 val left = xBounds[columnIndex]
                 val right = xBounds[columnIndex + 1]
-                val cellLines = lines.filter { line ->
-                    line.centerY in top..bottom && line.centerX >= left && line.centerX < right
+                // Filter words into the cell BEFORE grouping lines. Tesseract may
+                // return one text line stretching across several adjacent cells;
+                // selecting by the whole line's center would drop most subjects.
+                val cellWords = page.words.filter { word ->
+                    word.centerY >= top && word.centerY < bottom &&
+                        word.centerX >= left && word.centerX < right &&
+                        word.centerY > page.imageHeight * 0.18f
                 }
+                if (cellWords.isEmpty()) return@forEachIndexed
+                val cellLines = groupWordsIntoLines(cellWords)
                 if (cellLines.isEmpty()) return@forEachIndexed
 
-                val mainLineHeight = cellLines.maxOfOrNull { line ->
+                val lineHeights = cellLines.map { line ->
                     line.words.map { it.height.toFloat() }.sorted().let { it[it.size / 2] }
-                } ?: return@forEachIndexed
+                }.sorted()
+                val mainLineHeight = lineHeights.lastOrNull() ?: return@forEachIndexed
                 val subjectParts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
-                    val cellWords = line.words.filter { word ->
-                        word.centerX >= left && word.centerX < right &&
-                            word.height >= mainLineHeight * 0.48f &&
-                            word.confidence >= 8f
+                    val mainWords = line.words.filter { word ->
+                        word.height >= mainLineHeight * 0.52f &&
+                            word.confidence >= 8f &&
+                            word.text.any { it.isLetter() }
                     }
-                    if (cellWords.isEmpty()) null else cellWords.sortedBy { it.left }
+                    if (mainWords.isEmpty()) null else mainWords.sortedBy { it.left }
                         .joinToString(" ") { it.text }
                 }
                 val subject = cleanSubject(subjectParts.joinToString(" "))
