@@ -288,9 +288,18 @@ object ScheduleTextParser {
      */
     fun parseSingleGroupTable(page: OcrPage): Map<Int, List<Lesson>> {
         if (page.words.size < 12 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
-        val dayWords = page.words.filter { word -> word.centerX < page.imageWidth * 0.32f }
+        // Do not mistake the first class column of a multi-class school grid
+        // for the lesson column of a single-group college timetable.
+        val possibleGradeHeaders = page.words.count { word ->
+            word.centerY < page.imageHeight * 0.24f &&
+                word.text.filter { it.isDigit() }.toIntOrNull() in 5..11
+        }
+        if (possibleGradeHeaders >= 2) return emptyMap()
+
+        val gutterLimit = page.imageWidth * 0.22f
+        val dayWords = page.words.filter { word -> word.centerX < gutterLimit }
         val rawAnchors = findVerticalDayAnchors(
-            dayWords, page.imageWidth, page.imageHeight, page.imageWidth * 0.32f
+            dayWords, page.imageWidth, page.imageHeight, gutterLimit
         )
         val directAnchors = collapseDayAnchors(rawAnchors, page.imageHeight)
         val anchors = inferOrderedDayAnchors(directAnchors, expectedDays = 6, imageHeight = page.imageHeight)
@@ -298,9 +307,11 @@ object ScheduleTextParser {
         if (anchors.size < 3) return emptyMap()
 
         val lines = groupWordsIntoLines(page.words)
-        val dayColumnRight = dayWords.filter { findDay(it.text) != null || it.text.length <= 2 }
-            .maxOfOrNull { it.right } ?: return emptyMap()
-        val contentStart = dayColumnRight + page.imageWidth * 0.035f
+        val dayColumnRight = dayWords.filter { word ->
+            findDay(word.text) != null ||
+                (word.text.length == 1 && word.text.lowercase() in setOf("п", "н", "в", "т", "с", "р", "ч", "б"))
+        }.maxOfOrNull { it.right } ?: return emptyMap()
+        val contentStart = dayColumnRight + maxOf(3f, page.imageWidth * 0.012f)
         val result = mutableMapOf<Int, MutableList<Lesson>>()
 
         anchors.forEachIndexed { dayIndex, (day, centerY) ->
