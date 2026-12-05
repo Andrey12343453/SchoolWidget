@@ -943,17 +943,19 @@ class MainActivity:Activity() {
  private fun recognizeSchedulePhoto(uri:Uri,requestCode:Int) {
   val progress=ProgressDialog(this).apply {
    setTitle("Распознавание")
-   setMessage("Читаем фото на телефоне. Изображение не отправляется в интернет…")
+   setMessage("Улучшаем фото и распознаём русский текст на телефоне. Изображение не отправляется в интернет…")
    setCancelable(false)
    show()
   }
   Thread {
-   val result=try { Result.success(ScheduleOcr.recognize(this,uri)) }
-    catch(e:Exception) { Result.failure<String>(e) }
+   val forBells=requestCode==OCR_BELLS_REQUEST
+   val result=try { Result.success(ScheduleOcr.recognize(this,uri,forBells)) }
+    catch(e:Exception) { Result.failure<OcrPage>(e) }
    runOnUiThread {
     progress.dismiss()
-    result.onSuccess { text ->
-     if(requestCode==OCR_SCHEDULE_REQUEST) showRecognizedLessons(text) else showRecognizedBells(text)
+    result.onSuccess { page ->
+     if(requestCode==OCR_SCHEDULE_REQUEST) showRecognizedLessons(page)
+     else showRecognizedBells(page.text)
     }.onFailure { error ->
      AlertDialog.Builder(this).setTitle("Не удалось распознать фото")
       .setMessage(error.message ?: "Попробуй другое, более чёткое фото.")
@@ -963,33 +965,88 @@ class MainActivity:Activity() {
   }.start()
  }
 
- private fun showRecognizedLessons(text:String) {
-  val parsed=ScheduleTextParser.parseLessons(text)
+ private fun showRecognizedLessons(page:OcrPage) {
+  val gradeSchedules=ScheduleTextParser.parseGradeColumns(page)
+  if(gradeSchedules.isNotEmpty()) {
+   if(gradeSchedules.size==1) {
+    showLessonEditor(gradeSchedules.first().lessons,gradeSchedules.first().className)
+   } else {
+    val names=gradeSchedules.map{it.className}.toTypedArray()
+    AlertDialog.Builder(this).setTitle("В таблице несколько классов")
+     .setMessage("Выбери свой класс. В расписание попадёт только его столбец.")
+     .setItems(names){_,which->
+      val selected=gradeSchedules.getOrNull(which) ?: return@setItems
+      showLessonEditor(selected.lessons,selected.className)
+     }
+     .setNegativeButton("Отмена",null).show()
+   }
+   return
+  }
+
+  val parsed=ScheduleTextParser.parseLessons(page.text)
   if(parsed.isEmpty()) {
-   AlertDialog.Builder(this).setTitle("Не получилось найти расписание")
-    .setMessage("Попробуй фото, где хорошо видны дни и названия занятий.\n\nРаспознанный текст:\n"+text.take(3000))
+   AlertDialog.Builder(this).setTitle("Не получилось разобрать расписание")
+    .setMessage("Не удалось уверенно определить дни и отдельные предметы. Попробуй сфотографировать таблицу ровно, целиком и без бликов.\n\nРаспознанный текст для проверки:\n"+page.text.take(3000))
     .setPositiveButton("Понятно",null).show()
    return
   }
-  val dayNames=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
-  val preview=parsed.entries.sortedBy{it.key}.joinToString("\n\n") { entry ->
-   dayNames[entry.key-1]+":\n"+entry.value.joinToString("\n"){ lesson ->
-    (if(lesson.start.isNotBlank()) lesson.start+"–"+lesson.end+"  " else "")+lesson.subject+
-     (if(lesson.cabinet.isNotBlank()) " · "+lesson.cabinet else "")
-   }
-  }
-  AlertDialog.Builder(this).setTitle("Проверь распознанное расписание")
-   .setMessage(preview+"\n\nБудут заменены только дни, которые удалось распознать.")
-   .setNegativeButton("Отмена",null)
-   .setPositiveButton("Сохранить"){_,_->
-    parsed.forEach{(day,lessons)->data[day]=lessons.toMutableList()}
-    persist()
-    render()
-    Toast.makeText(this,"Расписание добавлено",Toast.LENGTH_LONG).show()
-   }.show()
+  showLessonEditor(parsed,"Проверь распознанное расписание")
  }
 
- private fun showRecognizedBells(text:String) {
+ private fun showLessonEditor(parsed:Map<Int,List<Lesson>>,title:String) {
+  val dayNames=listOf("Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье")
+  val preview=buildString {
+   parsed.toSortedMap().forEach { (day,lessons) ->
+    append(dayNames[day-1]).append("\n")
+    lessons.forEachIndexed { index,lesson ->
+     append(index+1).append(". ")
+     if(lesson.start.isNotBlank()) append(lesson.start).append("–").append(lesson.end).append("  ")
+     append(lesson.subject)
+     if(lesson.cabinet.isNotBlank()) append(" · ").append(lesson.cabinet)
+     append("\n")
+    }
+    append("\n")
+   }
+  }.trim()
+  val editor=EditText(this).apply {
+   setText(preview)
+   setTextColor(Color.WHITE)
+   setHintTextColor(0xFF8993AA.toInt())
+   textSize=15f
+   minLines=8
+   maxLines=22
+   inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+   gravity=Gravity.TOP or Gravity.START
+   setPadding(dp(14),dp(12),dp(14),dp(12))
+   background=glassBackground(0x33FFFFFF,14f)
+  }
+  val scroll=ScrollView(this).apply {
+   setPadding(dp(12),dp(4),dp(12),dp(4))
+   addView(editor,ScrollView.LayoutParams(-1,-2))
+  }
+  val dialog=AlertDialog.Builder(this).setTitle(title)
+   .setView(scroll)
+   .setNegativeButton("Отмена",null)
+   .setPositiveButton("Сохранить",null)
+   .create()
+  dialog.setOnShowListener {
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    val corrected=ScheduleTextParser.parseLessons(editor.text.toString())
+    if(corrected.isEmpty()) {
+     Toast.makeText(this,"Не удалось разобрать исправленный текст. Проверь названия дней.",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
+    corrected.forEach{(day,lessons)->data[day]=lessons.toMutableList()}
+    persist()
+    render()
+    Toast.makeText(this,"Расписание сохранено",Toast.LENGTH_LONG).show()
+    dialog.dismiss()
+   }
+  }
+  dialog.show()
+ }
+
+private fun showRecognizedBells(text:String) {
   val sections=ScheduleTextParser.parseBellScheduleSections(text)
   val weekdays=sections.weekdays
   val saturday=sections.saturday
