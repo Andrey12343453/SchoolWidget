@@ -296,13 +296,20 @@ object ScheduleOcr {
                 word.text.trim().trim('.', ':', ',').toIntOrNull() in 1..16
         }
         val gridBonus = if (gridDays >= 3 && gridLessons >= 3) gridDays * 55 + gridLessons * 16 else 0
+        val rowGrid = ScheduleTextParser.parseDayRowGrid(page)
+        val columnGrid = ScheduleTextParser.parseDayColumnGrid(page)
+        val layoutBonus = maxOf(
+            rowGrid.values.sumOf { it.size } * 24,
+            columnGrid.values.sumOf { it.size } * 24
+        )
         return confidence + dayCount * 55 + (classCount + gradeTokens) * 45 +
-            russianWords * 2 + numberedLines * 5 + gridBonus
+            russianWords * 2 + numberedLines * 5 + gridBonus + layoutBonus
     }
 
     private fun isGoodEnough(page: OcrPage, forBells: Boolean): Boolean {
         if (forBells) return ScheduleTextParser.parseBellTimes(page.text).size >= 4
-        if (ScheduleTextParser.parseDayRowGrid(page).isNotEmpty()) return true
+        if (ScheduleTextParser.parseDayRowGrid(page).isNotEmpty() ||
+            ScheduleTextParser.parseDayColumnGrid(page).isNotEmpty()) return true
         val text = page.text.lowercase()
         val dayCount = Regex(
             """понедел|вторник|среда|четверг|пятниц|суббот|(^|\W)(пн|вт|ср|чт|пт|сб)(?=\W|$)"""
