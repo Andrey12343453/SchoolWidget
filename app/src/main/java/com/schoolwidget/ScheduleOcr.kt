@@ -284,11 +284,25 @@ object ScheduleOcr {
         val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""", RegexOption.IGNORE_CASE)
             .findAll(text).count()
         val gradeTokens = countGradeHeaderWords(page)
-        return confidence + dayCount * 55 + (classCount + gradeTokens) * 45 + russianWords * 2 + numberedLines * 5
+        val gridDays = page.words.count { word ->
+            word.centerX < page.imageWidth * 0.24f &&
+                word.text.any { it.isLetter() } &&
+                word.text.length <= 14 &&
+                dayLabelNumber(word.text) != null
+        }
+        val gridLessons = page.words.count { word ->
+            word.centerY < page.imageHeight * 0.58f &&
+                word.centerX > page.imageWidth * 0.12f &&
+                word.text.trim().trim('.', ':', ',').toIntOrNull() in 1..16
+        }
+        val gridBonus = if (gridDays >= 3 && gridLessons >= 3) gridDays * 55 + gridLessons * 16 else 0
+        return confidence + dayCount * 55 + (classCount + gradeTokens) * 45 +
+            russianWords * 2 + numberedLines * 5 + gridBonus
     }
 
     private fun isGoodEnough(page: OcrPage, forBells: Boolean): Boolean {
         if (forBells) return ScheduleTextParser.parseBellTimes(page.text).size >= 4
+        if (ScheduleTextParser.parseDayRowGrid(page).isNotEmpty()) return true
         val text = page.text.lowercase()
         val dayCount = Regex(
             """понедел|вторник|среда|четверг|пятниц|суббот|(^|\W)(пн|вт|ср|чт|пт|сб)(?=\W|$)"""
@@ -297,6 +311,22 @@ object ScheduleOcr {
         val gradeTokens = countGradeHeaderWords(page)
         val russianWords = Regex("[а-яё]{3,}", RegexOption.IGNORE_CASE).findAll(text).count()
         return dayCount >= 4 || (classCount + gradeTokens >= 3 && russianWords >= 18)
+    }
+
+    private fun dayLabelNumber(raw: String): Int? {
+        val value = raw.lowercase().replace('ё', 'е').filter { it.isLetter() }
+        val aliases = mapOf(
+            "пн" to 1, "пп" to 1, "вт" to 2, "вг" to 2, "ср" to 3,
+            "сг" to 3, "чт" to 4, "чг" to 4, "пт" to 5, "пг" to 5,
+            "сб" to 6, "св" to 6, "вс" to 7,
+            "понедельник" to 1, "вторник" to 2, "среда" to 3,
+            "среду" to 3, "четверг" to 4, "пятница" to 5,
+            "суббота" to 6, "воскресенье" to 7
+        )
+        return aliases[value] ?: aliases.entries.firstOrNull {
+            value.length >= 5 && it.key.length >= 5 &&
+                (value.startsWith(it.key.take(5)) || it.key.startsWith(value.take(5)))
+        }?.value
     }
 
     private fun countGradeHeaderWords(page: OcrPage): Int {
