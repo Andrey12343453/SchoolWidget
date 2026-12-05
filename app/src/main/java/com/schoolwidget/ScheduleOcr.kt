@@ -271,7 +271,9 @@ object ScheduleOcr {
             if (width < 10 || height < 12) continue
 
             var crop: Bitmap? = null
-            var enlarged: Bitmap? = null
+            var scaled: Bitmap? = null
+            var threshold: Bitmap? = null
+            var scaledThreshold: Bitmap? = null
             try {
                 crop = Bitmap.createBitmap(source, region.left, region.top, width, height)
                 val scale = when {
@@ -279,53 +281,79 @@ object ScheduleOcr {
                     width < 85 || height < 95 -> 5
                     else -> 4
                 }
-                val scaled = Bitmap.createScaledBitmap(
-                    crop,
-                    (width * scale).coerceAtMost(900),
-                    (height * scale).coerceAtMost(1200),
-                    true
-                )
-                enlarged = scaled
+                val outWidth = (width * scale).coerceAtMost(900)
+                val outHeight = (height * scale).coerceAtMost(1200)
+                scaled = Bitmap.createScaledBitmap(crop, outWidth, outHeight, true)
 
-                fun readCell(mode: Int): Pair<String, Int> {
+                // A second version removes uneven paper lighting and faint borders.
+                // Keep both: thresholding sometimes helps, but can also damage
+                // thin Cyrillic strokes on low-resolution phone photos.
+                threshold = try { createAdaptiveThreshold(crop) } catch (_: Exception) { null }
+                if (threshold != null) {
+                    scaledThreshold = Bitmap.createScaledBitmap(threshold, outWidth, outHeight, true)
+                }
+
+                data class CellCandidate(val text: String, val score: Int)
+
+                fun readCell(image: Bitmap, mode: Int): CellCandidate? {
+                    api.clear()
                     api.setPageSegMode(mode)
-                    api.setImage(scaled)
+                    api.setImage(image)
                     api.getUTF8Text()
                     val words = readWords(api)
-                    if (words.isEmpty()) return "" to Int.MIN_VALUE
-                    val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return "" to Int.MIN_VALUE
-                    // Main subject text is usually in the upper part of the cell.
-                    // Keep the large printed lettering and discard the smaller
-                    // teacher, room and footer captions beneath it. Multiple large
-                    // lines remain, so double lessons are not lost.
-                    val minHeight = maxOf(8f, largest * 0.58f)
+                    if (words.isEmpty()) return null
+
+                    val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return null
+                    // Subject print is usually the largest text in the cell;
+                    // teacher names and room captions are smaller and lower.
+                    val minHeight = maxOf(7f, largest * 0.58f)
                     val selectedWords = words.filter { word ->
                         word.height >= minHeight &&
-                            word.centerY < scaled.height * 0.78f &&
+                            word.centerY < image.height * 0.82f &&
                             word.text.any { it.isLetter() }
                     }.sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
-                    if (selectedWords.isEmpty()) return "" to Int.MIN_VALUE
+                    if (selectedWords.isEmpty()) return null
 
                     val value = selectedWords.joinToString(" ") { it.text }
                         .replace(Regex("""\s+"""), " ")
                         .trim(' ', '|', '¦', '.', ',', ':', ';')
                     val letters = value.count { it.isLetter() }
-                    val confidence = selectedWords.map { it.confidence.coerceAtLeast(0f) }
+                    if (letters < 2) return null
+
+                    val confidence = selectedWords.map { it.confidence.coerceIn(0f, 100f) }
                         .average().toInt()
-                    val score = letters * 100 + confidence + selectedWords.size * 12
-                    return value to score
+                    val tokens = selectedWords.map { it.text.filter { ch -> ch.isLetter() } }
+                        .filter { it.isNotEmpty() }
+                    val isolatedGlyphs = tokens.count { it.length == 1 }
+                    val punctuation = value.count { !it.isLetter() && !it.isWhitespace() }
+                    val tooLong = (value.length - 30).coerceAtLeast(0)
+                    // Confidence matters much more than returning a long string.
+                    // This prevents low-confidence fragments from beating a short,
+                    // correctly recognized subject abbreviation.
+                    val score = confidence * 8 + letters.coerceAtMost(24) * 2 -
+                        isolatedGlyphs * 18 - punctuation * 5 - tooLong * 3
+                    return CellCandidate(value, score)
                 }
 
-                val sparse = readCell(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
-                api.clear()
-                val block = readCell(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
-                val bestText = if (block.second > sparse.second) block.first else sparse.first
-                val cleaned = bestText
-                    .replace(Regex("""(?i)^(?:[1-9]|1[0-6])\s*[.)]\s*"""), "")
-                    .replace(Regex("""\s+"""), " ")
-                    .trim()
-                val meaningfulLetters = cleaned.count { it.isLetter() }
-                if (meaningfulLetters >= 2 && cleaned.length <= 48) {
+                val candidates = mutableListOf<CellCandidate>()
+                val modes = listOf(
+                    TessBaseAPI.PageSegMode.PSM_SINGLE_LINE,
+                    TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK,
+                    TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
+                )
+                for (mode in modes) {
+                    readCell(scaled!!, mode)?.let { candidates.add(it) }
+                    if (scaledThreshold != null) {
+                        readCell(scaledThreshold!!, mode)?.let { candidates.add(it) }
+                    }
+                }
+                val best = candidates.maxByOrNull { it.score }
+                val cleaned = best?.text
+                    ?.replace(Regex("""(?i)^(?:[1-9]|1[0-6])\s*[.)]\s*"""), "")
+                    ?.replace(Regex("""\s+"""), " ")
+                    ?.trim()
+                    .orEmpty()
+                if (cleaned.count { it.isLetter() } >= 2 && cleaned.length <= 48) {
                     results.getOrPut(region.day) { mutableListOf() }
                         .add(region.column to cleaned)
                 }
@@ -333,7 +361,9 @@ object ScheduleOcr {
                 // A failed crop must not cancel the rest of the timetable.
             } finally {
                 try { api.clear() } catch (_: Exception) {}
-                if (enlarged != null && enlarged !== crop) enlarged.recycle()
+                if (scaledThreshold != null && scaledThreshold !== threshold) scaledThreshold.recycle()
+                threshold?.recycle()
+                scaled?.recycle()
                 crop?.recycle()
             }
         }
