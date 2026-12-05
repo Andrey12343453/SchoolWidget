@@ -1022,7 +1022,7 @@ class MainActivity:Activity() {
   }
   val scroll=ScrollView(this).apply {
    setPadding(dp(12),dp(4),dp(12),dp(4))
-   addView(editor,ScrollView.LayoutParams(-1,-2))
+   addView(editor)
   }
   val dialog=AlertDialog.Builder(this).setTitle(title)
    .setView(scroll)
