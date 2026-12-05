@@ -396,8 +396,8 @@ object ScheduleTextParser {
             .filter { it.centerY > topDayY && it.centerX > dayGutterRight }
             .map { it.right.toFloat() }
             .maxOrNull() ?: page.imageWidth.toFloat()
-        val estimatedCount = (((bodyRight - intercept) / typicalGap) + 0.35f)
-            .toInt().coerceIn(1, 16)
+        val estimatedCount = (kotlin.math.round((bodyRight - intercept) / typicalGap).toInt() + 1)
+            .coerceIn(1, 16)
         val columnCount = maxOf(
             orderedHeadings.maxOf { it.first }.coerceIn(1, 16),
             estimatedCount
