@@ -182,9 +182,8 @@ object ScheduleTextParser {
         )
         if (anchors.size < 3) return emptyList()
 
-        // Many printouts contain a continuous run of classes (e.g. 5–10), but
-        // OCR may read only the first two and last headings. Fill the missing
-        // labels by horizontal interpolation, never by inventing subject text.
+        // Keep every detected class heading as a real column anchor.
+        // Interpolate only the missing grade labels between two detected headings.
         val firstGrade = detectedClasses.first().first
         val lastGrade = detectedClasses.last().first
         val classCount = lastGrade - firstGrade + 1
@@ -201,25 +200,21 @@ object ScheduleTextParser {
         }
 
         val inferredClasses = (firstGrade..lastGrade).map { grade -> grade to classX(grade) }
-        val firstLeft = (inferredClasses.first().second - page.imageWidth * 0.01f).coerceAtLeast(0f)
-        val firstRight = if (detectedClasses.size >= 2 && detectedClasses[1].first == firstGrade + 1) {
-            (detectedClasses[1].second - page.imageWidth * 0.004f).coerceAtLeast(firstLeft + 1f)
-        } else {
-            firstLeft + (page.imageWidth * 0.12f)
+        val steps = inferredClasses.zipWithNext { left, right -> right.second - left.second }
+            .filter { it > page.imageWidth * 0.06f && it < page.imageWidth * 0.28f }
+        if (steps.isEmpty()) return emptyList()
+        val typicalColumnWidth = steps.sorted().let { it[it.size / 2] }
+
+        // Class numbers are printed just inside their cells. Using the next
+        // class heading as the real separator avoids stretching columns to the
+        // right edge when OCR has missed one or more headings.
+        val xBoundaries = mutableListOf<Float>()
+        xBoundaries.add((inferredClasses.first().second + page.imageWidth * 0.006f).coerceAtLeast(0f))
+        for (index in 1 until inferredClasses.size) {
+            val boundary = inferredClasses[index].second + page.imageWidth * 0.003f
+            xBoundaries.add(boundary.coerceAtLeast(xBoundaries.last() + 1f))
         }
-        val rightmostText = page.words
-            .filter { it.centerY > page.imageHeight * 0.18f && it.centerX > inferredClasses.last().second - page.imageWidth * 0.16f && it.centerX < page.imageWidth * 0.90f }
-            .maxOfOrNull { it.right.toFloat() } ?: page.imageWidth * 0.84f
-        val tableRight = minOf(
-            page.imageWidth * 0.84f,
-            maxOf(firstRight + (classCount - 1) * page.imageWidth * 0.07f, rightmostText + page.imageWidth * 0.005f)
-        )
-        val restWidth = (tableRight - firstRight).coerceAtLeast((classCount - 1) * 1f) / (classCount - 1)
-        val xBoundaries = mutableListOf(firstLeft, firstRight)
-        for (index in 2..classCount) {
-            xBoundaries.add((firstRight + restWidth * (index - 1)).coerceAtMost(tableRight))
-        }
-        while (xBoundaries.size < classCount + 1) xBoundaries.add(tableRight)
+        xBoundaries.add((inferredClasses.last().second + typicalColumnWidth).coerceAtMost(page.imageWidth.toFloat()))
         val classes = inferredClasses
 
         return classes.mapIndexedNotNull { classIndex, (grade, _) ->
