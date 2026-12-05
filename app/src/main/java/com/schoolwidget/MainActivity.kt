@@ -247,7 +247,8 @@ class MainActivity:Activity() {
  }
  private fun buildSchedulePage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-  page.addView(pageHeader("SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ","Моё расписание","Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  page.addView(pageHeader(if(collegeMode) "COLLEGE WIDGET  •  ПЛАН НА НЕДЕЛЮ" else "SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ",if(collegeMode) "Расписание колледжа" else "Моё расписание",if(collegeMode) "Отдельное расписание на каждую неделю" else "Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
   page.addView(dayBar)
@@ -489,6 +490,7 @@ class MainActivity:Activity() {
    card.addView(label("›",27f,0xFFC9BEFF.toInt(),true))
    content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   }
+  setting("Режим обучения",if(collegeMode) "Колледж · расписание по неделям" else "Школа · обычное расписание"){showStudyModeDialog()}
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
@@ -995,5 +997,76 @@ class MainActivity:Activity() {
   return root.toString(2)
  }
  private fun valid(v:String)=Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(v)
- private fun persist(){ScheduleStore.save(this,data.mapValues{it.value.toList()})}
+ private fun persist(){
+  if(collegeMode) CollegeScheduleStore.save(this,collegeWeekKey(),data.mapValues{it.value.toList()})
+  ScheduleStore.save(this,data.mapValues{it.value.toList()})
+ }
+ private fun collegeWeekKey(offset:Int=collegeWeekOffset):String {
+  val c=Calendar.getInstance()
+  val back=(c.get(Calendar.DAY_OF_WEEK)+5)%7
+  c.add(Calendar.DAY_OF_MONTH,-back+offset*7)
+  return SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time)
+ }
+ private fun buildCollegeWeekControls():android.view.View {
+  val card=glassCard(18f).apply{setPadding(dp(10),dp(10),dp(10),dp(10))}
+  val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  val date=Calendar.getInstance().apply{add(Calendar.DAY_OF_MONTH,-((get(Calendar.DAY_OF_WEEK)+5)%7)+collegeWeekOffset*7)}
+  val caption=label("Неделя с "+SimpleDateFormat("d MMM",Locale("ru")).format(date.time),12f,Color.WHITE,true).apply{gravity=Gravity.CENTER}
+  row.addView(glassButton("‹").apply{setOnClickListener{changeCollegeWeek(-1)}},LinearLayout.LayoutParams(dp(44),dp(42)))
+  row.addView(caption,LinearLayout.LayoutParams(0,dp(42),1f))
+  row.addView(glassButton("›").apply{setOnClickListener{changeCollegeWeek(1)}},LinearLayout.LayoutParams(dp(44),dp(42)))
+  card.addView(row)
+  card.addView(glassButton("Скопировать прошлую неделю").apply{setOnClickListener{copyPreviousCollegeWeek()}},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(7)})
+  card.addView(glassButton("Настроить звонки: будни и суббота").apply{setOnClickListener{editCollegeBells()}},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(7)})
+  return card
+ }
+ private fun changeCollegeWeek(delta:Int) {
+  persist()
+  collegeWeekOffset=(collegeWeekOffset+delta).coerceIn(-52,52)
+  data=CollegeScheduleStore.load(this,collegeWeekKey())
+  ScheduleStore.save(this,data.mapValues{it.value.toList()})
+  showTab(0)
+ }
+ private fun copyPreviousCollegeWeek() {
+  val previous=CollegeScheduleStore.load(this,collegeWeekKey(-1))
+  if(previous.values.all{it.isEmpty()}) { Toast.makeText(this,"В предыдущей неделе пока нет занятий",Toast.LENGTH_SHORT).show(); return }
+  AlertDialog.Builder(this).setTitle("Скопировать прошлую неделю?")
+   .setMessage("Текущая неделя будет заменена копией прошлой. После копирования занятия можно редактировать.")
+   .setNegativeButton("Отмена",null).setPositiveButton("Скопировать"){_,_->
+    data=previous.mapValues{it.value.map{lesson->lesson.copy()}.toMutableList()}.toMutableMap()
+    persist();showTab(0)
+   }.show()
+ }
+ private fun editCollegeBells() {
+  val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0)}
+  fun input(title:String,key:String,hint:String):EditText {
+   panel.addView(label(title,11f,0xFFC9BEFF.toInt(),true))
+   val e=EditText(this).apply{setText(prefs.getString(key,"") ?: "");this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(0xFF8993AA.toInt());minLines=3;maxLines=8;gravity=Gravity.TOP;background=glassBackground(0x33FFFFFF,13f);setPadding(dp(12),dp(9),dp(12),dp(9))}
+   panel.addView(e,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5);bottomMargin=dp(12)})
+   return e
+  }
+  val weekdays=input("ПОНЕДЕЛЬНИК — ПЯТНИЦА","weekday_bells","1 пара: 08:30–10:00")
+  val saturday=input("СУББОТА","saturday_bells","1 пара: 09:00–10:30")
+  AlertDialog.Builder(this).setTitle("Расписание звонков").setView(ScrollView(this).apply{addView(panel)})
+   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->prefs.edit().putString("weekday_bells",weekdays.text.toString().trim()).putString("saturday_bells",saturday.text.toString().trim()).apply();Toast.makeText(this,"Звонки сохранены отдельно для будней и субботы",Toast.LENGTH_SHORT).show()}.show()
+ }
+ private fun showStudyModeDialog() {
+  val group=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+  group.addView(RadioButton(this).apply{text="Школа";id=1;isChecked=!collegeMode})
+  group.addView(RadioButton(this).apply{text="Колледж";id=2;isChecked=collegeMode})
+  AlertDialog.Builder(this).setTitle("Режим обучения").setMessage("Школьное расписание и расписание колледжа хранятся отдельно.")
+   .setView(group).setNegativeButton("Отмена",null).setPositiveButton("Применить"){_,_->
+    val newMode=group.checkedRadioButtonId==2
+    if(newMode!=collegeMode) {
+     if(!collegeMode) getSharedPreferences("school_study_mode",MODE_PRIVATE).edit().putString("school_schedule_backup",getSharedPreferences("school_widget_prefs",MODE_PRIVATE).getString("schedule_json","{}")).apply()
+     else getSharedPreferences("school_study_mode",MODE_PRIVATE).getString("school_schedule_backup",null)?.let{getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit().putString("schedule_json",it).commit()}
+     collegeMode=newMode
+     getSharedPreferences("school_study_mode",MODE_PRIVATE).edit().putBoolean("college_mode",collegeMode).apply()
+     data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
+     ScheduleStore.save(this,data.mapValues{it.value.toList()})
+     showTab(0)
+    }
+   }.show()
+ }
 }
