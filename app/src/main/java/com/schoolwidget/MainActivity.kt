@@ -972,6 +972,12 @@ class MainActivity:Activity() {
    return
   }
 
+  val dayColumnGrid=ScheduleTextParser.parseDayColumnGrid(page)
+  if(dayColumnGrid.isNotEmpty()) {
+   showLessonEditor(dayColumnGrid,"Проверь расписание по столбцам")
+   return
+  }
+
   val gradeSchedules=ScheduleTextParser.parseGradeColumns(page)
   if(gradeSchedules.isNotEmpty()) {
    if(gradeSchedules.size==1) {
