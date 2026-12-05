@@ -57,7 +57,29 @@ object ScheduleTextParser {
                 }
             }
         }
-        return result.distinct().take(16)
+        val ordered = result.distinct().toMutableList()
+        // OCR occasionally reads the first digit of 11:10 as 01:10.
+        // If a row starts before the previous lesson ends but ends after it,
+        // restore the missing leading hour digit when the sequence is clear.
+        for (index in 1 until ordered.size) {
+            val previousEnd = ordered[index - 1].second
+            val current = ordered[index]
+            val previousHour = previousEnd.substringBefore(":").toIntOrNull() ?: continue
+            val previousMinute = previousEnd.substringAfter(":").toIntOrNull() ?: continue
+            val startHour = current.first.substringBefore(":").toIntOrNull() ?: continue
+            val startMinute = current.first.substringAfter(":").toIntOrNull() ?: continue
+            val endHour = current.second.substringBefore(":").toIntOrNull() ?: continue
+            val endMinute = current.second.substringAfter(":").toIntOrNull() ?: continue
+            val previousTotal = previousHour * 60 + previousMinute
+            val startTotal = startHour * 60 + startMinute
+            val endTotal = endHour * 60 + endMinute
+            if (startTotal < previousTotal && endTotal > previousTotal &&
+                endHour == previousHour + 1 && startMinute > previousMinute) {
+                val repairedStart = "%02d:%02d".format(previousHour, startMinute)
+                ordered[index] = Pair(repairedStart, current.second)
+            }
+        }
+        return ordered.take(16)
     }
 
     fun parseLessons(text: String): Map<Int, List<Lesson>> {
