@@ -255,7 +255,7 @@ class MainActivity:Activity() {
   info=label("",11f,appAccent,true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
   page.addView(info)
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  val add=glassButton("+ Добавить",true).apply{setOnClickListener{addLesson()}}
+  val add=glassButton(if(collegeMode) "+ Добавить пару" else "+ Добавить",true).apply{setOnClickListener{if(collegeMode) addCollegePair() else addLesson()}}
   val copy=glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}}
   actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
   actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
@@ -678,6 +678,36 @@ class MainActivity:Activity() {
   }.setNegativeButton("Отмена",null).show()
  }
 
+ private fun addCollegePair() {
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0)}
+  fun field(hint:String,value:String=""):EditText {
+   val e=EditText(this).apply{this.hint=hint;setSingleLine();setText(value);setTextColor(Color.WHITE);setHintTextColor(0xFF8993AA.toInt())}
+   panel.addView(e,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(5)})
+   return e
+  }
+  panel.addView(label("ПЕРВЫЙ УРОК ПАРЫ",11f,0xFFC9BEFF.toInt(),true))
+  val first=field("Предмет первого урока")
+  val firstStart=field("Начало, например 08:30","08:30")
+  val firstEnd=field("Конец первого урока","09:15")
+  val firstRoom=field("Кабинет (необязательно)")
+  panel.addView(label("ВТОРОЙ УРОК ПАРЫ",11f,0xFFC9BEFF.toInt(),true).apply{setPadding(0,dp(8),0,0)})
+  val second=field("Предмет второго урока")
+  val secondStart=field("Начало второго урока — после перемены","09:25")
+  val secondEnd=field("Конец второго урока","10:10")
+  val secondRoom=field("Кабинет (необязательно)")
+  AlertDialog.Builder(this).setTitle("Новая пара · два урока").setView(ScrollView(this).apply{addView(panel)})
+   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить пару"){_,_->
+    val values=listOf(first.text.toString().trim(),firstStart.text.toString().trim(),firstEnd.text.toString().trim(),second.text.toString().trim(),secondStart.text.toString().trim(),secondEnd.text.toString().trim())
+    val ok=values[0].isNotEmpty()&&values[3].isNotEmpty()&&valid(values[1])&&valid(values[2])&&valid(values[4])&&valid(values[5])&&values[1]<values[2]&&values[4]<values[5]&&values[2]<=values[4]
+    if(ok) {
+     val day=data.getOrPut(selectedDay){mutableListOf()}
+     day.add(Lesson(values[0],values[1],values[2],firstRoom.text.toString().trim()))
+     day.add(Lesson(values[3],values[4],values[5],secondRoom.text.toString().trim()))
+     data[selectedDay]=day.sortedBy{it.start}.toMutableList()
+     persist();render()
+    } else Toast.makeText(this,"Проверь предметы и время. Второй урок должен начинаться после первого — так учитывается перемена.",Toast.LENGTH_LONG).show()
+   }.show()
+ }
  private fun addLesson() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0)}
   val subject=EditText(this).apply{hint="Название урока";setSingleLine()}
