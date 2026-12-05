@@ -288,30 +288,13 @@ object ScheduleTextParser {
      * small teacher/room captions under the subject are discarded by font size.
      */
     fun parseDayRowGrid(page: OcrPage): Map<Int, List<Lesson>> {
-        if (page.cellTexts.isNotEmpty()) {
-            return page.cellTexts.mapValues { (_, subjects) ->
-                subjects.flatMap { subject ->
-                    val repeated = Regex("""^(.{2,18}?)\s+\1$""", RegexOption.IGNORE_CASE)
-                        .matchEntire(subject.trim())
-                    if (repeated != null) {
-                        listOf(
-                            Lesson(repeated.groupValues[1], "", "", ""),
-                            Lesson(repeated.groupValues[1], "", "", "")
-                        )
-                    } else {
-                        listOf(Lesson(subject, "", "", ""))
-                    }
-                }
-            }.filterValues { it.isNotEmpty() }
-        }
         if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
-        val lines = groupWordsIntoLines(page.words)
-        if (lines.isEmpty()) return emptyMap()
 
         val leftLimit = page.imageWidth * 0.24f
         val dayWords = page.words.filter { word ->
-            word.centerX < leftLimit && word.centerY > page.imageHeight * 0.12f &&
-                word.centerY < page.imageHeight * 0.97f &&
+            word.centerX < leftLimit &&
+                word.centerY > page.imageHeight * 0.10f &&
+                word.centerY < page.imageHeight * 0.98f &&
                 word.text.any { it.isLetter() } &&
                 word.widthForParser() >= word.height * 0.42f
         }
@@ -321,29 +304,36 @@ object ScheduleTextParser {
         }
         val observedAnchors = collapseDayAnchors(directDays, page.imageHeight)
         if (observedAnchors.size < 3) return emptyMap()
+
+        // This recognizer is selected only for a five-row weekly table.
+        // Missing day labels may be inferred from the vertical rhythm, but no
+        // missing subjects are ever invented.
         val anchors = inferOrderedDayAnchors(
             observedAnchors, expectedDays = 5, imageHeight = page.imageHeight
         ).ifEmpty { observedAnchors }
+        if (anchors.map { it.first }.distinct().size < 5) return emptyMap()
 
-        val dayGutterRight = dayWords.filter { word -> findDay(word.text) != null }
+        val dayGutterRight = dayWords.filter { findDay(it.text) != null }
             .maxOfOrNull { it.right.toFloat() } ?: return emptyMap()
         val topDayY = anchors.minOf { it.second }
+
         val headerTokens = page.words.mapNotNull { word ->
             if (word.centerY >= topDayY - page.imageHeight * 0.025f) return@mapNotNull null
             if (word.centerX <= dayGutterRight) return@mapNotNull null
-            val value = word.text.trim().trim('.', ',', ':', ';', '#').filter { it.isDigit() }
-            val number = value.toIntOrNull() ?: return@mapNotNull null
-            if (number !in 1..16 || word.text.any { it.isLetter() }) return@mapNotNull null
+            val token = word.text.trim().trim('.', ',', ':', ';', '#')
+            val number = token.filter { it.isDigit() }.toIntOrNull() ?: return@mapNotNull null
+            if (number !in 1..16 || token.any { it.isLetter() }) return@mapNotNull null
             number to word
         }
         if (headerTokens.size < 3) return emptyMap()
 
-        // Select the densest horizontal row of lesson-number headings, not title
-        // numbers (such as group 76) elsewhere on the page.
+        // Keep only the densest horizontal row of period numbers.
         val headerRows = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
         headerTokens.sortedBy { it.second.centerY }.forEach { token ->
             val target = headerRows.lastOrNull { row ->
-                kotlin.math.abs(row.map { it.second.centerY }.average().toFloat() - token.second.centerY) < page.imageHeight * 0.05f
+                kotlin.math.abs(
+                    row.map { it.second.centerY }.average().toFloat() - token.second.centerY
+                ) < page.imageHeight * 0.05f
             }
             if (target == null) headerRows.add(mutableListOf(token)) else target.add(token)
         }
@@ -352,130 +342,216 @@ object ScheduleTextParser {
             .maxByOrNull { row -> row.size * 100 + row.map { it.first }.distinct().size }
             ?: return emptyMap()
 
-        // OCR can mistake a header 8 for 3 or 9 for 4. The number itself is
-        // only a clue that this is a lesson header; column position is the
-        // reliable part. Merge duplicate detections by horizontal centers.
-        val headerClusters = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
+        val clusters = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
         numberRow.sortedBy { it.second.centerX }.forEach { token ->
-            val previous = headerClusters.lastOrNull()
+            val previous = clusters.lastOrNull()
             if (previous == null ||
-                kotlin.math.abs(previous.map { it.second.centerX }.average().toFloat() - token.second.centerX) >
-                page.imageWidth * 0.025f) {
-                headerClusters.add(mutableListOf(token))
+                kotlin.math.abs(
+                    previous.map { it.second.centerX }.average().toFloat() - token.second.centerX
+                ) > page.imageWidth * 0.025f
+            ) {
+                clusters.add(mutableListOf(token))
             } else {
                 previous.add(token)
             }
         }
-        val headings = headerClusters.mapNotNull { cluster ->
+        val headings = clusters.mapNotNull { cluster ->
             cluster.maxByOrNull { it.second.confidence }
-        }.sortedBy { it.second.centerX }
+        }.sortedBy { it.first }
         if (headings.size < 3) return emptyMap()
 
-        // Fit the lesson-column grid using the actual OCR'd lesson numbers.
-        // Tesseract can miss small headers 4-10; the old parser then treated
-        // the few detected headers as the entire table and dropped most lessons.
-        val orderedHeadings = headings.sortedBy { it.first }
-        val stepCandidates = mutableListOf<Float>()
-        for (i in orderedHeadings.indices) {
-            for (j in i + 1 until orderedHeadings.size) {
-                val numberDelta = orderedHeadings[j].first - orderedHeadings[i].first
-                val xDelta = orderedHeadings[j].second.centerX - orderedHeadings[i].second.centerX
-                if (numberDelta > 0 && xDelta > page.imageWidth * 0.025f) {
-                    stepCandidates.add(xDelta / numberDelta)
+        // Header digits can be misread, but their horizontal positions remain
+        // useful. Fit one period width from all valid number/position pairs.
+        val steps = mutableListOf<Float>()
+        for (i in headings.indices) {
+            for (j in i + 1 until headings.size) {
+                val periodDelta = headings[j].first - headings[i].first
+                val xDelta = headings[j].second.centerX - headings[i].second.centerX
+                if (periodDelta > 0 && xDelta > page.imageWidth * 0.025f) {
+                    steps.add(xDelta / periodDelta)
                 }
             }
         }
-        if (stepCandidates.isEmpty()) return emptyMap()
-        val typicalGap = stepCandidates.sorted().let { it[it.size / 2] }
-        if (typicalGap < page.imageWidth * 0.025f) return emptyMap()
+        if (steps.isEmpty()) return emptyMap()
+        val columnWidth = steps.sorted().let { it[it.size / 2] }
+        if (columnWidth < page.imageWidth * 0.025f) return emptyMap()
 
-        val intercepts = orderedHeadings.map {
-            it.second.centerX - (it.first - 1) * typicalGap
+        val intercepts = headings.map {
+            it.second.centerX - (it.first - 1) * columnWidth
         }.sorted()
-        val intercept = intercepts[intercepts.size / 2]
-        val bodyRight = page.words.asSequence()
-            .filter { it.centerY > topDayY && it.centerX > dayGutterRight }
-            .map { it.right.toFloat() }
-            .maxOrNull() ?: page.imageWidth.toFloat()
-        val estimatedCount = (kotlin.math.round((bodyRight - intercept) / typicalGap).toInt() + 1)
-            .coerceIn(1, 16)
-        val columnCount = maxOf(
-            orderedHeadings.maxOf { it.first }.coerceIn(1, 16),
-            estimatedCount
-        ).coerceAtMost(16)
-        if (columnCount < 3) return emptyMap()
+        val firstCenter = intercepts[intercepts.size / 2]
+        val maxHeaderNumber = headings.maxOf { it.first }.coerceIn(1, 16)
 
-        val centers = (1..columnCount).map { number ->
-            intercept + (number - 1) * typicalGap
-        }
+        // Estimate the last occupied period from substantial text inside the
+        // five day bands. Floor the right edge into its cell; rounding used to
+        // invent an extra lesson in rows where the last word touched a border.
+        val lastDayY = anchors.maxOf { it.second }
+        val bodyBottom = lastDayY + page.imageHeight * 0.09f
+        val bodyRight = page.words.asSequence()
+            .filter {
+                it.centerY > topDayY &&
+                    it.centerY < bodyBottom &&
+                    it.centerX > dayGutterRight &&
+                    it.height >= page.imageHeight * 0.012f &&
+                    it.confidence >= 12f &&
+                    it.text.any { ch -> ch.isLetter() }
+            }
+            .map { it.right.toFloat() }
+            .maxOrNull() ?: (firstCenter + columnWidth * (maxHeaderNumber - 1))
+        val estimatedCount = (
+            kotlin.math.floor((bodyRight - firstCenter) / columnWidth).toInt() + 1
+        ).coerceIn(1, 16)
+        val columnCount = maxOf(maxHeaderNumber, estimatedCount).coerceIn(3, 16)
+        val centers = (0 until columnCount).map { firstCenter + it * columnWidth }
+
         val xBounds = mutableListOf<Float>()
-        xBounds.add(maxOf(dayGutterRight + page.imageWidth * 0.004f, centers.first() - typicalGap * 0.52f))
+        xBounds.add(maxOf(dayGutterRight + 1f, centers.first() - columnWidth * 0.52f))
         for (index in 1 until centers.size) {
             xBounds.add((centers[index - 1] + centers[index]) / 2f)
         }
-        xBounds.add(minOf(page.imageWidth.toFloat(), centers.last() + typicalGap * 0.58f))
+        xBounds.add(minOf(page.imageWidth.toFloat(), centers.last() + columnWidth * 0.52f))
 
         val sortedAnchors = anchors.sortedBy { it.second }
         val result = mutableMapOf<Int, MutableList<Lesson>>()
         sortedAnchors.forEachIndexed { dayIndex, (day, centerY) ->
             val previous = sortedAnchors.getOrNull(dayIndex - 1)?.second
             val next = sortedAnchors.getOrNull(dayIndex + 1)?.second
-            val averageGap = when {
-                previous != null && next != null -> ((centerY - previous) + (next - centerY)) / 2f
+            val rowGap = when {
+                previous != null && next != null ->
+                    ((centerY - previous) + (next - centerY)) / 2f
                 next != null -> next - centerY
                 previous != null -> centerY - previous
                 else -> page.imageHeight / 5f
             }.coerceAtLeast(page.imageHeight * 0.07f)
-            val top = if (previous == null) (centerY - averageGap * 0.52f).coerceAtLeast(0f)
-                else (previous + centerY) / 2f
-            val bottom = if (next == null) (centerY + averageGap * 0.52f).coerceAtMost(page.imageHeight.toFloat())
-                else (centerY + next) / 2f
 
+            val rowTop = if (previous == null) {
+                (centerY - rowGap * 0.52f).coerceAtLeast(0f)
+            } else {
+                (previous + centerY) / 2f
+            }
+            val rowBottom = if (next == null) {
+                (centerY + rowGap * 0.52f).coerceAtMost(page.imageHeight.toFloat())
+            } else {
+                (centerY + next) / 2f
+            }
+
+            // Teacher names, room numbers and footnotes are printed near the
+            // bottom of each cell. Subject text occupies the upper part.
+            val subjectBottom = rowTop + (rowBottom - rowTop) * 0.80f
             val lessons = mutableListOf<Lesson>()
-            // Parse every inferred column, not only headings Tesseract
-            // successfully recognized. Missing tiny header digits must not
-            // truncate the timetable at lesson 3, 5, or 6.
-            centers.forEachIndexed { columnIndex, cellCenter ->
+
+            centers.forEachIndexed { columnIndex, _ ->
                 val left = xBounds[columnIndex]
                 val right = xBounds[columnIndex + 1]
-                // Filter words into the cell BEFORE grouping lines. Tesseract may
-                // return one text line stretching across several adjacent cells;
-                // selecting by the whole line's center would drop most subjects.
                 val cellWords = page.words.filter { word ->
-                    word.centerY >= top && word.centerY < bottom &&
-                        word.centerX >= left && word.centerX < right &&
-                        word.centerY > page.imageHeight * 0.18f
+                    word.centerY >= rowTop + (rowBottom - rowTop) * 0.03f &&
+                        word.centerY < subjectBottom &&
+                        word.centerX >= left &&
+                        word.centerX < right &&
+                        word.text.any { it.isLetter() } &&
+                        word.height >= 7f &&
+                        word.confidence >= 12f
                 }
                 if (cellWords.isEmpty()) return@forEachIndexed
+
                 val cellLines = groupWordsIntoLines(cellWords)
                 if (cellLines.isEmpty()) return@forEachIndexed
-
                 val lineHeights = cellLines.map { line ->
-                    line.words.map { it.height.toFloat() }.sorted().let { it[it.size / 2] }
+                    line.words.map { it.height.toFloat() }.sorted()
+                        .let { it[it.size / 2] }
                 }.sorted()
-                val mainLineHeight = lineHeights.lastOrNull() ?: return@forEachIndexed
-                val subjectParts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
+                if (lineHeights.isEmpty()) return@forEachIndexed
+
+                // Use the upper quartile rather than the single tallest OCR box:
+                // a merged box from a grid edge must not hide the subject.
+                val mainLineHeight = lineHeights[
+                    (lineHeights.size * 0.75f).toInt().coerceIn(0, lineHeights.lastIndex)
+                ]
+                val minWordHeight = maxOf(8f, mainLineHeight * 0.62f)
+
+                val parts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
                     val mainWords = line.words.filter { word ->
-                        word.height >= mainLineHeight * 0.46f &&
+                        word.height >= minWordHeight &&
+                            word.confidence >= 16f &&
                             word.text.any { it.isLetter() }
                     }
-                    if (mainWords.isEmpty()) null else mainWords.sortedBy { it.left }
-                        .joinToString(" ") { it.text }
-                }
-                val subject = cleanSubject(subjectParts.joinToString(" "))
-                if (subject.length >= 2 && !isNoise(subject) && !looksLikeHeader(subject) &&
-                    !subject.matches(Regex("""[0-9.,:/ -]+"""))) {
+                    if (mainWords.isEmpty()) null
+                    else mainWords.sortedBy { it.left }.joinToString(" ") { it.text }
+                }.map { cleanSubject(it) }
+                    .filter { it.length >= 2 && !isNoise(it) }
+                    .distinctBy { normalizeSubjectKey(it) }
+
+                if (parts.isEmpty()) return@forEachIndexed
+                val subject = canonicalizeSchoolSubject(cleanSubject(parts.joinToString(" ")))
+                if (subject.length >= 2 &&
+                    !isNoise(subject) &&
+                    !looksLikeHeader(subject) &&
+                    !subject.matches(Regex("""[0-9.,:/ -]+"""))
+                ) {
+                    // One physical timetable cell is one scheduled entry. Two
+                    // identical subgroup labels inside that cell are not two lessons.
                     lessons.add(Lesson(subject, "", "", ""))
                 }
             }
-            if (lessons.isNotEmpty()) result[day] = lessons
+            result[day] = lessons
         }
 
         val parsed = result.filterValues { it.isNotEmpty() }
         val total = parsed.values.sumOf { it.size }
-        // Reject accidental grids where the selected numeric row was not really
-        // the lesson header; the list parser can still try those documents.
-        return if (parsed.size >= 3 && total >= 5) parsed else emptyMap()
+        // This path is specifically for five-day, period-column timetables.
+        // Refuse to silently turn a partly read page into a three-day schedule.
+        return if (parsed.size == 5 && total >= 15) parsed else emptyMap()
+    }
+
+    private fun normalizeSubjectKey(value: String): String =
+        value.uppercase(Locale.ROOT).replace('Ё', 'Е')
+            .filter { it.isLetterOrDigit() }
+
+    private fun canonicalizeSchoolSubject(raw: String): String {
+        val cleaned = cleanSubject(raw)
+        val visuallyNormalized = cleaned.uppercase(Locale.ROOT)
+            .replace('Ё', 'Е')
+            .map { ch ->
+                when (ch) {
+                    'A' -> 'А'
+                    'B' -> 'В'
+                    'C' -> 'С'
+                    'E' -> 'Е'
+                    'H' -> 'Н'
+                    'K' -> 'К'
+                    'M' -> 'М'
+                    'O' -> 'О'
+                    'P' -> 'Р'
+                    'T' -> 'Т'
+                    'X' -> 'Х'
+                    'Y' -> 'У'
+                    else -> ch
+                }
+            }.joinToString("")
+        val key = visuallyNormalized.filter { it.isLetter() || it == '-' }
+        return when (key.replace("-", "").replace(" ", "")) {
+            "ВД" -> "ВД"
+            "РОВ" -> "РоВ"
+            "АЯ" -> "АЯ"
+            "РЯ" -> "РЯ"
+            "ГЕОГ", "ГЕОГР", "ГЕОГП" -> "ГЕОГР"
+            "ЛИТ" -> "ЛИТ"
+            "ФИЗРА", "ФИЗР" -> "ФИЗРА"
+            "ИСТ" -> "ИСТ"
+            "ИЗО" -> "ИЗО"
+            "ИНФ" -> "ИНФ"
+            "АЛГ" -> "АЛГ"
+            "ТРУД" -> "ТРУД"
+            "ЗАУЧМАТ" -> "ЗаУч Мат"
+            "ГЕОМ" -> "ГЕОМ"
+            "ВИС" -> "ВИС"
+            "ОРФ" -> "ОРФ"
+            "РМГ" -> "Р-МГ"
+            "МУЗ" -> "МУЗ"
+            "БИО" -> "БИО"
+            "ФИЗ" -> "ФИЗ"
+            else -> cleaned
+        }
     }
 
     private fun OcrWord.widthForParser(): Int = (right - left).coerceAtLeast(1)
