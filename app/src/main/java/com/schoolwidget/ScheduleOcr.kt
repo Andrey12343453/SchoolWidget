@@ -306,10 +306,10 @@ object ScheduleOcr {
                     val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return null
                     // Subject print is usually the largest text in the cell;
                     // teacher names and room captions are smaller and lower.
-                    val minHeight = maxOf(7f, largest * 0.58f)
+                    val minHeight = maxOf(8f, largest * 0.65f)
                     val selectedWords = words.filter { word ->
                         word.height >= minHeight &&
-                            word.centerY < image.height * 0.82f &&
+                            word.centerY < image.height * 0.76f &&
                             word.text.any { it.isLetter() }
                     }.sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
                     if (selectedWords.isEmpty()) return null
@@ -338,8 +338,8 @@ object ScheduleOcr {
                     // Confidence matters much more than returning a long string.
                     // This prevents low-confidence fragments from beating a short,
                     // correctly recognized subject abbreviation.
-                    val score = confidence * 8 + letters.coerceAtMost(24) * 2 -
-                        isolatedGlyphs * 18 - punctuation * 5 - tooLong * 3
+                    val score = confidence * 12 + letters.coerceAtMost(20) -
+                        isolatedGlyphs * 22 - punctuation * 8 - tooLong * 5
                     return CellCandidate(value, score)
                 }
 
