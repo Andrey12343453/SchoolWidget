@@ -114,25 +114,33 @@ class ScheduleWidget : AppWidgetProvider() {
             val main = current ?: future.firstOrNull()
             val commutePrefs = context.getSharedPreferences("school_commute_prefs", Context.MODE_PRIVATE)
             val lastLessonEnd = lessons.lastOrNull()?.let { toMinutes(it.end) } ?: Int.MAX_VALUE
+            val mode = commutePrefs.getString("travel_mode", "Пешком") ?: "Пешком"
+            val bus = commutePrefs.getString("bus_number", "").orEmpty().trim()
+            val home = commutePrefs.getString("home", "").orEmpty().trim()
+            val stop = commutePrefs.getString("stop_to_home", "").orEmpty().trim()
+            fun minutes(key: String, fallback: Int): Int =
+                commutePrefs.getString(key, null)?.toIntOrNull()?.coerceIn(0, 300) ?: fallback
+            val totalMinutes = when (mode) {
+                "Автобус" -> minutes("bus_walk_minutes", 5) +
+                    minutes("bus_wait_minutes", 7) + minutes("bus_ride_minutes", 18) +
+                    minutes("bus_final_walk_minutes", 4)
+                "Другой транспорт" -> minutes("other_minutes", 12)
+                else -> minutes("walk_home_minutes", 15)
+            }
+            // The trip starts when the last lesson ends. Keep the commute card
+            // until the estimated arrival time, then switch the widget to rest.
+            val arrivalMinute = lastLessonEnd + totalMinutes
             val showCommute = commutePrefs.getBoolean("auto_after_last_lesson", true) &&
                 !beforeMorningSwitch && lessons.isNotEmpty() && current == null &&
-                future.isEmpty() && nowMinutes >= lastLessonEnd
+                future.isEmpty() && nowMinutes >= lastLessonEnd && nowMinutes < arrivalMinute
             var commuteDetails = ""
             if (showCommute) {
-                val mode = commutePrefs.getString("travel_mode", "Пешком") ?: "Пешком"
-                val bus = commutePrefs.getString("bus_number", "").orEmpty().trim()
-                val home = commutePrefs.getString("home", "").orEmpty().trim()
-                val stop = commutePrefs.getString("stop_to_home", "").orEmpty().trim()
-                fun minutes(key: String, fallback: Int): Int =
-                    commutePrefs.getString(key, null)?.toIntOrNull()?.coerceIn(0, 300) ?: fallback
-                val totalMinutes = when (mode) {
-                    "Автобус" -> minutes("bus_walk_minutes", 5) +
-                        minutes("bus_wait_minutes", 7) + minutes("bus_ride_minutes", 18) +
-                        minutes("bus_final_walk_minutes", 4)
-                    "Другой транспорт" -> minutes("other_minutes", 12)
-                    else -> minutes("walk_home_minutes", 15)
+                val arrival = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, (arrivalMinute / 60) % 24)
+                    set(Calendar.MINUTE, arrivalMinute % 60)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
                 }
-                val arrival = Calendar.getInstance().apply { add(Calendar.MINUTE, totalMinutes) }
                 val arrivalText = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(arrival.time)
                 val modeText = when (mode) {
                     "Автобус" -> if (bus.isBlank()) "Автобус" else "Автобус №$bus"
