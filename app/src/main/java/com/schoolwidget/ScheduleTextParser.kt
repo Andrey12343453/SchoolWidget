@@ -178,14 +178,29 @@ object ScheduleTextParser {
             }
             if (target == null) headerRows.add(mutableListOf(token)) else target.add(token)
         }
-        val numberRow = headerRows.map { row -> row.distinctBy { it.first }.sortedBy { it.second.left } }
+        val numberRow = headerRows
             .filter { it.size >= 3 }
             .maxByOrNull { row -> row.size * 100 + row.map { it.first }.distinct().size }
             ?: return emptyMap()
-        val headings = numberRow.distinctBy { it.first }.sortedBy { it.first }
+
+        // OCR can mistake a header 8 for 3 or 9 for 4. The number itself is
+        // only a clue that this is a lesson header; column position is the
+        // reliable part. Merge duplicate detections by horizontal centers.
+        val headerClusters = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
+        numberRow.sortedBy { it.second.centerX }.forEach { token ->
+            val previous = headerClusters.lastOrNull()
+            if (previous == null ||
+                kotlin.math.abs(previous.map { it.second.centerX }.average().toFloat() - token.second.centerX) >
+                page.imageWidth * 0.025f) {
+                headerClusters.add(mutableListOf(token))
+            } else {
+                previous.add(token)
+            }
+        }
+        val headings = headerClusters.mapNotNull { cluster ->
+            cluster.maxByOrNull { it.second.confidence }
+        }.sortedBy { it.second.centerX }
         if (headings.size < 3) return emptyMap()
-        val headingNumbers = headings.map { it.first }
-        if (headingNumbers.zipWithNext().any { (a, b) -> b <= a }) return emptyMap()
 
         val centers = headings.map { it.second.centerX }.sorted()
         val gaps = centers.zipWithNext { a, b -> b - a }.filter { it > page.imageWidth * 0.025f }
