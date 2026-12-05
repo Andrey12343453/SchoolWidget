@@ -966,6 +966,12 @@ class MainActivity:Activity() {
  }
 
  private fun showRecognizedLessons(page:OcrPage) {
+  val dayRowGrid=ScheduleTextParser.parseDayRowGrid(page)
+  if(dayRowGrid.isNotEmpty()) {
+   showLessonEditor(dayRowGrid,"Проверь расписание по ячейкам")
+   return
+  }
+
   val gradeSchedules=ScheduleTextParser.parseGradeColumns(page)
   if(gradeSchedules.isNotEmpty()) {
    if(gradeSchedules.size==1) {
