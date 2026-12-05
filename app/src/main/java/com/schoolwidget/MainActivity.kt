@@ -1053,11 +1053,12 @@ class MainActivity:Activity() {
   val content=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
    addView(summary,LinearLayout.LayoutParams(-1,-2))
-   addView(scroll,LinearLayout.LayoutParams(-1,-2))
+   addView(scroll,LinearLayout.LayoutParams(-1,dp(400)))
   }
 
   var editor:EditText?=null
   var editing=false
+  var editedText=originalText
   val dialog=AlertDialog.Builder(this).setTitle(title)
    .setView(content)
    .setNegativeButton("Отмена",null)
@@ -1071,7 +1072,7 @@ class MainActivity:Activity() {
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
     if(!editing) {
      val field=EditText(this).apply {
-      setText(originalText)
+      setText(editedText)
       setTextColor(Color.WHITE)
       setHintTextColor(0xFF8993AA.toInt())
       textSize=16f
@@ -1090,9 +1091,9 @@ class MainActivity:Activity() {
      dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text="Предпросмотр"
      editing=true
     } else {
-     val text=editor?.text?.toString().orEmpty()
+     editedText=editor?.text?.toString().orEmpty()
      val field=TextView(this).apply {
-      this.text=text
+      this.text=editedText
       setTextColor(Color.WHITE)
       textSize=16f
       setPadding(dp(16),dp(8),dp(16),dp(16))
@@ -1109,8 +1110,9 @@ class MainActivity:Activity() {
    }
 
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-    val corrected=if(editing) {
-     ScheduleTextParser.parseLessons(editor?.text?.toString().orEmpty())
+    if(editing) editedText=editor?.text?.toString().orEmpty()
+    val corrected=if(editedText!=originalText) {
+     ScheduleTextParser.parseLessons(editedText)
     } else parsed
     if(corrected.isEmpty()) {
      Toast.makeText(this,"Расписание пустое или не удалось прочитать дни. Ничего не сохранено.",Toast.LENGTH_LONG).show()
