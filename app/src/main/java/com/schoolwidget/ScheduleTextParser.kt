@@ -221,7 +221,7 @@ object ScheduleTextParser {
         val bodyRight = page.words.asSequence()
             .filter { it.centerY > topDayY && it.centerX > dayGutterRight }
             .map { it.right.toFloat() }.maxOrNull() ?: page.imageWidth.toFloat()
-        val estimatedCount = (((bodyRight - intercept) / step) + 0.35f).toInt().coerceIn(1, 16)
+        val estimatedCount = (kotlin.math.round((bodyRight - intercept) / step).toInt() + 1).coerceIn(1, 16)
         val count = maxOf(headings.maxOf { it.first }.coerceIn(1, 16), estimatedCount).coerceAtMost(16)
         if (count < 3) return emptyList()
 
