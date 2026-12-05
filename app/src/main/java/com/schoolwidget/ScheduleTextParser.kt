@@ -43,31 +43,21 @@ object ScheduleTextParser {
     )
 
     fun parseBellScheduleSections(text: String): BellScheduleSections {
-        val lines = text.lines()
-        val saturdayHeader = Regex("""суббот""", RegexOption.IGNORE_CASE)
+        val saturdayMatch = Regex("""суббот\w*""", RegexOption.IGNORE_CASE).find(text)
         val weekdayHeader = Regex("""будн|понедель|пон[-–— ]?пят|пн[-–— ]?пт""", RegexOption.IGNORE_CASE)
-        val saturdayIndex = lines.indexOfFirst { saturdayHeader.containsMatchIn(it) }
-        val weekdayIndex = lines.indexOfFirst { weekdayHeader.containsMatchIn(it) }
 
-        if (saturdayIndex >= 0) {
-            val nextWeekdayAfterSaturday = lines.indices.firstOrNull {
-                it > saturdayIndex && weekdayHeader.containsMatchIn(lines[it])
-            }
-            val weekdayParts = mutableListOf<String>()
-            weekdayParts += lines.take(saturdayIndex)
-            if (nextWeekdayAfterSaturday != null) {
-                weekdayParts += lines.drop(nextWeekdayAfterSaturday + 1)
-            }
-            val saturdayEnd = nextWeekdayAfterSaturday ?: lines.size
-            val weekdayText = weekdayParts.joinToString("\n")
-            val saturdayText = lines.subList(saturdayIndex + 1, saturdayEnd).joinToString("\n")
+        if (saturdayMatch != null) {
+            // Split by the actual heading position, not only by line number:
+            // sparse OCR can put the heading and a table row on the same line.
+            val weekdayText = text.substring(0, saturdayMatch.range.first)
+            val saturdayText = text.substring(saturdayMatch.range.last + 1)
             val weekdayTimes = parseBellTimes(weekdayText)
             val saturdayTimes = parseBellTimes(saturdayText)
             return BellScheduleSections(
                 weekdays = weekdayTimes,
                 saturday = saturdayTimes,
                 hasSaturdayHeader = true,
-                hasWeekdayHeader = weekdayIndex >= 0 || weekdayTimes.isNotEmpty()
+                hasWeekdayHeader = weekdayHeader.containsMatchIn(weekdayText) || weekdayTimes.isNotEmpty()
             )
         }
 
@@ -76,7 +66,7 @@ object ScheduleTextParser {
             weekdays = all,
             saturday = emptyList(),
             hasSaturdayHeader = false,
-            hasWeekdayHeader = weekdayIndex >= 0
+            hasWeekdayHeader = weekdayHeader.containsMatchIn(text)
         )
     }
 
