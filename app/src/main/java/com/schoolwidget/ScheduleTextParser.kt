@@ -9,6 +9,15 @@ data class BellScheduleSections(
     val hasWeekdayHeader: Boolean
 )
 
+data class OcrCellRegion(
+    val day: Int,
+    val column: Int,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+)
+
 data class GradeSchedule(
     val className: String,
     val lessons: Map<Int, List<Lesson>>
@@ -130,6 +139,123 @@ object ScheduleTextParser {
             }
         }
         return ordered.take(16)
+    }
+
+    /**
+     * Finds rectangular cells in a timetable with weekdays on the left and
+     * numbered lessons across the top. The returned rectangles are used for
+     * a second OCR pass on each cell separately.
+     */
+    fun detectDayRowGridCells(page: OcrPage): List<OcrCellRegion> {
+        if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyList()
+        val leftLimit = page.imageWidth * 0.24f
+        val dayWords = page.words.filter { word ->
+            word.centerX < leftLimit && word.centerY > page.imageHeight * 0.12f &&
+                word.centerY < page.imageHeight * 0.97f &&
+                word.text.any { it.isLetter() } &&
+                word.widthForParser() >= word.height * 0.42f
+        }
+        val anchors = collapseDayAnchors(
+            dayWords.mapNotNull { word ->
+                val day = findDay(word.text) ?: return@mapNotNull null
+                day to word.centerY
+            },
+            page.imageHeight
+        )
+        if (anchors.size < 3) return emptyList()
+        val dayGutterRight = dayWords.filter { findDay(it.text) != null }
+            .maxOfOrNull { it.right.toFloat() } ?: return emptyList()
+
+        val topDayY = anchors.minOf { it.second }
+        val headerTokens = page.words.mapNotNull { word ->
+            if (word.centerY >= topDayY - page.imageHeight * 0.025f) return@mapNotNull null
+            if (word.centerX <= dayGutterRight) return@mapNotNull null
+            val digits = word.text.trim().trim('.', ',', ':', ';', '#').filter { it.isDigit() }
+            val number = digits.toIntOrNull() ?: return@mapNotNull null
+            if (number !in 1..16 || word.text.any { it.isLetter() }) return@mapNotNull null
+            number to word
+        }
+        if (headerTokens.size < 3) return emptyList()
+
+        val rows = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
+        headerTokens.sortedBy { it.second.centerY }.forEach { token ->
+            val sameRow = rows.lastOrNull { row ->
+                kotlin.math.abs(row.map { it.second.centerY }.average().toFloat() -
+                    token.second.centerY) < page.imageHeight * 0.05f
+            }
+            if (sameRow == null) rows.add(mutableListOf(token)) else sameRow.add(token)
+        }
+        val numberRow = rows.filter { it.size >= 3 }
+            .maxByOrNull { it.size * 100 + it.map { token -> token.first }.distinct().size }
+            ?: return emptyList()
+
+        val clusters = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
+        numberRow.sortedBy { it.second.centerX }.forEach { token ->
+            val previous = clusters.lastOrNull()
+            if (previous == null ||
+                kotlin.math.abs(previous.map { it.second.centerX }.average().toFloat() -
+                    token.second.centerX) > page.imageWidth * 0.025f) {
+                clusters.add(mutableListOf(token))
+            } else previous.add(token)
+        }
+        val headings = clusters.mapNotNull { it.maxByOrNull { token -> token.second.confidence } }
+            .sortedBy { it.first }
+        if (headings.size < 3) return emptyList()
+
+        val steps = mutableListOf<Float>()
+        for (i in headings.indices) {
+            for (j in i + 1 until headings.size) {
+                val deltaNumber = headings[j].first - headings[i].first
+                val deltaX = headings[j].second.centerX - headings[i].second.centerX
+                if (deltaNumber > 0 && deltaX > page.imageWidth * 0.025f) {
+                    steps.add(deltaX / deltaNumber)
+                }
+            }
+        }
+        if (steps.isEmpty()) return emptyList()
+        val step = steps.sorted().let { it[it.size / 2] }
+        if (step < page.imageWidth * 0.025f) return emptyList()
+
+        val intercepts = headings.map { it.second.centerX - (it.first - 1) * step }.sorted()
+        val intercept = intercepts[intercepts.size / 2]
+        val bodyRight = page.words.asSequence()
+            .filter { it.centerY > topDayY && it.centerX > dayGutterRight }
+            .map { it.right.toFloat() }.maxOrNull() ?: page.imageWidth.toFloat()
+        val estimatedCount = (((bodyRight - intercept) / step) + 0.35f).toInt().coerceIn(1, 16)
+        val count = maxOf(headings.maxOf { it.first }.coerceIn(1, 16), estimatedCount).coerceAtMost(16)
+        if (count < 3) return emptyList()
+
+        val centers = (1..count).map { intercept + (it - 1) * step }
+        val xBounds = mutableListOf<Float>()
+        xBounds.add(maxOf(dayGutterRight + page.imageWidth * 0.004f, centers.first() - step * 0.52f))
+        for (index in 1 until centers.size) xBounds.add((centers[index - 1] + centers[index]) / 2f)
+        xBounds.add(minOf(page.imageWidth.toFloat(), centers.last() + step * 0.58f))
+
+        val orderedDays = anchors.sortedBy { it.second }
+        val regions = mutableListOf<OcrCellRegion>()
+        orderedDays.forEachIndexed { dayIndex, (day, y) ->
+            val previous = orderedDays.getOrNull(dayIndex - 1)?.second
+            val next = orderedDays.getOrNull(dayIndex + 1)?.second
+            val averageGap = when {
+                previous != null && next != null -> ((y - previous) + (next - y)) / 2f
+                next != null -> next - y
+                previous != null -> y - previous
+                else -> page.imageHeight / 5f
+            }.coerceAtLeast(page.imageHeight * 0.07f)
+            val top = if (previous == null) (y - averageGap * 0.52f).coerceAtLeast(0f)
+                else (previous + y) / 2f
+            val bottom = if (next == null) (y + averageGap * 0.52f).coerceAtMost(page.imageHeight.toFloat())
+                else (y + next) / 2f
+
+            centers.indices.forEach { column ->
+                val left = xBounds[column].toInt().coerceIn(0, page.imageWidth - 1)
+                val right = xBounds[column + 1].toInt().coerceIn(left + 1, page.imageWidth)
+                val cellTop = top.toInt().coerceIn(0, page.imageHeight - 1)
+                val cellBottom = bottom.toInt().coerceIn(cellTop + 1, page.imageHeight)
+                regions.add(OcrCellRegion(day, column + 1, left, cellTop, right, cellBottom))
+            }
+        }
+        return regions
     }
 
     /**
