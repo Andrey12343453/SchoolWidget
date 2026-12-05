@@ -1047,7 +1047,7 @@ class MainActivity:Activity() {
   val scroll=ScrollView(this).apply {
    isFillViewport=true
    setPadding(dp(4),dp(2),dp(4),dp(2))
-   addView(preview,ScrollView.LayoutParams(-1,-2))
+   addView(preview,android.widget.FrameLayout.LayoutParams(-1,-2))
    background=glassBackground(0x33FFFFFF,14f)
   }
   val content=LinearLayout(this).apply {
@@ -1085,7 +1085,7 @@ class MainActivity:Activity() {
      }
      editor=field
      scroll.removeAllViews()
-     scroll.addView(field,ScrollView.LayoutParams(-1,-2))
+     scroll.addView(field,android.widget.FrameLayout.LayoutParams(-1,-2))
      field.setSelection(0)
      scroll.post { scroll.scrollTo(0,0); field.scrollTo(0,0) }
      dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text="Предпросмотр"
@@ -1102,7 +1102,7 @@ class MainActivity:Activity() {
       setLineSpacing(dp(2).toFloat(),1f)
      }
      scroll.removeAllViews()
-     scroll.addView(field,ScrollView.LayoutParams(-1,-2))
+     scroll.addView(field,android.widget.FrameLayout.LayoutParams(-1,-2))
      scroll.post { scroll.scrollTo(0,0) }
      dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text="Изменить"
      editing=false
