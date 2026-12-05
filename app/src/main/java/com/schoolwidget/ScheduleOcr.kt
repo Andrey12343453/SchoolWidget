@@ -265,42 +265,50 @@ object ScheduleOcr {
                     width < 85 || height < 95 -> 5
                     else -> 4
                 }
-                val enlargedBitmap = Bitmap.createScaledBitmap(
+                val scaled = Bitmap.createScaledBitmap(
                     crop,
                     (width * scale).coerceAtMost(900),
                     (height * scale).coerceAtMost(1200),
                     true
                 )
-                enlarged = enlargedBitmap
+                enlarged = scaled
 
-                fun readCell(mode: Int): String {
+                fun readCell(mode: Int): Pair<String, Int> {
                     api.setPageSegMode(mode)
-                    api.setImage(enlargedBitmap)
+                    api.setImage(scaled)
                     api.getUTF8Text()
                     val words = readWords(api)
-                    if (words.isEmpty()) return ""
-                    val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return ""
-                    // Subject lettering is substantially larger than teacher,
-                    // room and timetable metadata printed below it. Keep only
-                    // the large glyphs; retain multiple large lines for double
-                    // lessons such as ИНФ/ИНФ or АЯ/АЯ.
-                    val minHeight = maxOf(8f, largest * 0.58f)
-                    return words.asSequence()
-                        .filter { it.height >= minHeight && it.text.any { ch -> ch.isLetter() } }
-                        .sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
-                        .joinToString(" ") { it.text }
+                    if (words.isEmpty()) return "" to Int.MIN_VALUE
+                    val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return "" to Int.MIN_VALUE
+                    // Main subject text is usually in the upper part of the cell.
+                    // Keep the large printed lettering and discard the smaller
+                    // teacher, room and footer captions beneath it. Multiple large
+                    // lines remain, so double lessons are not lost.
+                    val minHeight = maxOf(8f, largest * 0.52f)
+                    val selectedWords = words.filter { word ->
+                        word.height >= minHeight &&
+                            word.centerY < scaled.height * 0.80f &&
+                            word.text.any { it.isLetter() }
+                    }.sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
+                    if (selectedWords.isEmpty()) return "" to Int.MIN_VALUE
+
+                    val value = selectedWords.joinToString(" ") { it.text }
                         .replace(Regex("""\s+"""), " ")
                         .trim(' ', '|', '¦', '.', ',', ':', ';')
+                    val letters = value.count { it.isLetter() }
+                    val confidence = selectedWords.map { it.confidence.coerceAtLeast(0f) }
+                        .average().toInt()
+                    val score = letters * 100 + confidence + selectedWords.size * 12
+                    return value to score
                 }
 
-                var text = readCell(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
-                if (text.length < 2) {
-                    api.clear()
-                    text = readCell(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
-                }
-                val cleaned = text
+                val sparse = readCell(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                api.clear()
+                val block = readCell(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+                val bestText = if (block.second > sparse.second) block.first else sparse.first
+                val cleaned = bestText
                     .replace(Regex("""(?i)^(?:[1-9]|1[0-6])\s*[.)]\s*"""), "")
-                    .replace(Regex("""\\s+"""), " ")
+                    .replace(Regex("""\s+"""), " ")
                     .trim()
                 val meaningfulLetters = cleaned.count { it.isLetter() }
                 if (meaningfulLetters >= 2 && cleaned.length <= 48) {
