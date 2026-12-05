@@ -42,7 +42,7 @@ object ScheduleOcr {
     private const val EXPECTED_GIT_BLOB_SHA1 = "b146cb2263acbc6383f8e92ea0ce759537687bb8"
     private const val MAX_MODEL_BYTES = 8 * 1024 * 1024
     private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
-    private const val MAX_IMAGE_SIDE = 2200
+    private const val MAX_IMAGE_SIDE = 1800
 
     /**
      * Runs several local OCR passes and chooses the result that best resembles
@@ -83,15 +83,23 @@ object ScheduleOcr {
                 var best: OcrPage? = null
                 var bestScore = Int.MIN_VALUE
 
-                fun attempt(image: Bitmap, mode: Int) {
+                fun attempt(image: Bitmap, mode: Int, coordinateScale: Float = 1f) {
                     try {
                         api.setPageSegMode(mode)
                         api.setImage(image)
                         val text = api.getUTF8Text().orEmpty().trim()
                         val confidence = try { api.meanConfidence() } catch (_: Exception) { 0 }
                         if (text.isNotBlank()) {
-                            val words = readWords(api)
-                            val page = OcrPage(text, words, confidence, image.width, image.height)
+                            val rawWords = readWords(api)
+                            val words = if (coordinateScale == 1f) rawWords else rawWords.map { word ->
+                                word.copy(
+                                    left = (word.left / coordinateScale).toInt(),
+                                    top = (word.top / coordinateScale).toInt(),
+                                    right = (word.right / coordinateScale).toInt(),
+                                    bottom = (word.bottom / coordinateScale).toInt()
+                                )
+                            }
+                            val page = OcrPage(text, words, confidence, bitmap.width, bitmap.height)
                             val score = score(page, forBells)
                             if (score > bestScore) {
                                 best = page
@@ -118,6 +126,37 @@ object ScheduleOcr {
                     attempt(adaptive, auto)
                     attempt(adaptive, sparse)
                     attempt(adaptive, block)
+                }
+
+                // Narrow phone crops often contain small timetable print. Upscaling
+                // gives Tesseract more pixels per Cyrillic character. Keep word
+                // rectangles mapped back to the original photo coordinates.
+                if (bitmap.width < 700 && bitmap.height < 5000) {
+                    val enlarged = try {
+                        Bitmap.createScaledBitmap(bitmap, bitmap.width * 2, bitmap.height * 2, true)
+                    } catch (_: Exception) { null }
+                    if (enlarged != null) {
+                        try {
+                            attempt(enlarged, auto, 2f)
+                            attempt(enlarged, sparse, 2f)
+                            attempt(enlarged, block, 2f)
+                        } finally {
+                            if (enlarged !== bitmap) enlarged.recycle()
+                        }
+                    }
+                    if (adaptive != null) {
+                        val enlargedAdaptive = try {
+                            Bitmap.createScaledBitmap(adaptive, adaptive.width * 2, adaptive.height * 2, true)
+                        } catch (_: Exception) { null }
+                        if (enlargedAdaptive != null) {
+                            try {
+                                attempt(enlargedAdaptive, auto, 2f)
+                                attempt(enlargedAdaptive, sparse, 2f)
+                            } finally {
+                                if (enlargedAdaptive !== adaptive) enlargedAdaptive.recycle()
+                            }
+                        }
+                    }
                 }
 
                 // Try rotated copies only when the straight-page passes do not
@@ -239,8 +278,12 @@ object ScheduleOcr {
     }
 
     private fun extractVerticalDayWords(api: TessBaseAPI, source: Bitmap): List<OcrWord> {
-        val cropLeft = (source.width * 0.07f).toInt().coerceAtLeast(0)
-        val cropRight = (source.width * 0.25f).toInt().coerceAtMost(source.width)
+        val aspect = source.width.toFloat() / source.height.coerceAtLeast(1)
+        val cropLeft = (source.width * if (aspect < 0.4f) 0.07f else 0.08f).toInt().coerceAtLeast(0)
+        // Wide school grids have a very narrow weekday gutter immediately before
+        // class 5; narrow college photos need a wider proportional crop.
+        val cropRight = (source.width * if (aspect < 0.4f) 0.25f else 0.16f)
+            .toInt().coerceAtMost(source.width)
         val cropTop = (source.height * 0.13f).toInt().coerceAtLeast(0)
         val cropBottom = (source.height * 0.96f).toInt().coerceAtMost(source.height)
         val cropWidth = cropRight - cropLeft
@@ -262,6 +305,7 @@ object ScheduleOcr {
                 } catch (_: Exception) {
                     rotated
                 }
+                val scaleFactor = if (scaled === rotated) 1f else 2f
                 try {
                     for (mode in listOf(
                         TessBaseAPI.PageSegMode.PSM_AUTO,
@@ -294,7 +338,7 @@ object ScheduleOcr {
                                 val maxX = rowWords.maxOf { it.right }
                                 val minY = rowWords.minOf { it.top }
                                 val maxY = rowWords.maxOf { it.bottom }
-                                val scale = 2f
+                                val scale = scaleFactor
                                 val original = if (degrees == 90f) {
                                     val x = cropLeft + ((minY + maxY) / 2f) / scale
                                     val top = cropTop + cropHeight - maxX / scale
