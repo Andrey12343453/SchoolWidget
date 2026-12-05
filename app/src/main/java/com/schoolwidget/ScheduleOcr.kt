@@ -3,7 +3,9 @@ package com.schoolwidget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.googlecode.tesseract.android.TessBaseAPI
@@ -14,17 +16,50 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+data class OcrWord(
+    val text: String,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val confidence: Float
+) {
+    val centerX: Float get() = (left + right) / 2f
+    val centerY: Float get() = (top + bottom) / 2f
+    val height: Int get() = (bottom - top).coerceAtLeast(1)
+}
+
+data class OcrPage(
+    val text: String,
+    val words: List<OcrWord>,
+    val confidence: Int,
+    val imageWidth: Int,
+    val imageHeight: Int
+)
+
 object ScheduleOcr {
     private const val MODEL_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/rus.traineddata"
     private const val EXPECTED_GIT_BLOB_SHA1 = "b146cb2263acbc6383f8e92ea0ce759537687bb8"
     private const val MAX_MODEL_BYTES = 8 * 1024 * 1024
+    private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
+    private const val MAX_IMAGE_SIDE = 2200
 
-    fun recognize(context: Context, uri: Uri): String {
+    /**
+     * Runs several local OCR passes and chooses the result that best resembles
+     * the requested document. Images are never uploaded.
+     */
+    fun recognize(context: Context, uri: Uri, forBells: Boolean = false): OcrPage {
         val bitmap = loadBitmap(context, uri)
+        val adaptive = try {
+            createAdaptiveThreshold(bitmap)
+        } catch (_: Exception) {
+            null
+        }
         val dataRoot = File(context.filesDir, "tesseract")
         val tessdata = File(dataRoot, "tessdata")
         if (!tessdata.exists() && !tessdata.mkdirs()) {
             bitmap.recycle()
+            adaptive?.recycle()
             throw IllegalStateException("Не удалось подготовить папку распознавания")
         }
 
@@ -32,8 +67,7 @@ object ScheduleOcr {
         try {
             if (!model.exists() || !hasExpectedGitHash(model.readBytes())) {
                 model.delete()
-                val bytes = downloadModel()
-                model.writeBytes(bytes)
+                model.writeBytes(downloadModel())
             }
 
             val api = TessBaseAPI()
@@ -41,18 +75,145 @@ object ScheduleOcr {
                 if (!api.init(dataRoot.absolutePath, "rus")) {
                     throw IllegalStateException("Не удалось запустить русский OCR")
                 }
-                api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
-                api.setImage(bitmap)
-                val text = api.getUTF8Text().orEmpty().trim()
-                api.clear()
-                if (text.isBlank()) throw IllegalStateException("На фото не найден читаемый текст")
-                return text
+                // Timetables are not ordinary prose: preserve the spaces separating
+                // columns and use a stable DPI hint for photographed paper.
+                api.setVariable("preserve_interword_spaces", "1")
+                api.setVariable("user_defined_dpi", "300")
+
+                var best: OcrPage? = null
+                var bestScore = Int.MIN_VALUE
+
+                fun attempt(image: Bitmap, mode: Int) {
+                    try {
+                        api.setPageSegMode(mode)
+                        api.setImage(image)
+                        val text = api.getUTF8Text().orEmpty().trim()
+                        val confidence = try { api.meanConfidence() } catch (_: Exception) { 0 }
+                        if (text.isNotBlank()) {
+                            val words = readWords(api)
+                            val page = OcrPage(text, words, confidence, image.width, image.height)
+                            val score = score(page, forBells)
+                            if (score > bestScore) {
+                                best = page
+                                bestScore = score
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // One segmentation mode failing must not cancel the other passes.
+                    } finally {
+                        try { api.clear() } catch (_: Exception) {}
+                    }
+                }
+
+                val auto = TessBaseAPI.PageSegMode.PSM_AUTO
+                val sparse = TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
+                val column = TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN
+
+                attempt(bitmap, auto)
+                attempt(bitmap, sparse)
+                attempt(bitmap, column)
+                if (adaptive != null) {
+                    attempt(adaptive, auto)
+                    attempt(adaptive, sparse)
+                }
+
+                // Try rotated copies only when the straight-page passes do not
+                // contain enough timetable structure. This avoids needless delay
+                // on the common upright-photo case.
+                val current = best
+                if (current == null || !isGoodEnough(current, forBells)) {
+                    for (degrees in listOf(90f, 270f)) {
+                        val rotated = rotateBitmap(bitmap, degrees)
+                        try {
+                            attempt(rotated, auto)
+                            attempt(rotated, sparse)
+                        } finally {
+                            if (rotated !== bitmap) rotated.recycle()
+                        }
+                        if (adaptive != null) {
+                            val rotatedAdaptive = rotateBitmap(adaptive, degrees)
+                            try {
+                                attempt(rotatedAdaptive, auto)
+                            } finally {
+                                if (rotatedAdaptive !== adaptive) rotatedAdaptive.recycle()
+                            }
+                        }
+                    }
+                }
+
+                return best ?: throw IllegalStateException("На фото не найден читаемый текст. Попробуй сделать снимок ближе и ровнее.")
             } finally {
                 api.recycle()
             }
         } finally {
+            adaptive?.recycle()
             bitmap.recycle()
         }
+    }
+
+    private fun readWords(api: TessBaseAPI): List<OcrWord> {
+        val result = mutableListOf<OcrWord>()
+        val iterator = try { api.resultIterator } catch (_: Exception) { null } ?: return result
+        try {
+            iterator.begin()
+            do {
+                val text = iterator.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                    ?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    val rect: Rect = iterator.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                    if (rect.width() > 0 && rect.height() > 0) {
+                        result.add(
+                            OcrWord(
+                                text = text,
+                                left = rect.left,
+                                top = rect.top,
+                                right = rect.right,
+                                bottom = rect.bottom,
+                                confidence = iterator.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                            )
+                        )
+                    }
+                }
+            } while (iterator.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+        } catch (_: Exception) {
+            // Keep any words read before an iterator/provider problem.
+        } finally {
+            try { iterator.delete() } catch (_: Exception) {}
+        }
+        return result
+    }
+
+    private fun score(page: OcrPage, forBells: Boolean): Int {
+        val text = page.text.lowercase().replace('ё', 'е')
+        val confidence = page.confidence.coerceIn(0, 100)
+        val russianWords = Regex("[а-я]{3,}").findAll(text).count()
+        val numberedLines = page.text.lines().count {
+            Regex("""(^|\s)\d{1,2}\s*[.)]\s*""").containsMatchIn(it)
+        }
+        if (forBells) {
+            val ranges = ScheduleTextParser.parseBellTimes(page.text).size
+            val saturday = if (Regex("суббот", RegexOption.IGNORE_CASE).containsMatchIn(text)) 1 else 0
+            val weekdays = if (Regex("будн|понедель|пятниц", RegexOption.IGNORE_CASE).containsMatchIn(text)) 1 else 0
+            return confidence + ranges * 85 + saturday * 100 + weekdays * 35 + russianWords
+        }
+        val dayCount = Regex(
+            """понедел|вторник|среда|среду|четверг|пятниц|суббот|воскрес|(^|\W)(пн|вт|ср|чт|пт|сб|вс)(?=\W|$)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(text).count()
+        val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""", RegexOption.IGNORE_CASE)
+            .findAll(text).count()
+        return confidence + dayCount * 55 + classCount * 45 + russianWords * 2 + numberedLines * 5
+    }
+
+    private fun isGoodEnough(page: OcrPage, forBells: Boolean): Boolean {
+        if (forBells) return ScheduleTextParser.parseBellTimes(page.text).size >= 4
+        val text = page.text.lowercase()
+        val dayCount = Regex(
+            """понедел|вторник|среда|четверг|пятниц|суббот|(^|\W)(пн|вт|ср|чт|пт|сб)(?=\W|$)"""
+        ).findAll(text).count()
+        val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""").findAll(text).count()
+        val russianWords = Regex("[а-яё]{3,}", RegexOption.IGNORE_CASE).findAll(text).count()
+        return dayCount >= 4 || (classCount >= 2 && russianWords >= 18)
     }
 
     private fun downloadModel(): ByteArray {
@@ -95,6 +256,138 @@ object ScheduleOcr {
         return hash == EXPECTED_GIT_BLOB_SHA1
     }
 
+    private fun createAdaptiveThreshold(source: Bitmap): Bitmap {
+        val width = source.width
+        val height = source.height
+        val area = width * height
+        val sourcePixels = IntArray(area)
+        source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
+
+        val gray = ByteArray(area)
+        val stride = width + 1
+        val integral = IntArray((width + 1) * (height + 1))
+        for (y in 0 until height) {
+            var rowSum = 0
+            val sourceOffset = y * width
+            val integralOffset = (y + 1) * stride
+            val previousOffset = y * stride
+            for (x in 0 until width) {
+                val pixel = sourcePixels[sourceOffset + x]
+                val value = (Color.red(pixel) * 299 + Color.green(pixel) * 587 + Color.blue(pixel) * 114) / 1000
+                gray[sourceOffset + x] = value.toByte()
+                rowSum += value
+                integral[integralOffset + x + 1] = integral[previousOffset + x + 1] + rowSum
+            }
+        }
+
+        val radius = (minOf(width, height) / 70).coerceIn(12, 28)
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val row = IntArray(width)
+        for (y in 0 until height) {
+            val y1 = (y - radius).coerceAtLeast(0)
+            val y2 = (y + radius + 1).coerceAtMost(height)
+            val topOffset = y1 * stride
+            val bottomOffset = y2 * stride
+            for (x in 0 until width) {
+                val x1 = (x - radius).coerceAtLeast(0)
+                val x2 = (x + radius + 1).coerceAtMost(width)
+                val sum = integral[bottomOffset + x2] - integral[topOffset + x2] -
+                    integral[bottomOffset + x1] + integral[topOffset + x1]
+                val count = (x2 - x1) * (y2 - y1)
+                val localMean = if (count > 0) sum / count else 180
+                val value = gray[y * width + x].toInt() and 0xFF
+                val threshold = (localMean - 9).coerceIn(70, 235)
+                row[x] = if (value < threshold) Color.BLACK else Color.WHITE
+            }
+            output.setPixels(row, 0, width, 0, y, width, 1)
+        }
+        return output
+    }
+
+    private fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
+    private fun loadBitmap(context: Context, uri: Uri): Bitmap {
+        // Providers such as Google Photos, Samsung Gallery and Telegram may expose
+        // different content:// streams. Copy the selected image once into our cache
+        // and decode that local file instead of reopening the provider URI several times.
+        val sourceFile = File.createTempFile("schedule-ocr-", ".image", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("Android не предоставил доступ к выбранному фото")
+
+            input.use { source ->
+                FileOutputStream(sourceFile).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_IMAGE_BYTES) {
+                            throw IllegalArgumentException("Фото слишком большое. Выбери изображение размером до 40 МБ.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+
+            if (sourceFile.length() == 0L) {
+                throw IllegalArgumentException("Выбранный файл пустой")
+            }
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("Выбранный файл не является поддерживаемым изображением")
+            }
+
+            var sample = 1
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longest / sample > MAX_IMAGE_SIDE) sample *= 2
+
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            var bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, options)
+                ?: throw IllegalArgumentException("Не удалось декодировать фото. Попробуй JPG или PNG.")
+
+            val orientation = try {
+                ExifInterface(sourceFile.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postScale(-1f, 1f); matrix.postRotate(90f) }
+                ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postScale(-1f, 1f); matrix.postRotate(270f) }
+            }
+            if (!matrix.isIdentity) {
+                val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                if (oriented !== bitmap) bitmap.recycle()
+                bitmap = oriented
+            }
+
+            val documentCrop = cropToDocument(bitmap)
+            if (documentCrop !== bitmap) {
+                bitmap.recycle()
+                bitmap = documentCrop
+            }
+            return bitmap
+        } finally {
+            sourceFile.delete()
+        }
+    }
+
     private fun cropToDocument(source: Bitmap): Bitmap {
         val width = source.width
         val height = source.height
@@ -106,9 +399,8 @@ object ScheduleOcr {
         for (y in 0 until height step step) {
             for (x in 0 until width step step) {
                 val pixel = source.getPixel(x, y)
-                val luminance = (android.graphics.Color.red(pixel) * 299 +
-                    android.graphics.Color.green(pixel) * 587 +
-                    android.graphics.Color.blue(pixel) * 114) / 1000
+                val luminance = (Color.red(pixel) * 299 + Color.green(pixel) * 587 +
+                    Color.blue(pixel) * 114) / 1000
                 if (luminance > 105) {
                     rowCounts[y]++
                     colCounts[x]++
@@ -138,91 +430,5 @@ object ScheduleOcr {
         bottom = (bottom + marginY).coerceAtMost(height - 1)
 
         return Bitmap.createBitmap(source, left, top, right - left + 1, bottom - top + 1)
-    }
-
-    private fun loadBitmap(context: Context, uri: Uri): Bitmap {
-        // Providers such as Google Photos, Samsung Gallery and Telegram may expose
-        // different content:// streams. Copy the selected image once into our cache
-        // and decode that local file instead of reopening the provider URI several times.
-        val sourceFile = File.createTempFile("schedule-ocr-", ".image", context.cacheDir)
-        try {
-            val input = context.contentResolver.openInputStream(uri)
-                ?: throw IllegalArgumentException("Android не предоставил доступ к выбранному фото")
-
-            input.use { source ->
-                FileOutputStream(sourceFile).use { output ->
-                    val buffer = ByteArray(32 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > 40L * 1024L * 1024L) {
-                            throw IllegalArgumentException("Фото слишком большое. Выбери изображение размером до 40 МБ.")
-                        }
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
-
-            if (sourceFile.length() == 0L) {
-                throw IllegalArgumentException("Выбранный файл пустой")
-            }
-
-            // decodeFile returns null in bounds-only mode by design. We intentionally
-            // ignore that return value and validate the dimensions populated in Options.
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IllegalArgumentException("Выбранный файл не является поддерживаемым изображением")
-            }
-
-            var sample = 1
-            val longest = maxOf(bounds.outWidth, bounds.outHeight)
-            while (longest / sample > 2600) sample *= 2
-
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            var bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, options)
-                ?: throw IllegalArgumentException("Не удалось декодировать фото. Попробуй JPG или PNG.")
-
-            // A photo is sometimes selected from a gallery screenshot. Crop the
-            // large bright document/table area so gallery controls and black bars
-            // do not dominate OCR recognition.
-            val documentCrop = cropToDocument(bitmap)
-            if (documentCrop !== bitmap) {
-                bitmap.recycle()
-                bitmap = documentCrop
-            }
-
-            val orientation = try {
-                ExifInterface(sourceFile.absolutePath).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-            } catch (_: Exception) {
-                ExifInterface.ORIENTATION_NORMAL
-            }
-
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            }
-            if (matrix.isIdentity) return bitmap
-
-            return try {
-                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
-                    if (it !== bitmap) bitmap.recycle()
-                }
-            } catch (e: Exception) {
-                bitmap.recycle()
-                throw e
-            }
-        } finally {
-            sourceFile.delete()
-        }
     }
 }
