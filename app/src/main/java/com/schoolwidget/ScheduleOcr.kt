@@ -34,7 +34,8 @@ data class OcrPage(
     val words: List<OcrWord>,
     val confidence: Int,
     val imageWidth: Int,
-    val imageHeight: Int
+    val imageHeight: Int,
+    val cellTexts: Map<Int, List<String>> = emptyMap()
 )
 
 object ScheduleOcr {
