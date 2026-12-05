@@ -685,27 +685,23 @@ class MainActivity:Activity() {
    panel.addView(e,LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(5)})
    return e
   }
-  panel.addView(label("ПЕРВЫЙ УРОК ПАРЫ",11f,0xFFC9BEFF.toInt(),true))
-  val first=field("Предмет первого урока")
-  val firstStart=field("Начало, например 08:30","08:30")
-  val firstEnd=field("Конец первого урока","09:15")
-  val firstRoom=field("Кабинет (необязательно)")
-  panel.addView(label("ВТОРОЙ УРОК ПАРЫ",11f,0xFFC9BEFF.toInt(),true).apply{setPadding(0,dp(8),0,0)})
-  val second=field("Предмет второго урока")
-  val secondStart=field("Начало второго урока — после перемены","09:25")
-  val secondEnd=field("Конец второго урока","10:10")
-  val secondRoom=field("Кабинет (необязательно)")
-  AlertDialog.Builder(this).setTitle("Новая пара · два урока").setView(ScrollView(this).apply{addView(panel)})
-   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить пару"){_,_->
-    val values=listOf(first.text.toString().trim(),firstStart.text.toString().trim(),firstEnd.text.toString().trim(),second.text.toString().trim(),secondStart.text.toString().trim(),secondEnd.text.toString().trim())
-    val ok=values[0].isNotEmpty()&&values[3].isNotEmpty()&&valid(values[1])&&valid(values[2])&&valid(values[4])&&valid(values[5])&&values[1]<values[2]&&values[4]<values[5]&&values[2]<=values[4]
-    if(ok) {
-     val day=data.getOrPut(selectedDay){mutableListOf()}
-     day.add(Lesson(values[0],values[1],values[2],firstRoom.text.toString().trim()))
-     day.add(Lesson(values[3],values[4],values[5],secondRoom.text.toString().trim()))
-     data[selectedDay]=day.sortedBy{it.start}.toMutableList()
+  panel.addView(label("ОДНА ПАРА = ОДИН ДЛИТЕЛЬНЫЙ УРОК",11f,0xFFC9BEFF.toInt(),true))
+  panel.addView(label("Укажи предмет и общее время всей пары, включая её продолжительность.",12f,0xFFB8C0D4.toInt()).apply{setPadding(0,dp(5),0,dp(8))})
+  val subject=field("Название предмета")
+  val start=field("Начало пары, например 08:30","08:30")
+  val end=field("Окончание пары, например 10:00","10:00")
+  val cabinet=field("Кабинет (необязательно)")
+  AlertDialog.Builder(this).setTitle("Добавить пару").setView(panel)
+   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
+    val name=subject.text.toString().trim()
+    val from=start.text.toString().trim()
+    val to=end.text.toString().trim()
+    val room=cabinet.text.toString().trim()
+    if(name.isNotEmpty()&&valid(from)&&valid(to)&&from<to) {
+     data.getOrPut(selectedDay){mutableListOf()}.add(Lesson(name,from,to,room))
+     data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList()
      persist();render()
-    } else Toast.makeText(this,"Проверь предметы и время. Второй урок должен начинаться после первого — так учитывается перемена.",Toast.LENGTH_LONG).show()
+    } else Toast.makeText(this,"Укажи предмет и корректное время начала и окончания пары.",Toast.LENGTH_LONG).show()
    }.show()
  }
  private fun addLesson() {
