@@ -33,13 +33,13 @@ object ScheduleTextParser {
     )
 
     private val dayPatterns = listOf(
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:понедел\w*|пн)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:вторник\w*|вт)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:сред\w*|ср)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:четверг\w*|чт)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:пятниц\w*|пт)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:суббот\w*|сб)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:воскрес\w*|вс)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE)
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:понедел\w*|пн|monday|mon)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:вторник\w*|вт|tuesday|tues|tue)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:сред\w*|ср|wednesday|wed)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:четверг\w*|чт|thursday|thurs|thur|thu)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:пятниц\w*|пт|friday|fri)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:суббот\w*|сб|saturday|sat)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![А-Яа-яЁёA-Za-z])(?:воскрес\w*|вс|sunday|sun)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE)
     )
 
     fun parseBellScheduleSections(text: String): BellScheduleSections {
