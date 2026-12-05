@@ -688,8 +688,8 @@ class MainActivity:Activity() {
   panel.addView(label("ОДНА ПАРА = ОДИН ДЛИТЕЛЬНЫЙ УРОК",11f,0xFFC9BEFF.toInt(),true))
   panel.addView(label("Укажи предмет и общее время всей пары, включая её продолжительность.",12f,0xFFB8C0D4.toInt()).apply{setPadding(0,dp(5),0,dp(8))})
   val subject=field("Название предмета")
-  val start=field("Начало пары, например 08:30","08:30")
-  val end=field("Окончание пары, например 10:00","10:00")
+  val start=field("Начало пары, например 08:30")
+  val end=field("Окончание пары, например 10:00")
   val cabinet=field("Кабинет (необязательно)")
   AlertDialog.Builder(this).setTitle("Добавить пару").setView(panel)
    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
