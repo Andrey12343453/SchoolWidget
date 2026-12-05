@@ -222,6 +222,15 @@ object ScheduleOcr {
                     if (verticalDays.isNotEmpty()) {
                         selected = selected.copy(words = selected.words + verticalDays)
                     }
+
+                    // A dense timetable is more reliable when each rectangular
+                    // subject cell is read independently. Full-page OCR often
+                    // combines the subject with the small teacher/room caption
+                    // underneath or misses neighboring cells altogether.
+                    val cellTexts = recognizeDayRowCells(api, bitmap, selected)
+                    if (cellTexts.isNotEmpty()) {
+                        selected = selected.copy(cellTexts = cellTexts)
+                    }
                 }
                 return selected
             } finally {
@@ -231,6 +240,84 @@ object ScheduleOcr {
             adaptive?.recycle()
             bitmap.recycle()
         }
+    }
+
+    private fun recognizeDayRowCells(
+        api: TessBaseAPI,
+        source: Bitmap,
+        page: OcrPage
+    ): Map<Int, List<String>> {
+        val regions = ScheduleTextParser.detectDayRowGridCells(page)
+        if (regions.isEmpty()) return emptyMap()
+
+        val results = mutableMapOf<Int, MutableList<Pair<Int, String>>>()
+        for (region in regions) {
+            val width = (region.right - region.left).coerceAtLeast(1)
+            val height = (region.bottom - region.top).coerceAtLeast(1)
+            if (width < 10 || height < 12) continue
+
+            var crop: Bitmap? = null
+            var enlarged: Bitmap? = null
+            try {
+                crop = Bitmap.createBitmap(source, region.left, region.top, width, height)
+                val scale = when {
+                    width < 50 || height < 55 -> 6
+                    width < 85 || height < 95 -> 5
+                    else -> 4
+                }
+                enlarged = Bitmap.createScaledBitmap(
+                    crop,
+                    (width * scale).coerceAtMost(900),
+                    (height * scale).coerceAtMost(1200),
+                    true
+                )
+
+                fun readCell(mode: Int): String {
+                    api.setPageSegMode(mode)
+                    api.setImage(enlarged)
+                    api.getUTF8Text()
+                    val words = readWords(api)
+                    if (words.isEmpty()) return ""
+                    val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return ""
+                    // Subject lettering is substantially larger than teacher,
+                    // room and timetable metadata printed below it. Keep only
+                    // the large glyphs; retain multiple large lines for double
+                    // lessons such as ИНФ/ИНФ or АЯ/АЯ.
+                    val minHeight = maxOf(8f, largest * 0.58f)
+                    return words.asSequence()
+                        .filter { it.height >= minHeight && it.text.any { ch -> ch.isLetter() } }
+                        .sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
+                        .joinToString(" ") { it.text }
+                        .replace(Regex("""\\s+"""), " ")
+                        .trim(' ', '|', '¦', '.', ',', ':', ';')
+                }
+
+                var text = readCell(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                if (text.length < 2) {
+                    api.clear()
+                    text = readCell(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+                }
+                val cleaned = text
+                    .replace(Regex("""(?i)^(?:[1-9]|1[0-6])\\s*[.)]\\s*"""), "")
+                    .replace(Regex("""\\s+"""), " ")
+                    .trim()
+                val meaningfulLetters = cleaned.count { it.isLetter() }
+                if (meaningfulLetters >= 2 && cleaned.length <= 48) {
+                    results.getOrPut(region.day) { mutableListOf() }
+                        .add(region.column to cleaned)
+                }
+            } catch (_: Exception) {
+                // A failed crop must not cancel the rest of the timetable.
+            } finally {
+                try { api.clear() } catch (_: Exception) {}
+                if (enlarged != null && enlarged !== crop) enlarged.recycle()
+                crop?.recycle()
+            }
+        }
+
+        return results.mapValues { (_, entries) ->
+            entries.sortedBy { it.first }.map { it.second }.distinct()
+        }.filterValues { it.isNotEmpty() }
     }
 
     private fun readWords(api: TessBaseAPI): List<OcrWord> {
