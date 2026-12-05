@@ -325,7 +325,7 @@ object ScheduleOcr {
         }
 
         return results.mapValues { (_, entries) ->
-            entries.sortedBy { it.first }.map { it.second }.distinct()
+            entries.sortedBy { it.first }.map { it.second }
         }.filterValues { it.isNotEmpty() }
     }
 
