@@ -223,28 +223,11 @@ object ScheduleOcr {
                         selected = selected.copy(words = selected.words + verticalDays)
                     }
 
-                    // A dense timetable is more reliable when each rectangular
-                    // subject cell is read independently. Full-page OCR often
-                    // combines the subject with the small teacher/room caption
-                    // underneath or misses neighboring cells altogether.
-                    val cellTexts = recognizeDayRowCells(api, bitmap, selected)
-                    if (cellTexts.isNotEmpty()) {
-                        // Keep the cell-crop OCR as the primary source. If an
-                        // entire day failed in the second pass, fall back to the
-                        // first full-page layout parse for that day rather than
-                        // silently dropping it from the preview.
-                        val fallback = ScheduleTextParser.parseDayRowGrid(selected)
-                        val combined = (cellTexts.keys + fallback.keys).distinct().associateWith { day ->
-                            val precise = cellTexts[day].orEmpty()
-                            val previous = fallback[day].orEmpty().map { it.subject }
-                            when {
-                                precise.isEmpty() -> previous
-                                previous.size > precise.size + 1 -> previous
-                                else -> precise
-                            }
-                        }.filterValues { it.isNotEmpty() }
-                        selected = selected.copy(cellTexts = combined)
-                    }
+                    // Keep the original full-page OCR word boxes. Cropping narrow
+                    // cells separately removes line context and repeatedly causes
+                    // Russian abbreviations to be split or mixed with captions.
+                    // The layout parser below assigns these full-page words to cells.
+                    selected = selected.copy(cellTexts = emptyMap())
                 }
                 return selected
             } finally {
