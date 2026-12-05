@@ -997,7 +997,7 @@ class MainActivity:Activity() {
     .setPositiveButton("Понятно",null).show()
    return
   }
-  val formatted=parsed.mapIndexed{i,pair->"\${i+1} пара: \${pair.first}–\${pair.second}"}.joinToString("\n")
+  val formatted=parsed.mapIndexed { index, pair -> "${index + 1} пара: ${pair.first}–${pair.second}" }.joinToString("\n")
   val choices=arrayOf("Будни · понедельник–пятница","Суббота")
   AlertDialog.Builder(this).setTitle("Куда сохранить звонки?")
    .setMessage(formatted)
