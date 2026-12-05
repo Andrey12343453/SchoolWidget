@@ -356,7 +356,7 @@ object ScheduleTextParser {
                 word.centerX > page.imageWidth * 0.12f &&
                 word.centerX < page.imageWidth * 0.96f &&
                 word.confidence >= 12f &&
-                Regex("""^(?:[1-9]|1[0-2])[.)](?:$|\\S.*)""").containsMatchIn(word.text.trim())
+                Regex("""^(?:[1-9]|1[0-2])[.)](?:$|\S.*)""").containsMatchIn(word.text.trim())
         }.sortedBy { it.left }
 
         val tolerance = maxOf(10f, page.imageWidth * 0.016f)
