@@ -30,10 +30,12 @@ class MainActivity:Activity() {
  private var appTextScale=1.0f
  private var appAnimations=true
  private var winterTheme=false
+ private var collegeMode=false
+ private var collegeWeekOffset=0
  private var currentTab=0
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); data=ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); collegeMode=getSharedPreferences("school_study_mode",MODE_PRIVATE).getBoolean("college_mode",false); data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
