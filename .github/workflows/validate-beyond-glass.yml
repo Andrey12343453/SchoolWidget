@@ -10,6 +10,10 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_KEYSTORE_PATH: /tmp/unused-schoolwidget.jks
+      ANDROID_KEYSTORE_PASSWORD: unused
+      ANDROID_KEY_ALIAS: unused
+      ANDROID_KEY_PASSWORD: unused
     steps:
       - name: Checkout
         uses: actions/checkout@v4
