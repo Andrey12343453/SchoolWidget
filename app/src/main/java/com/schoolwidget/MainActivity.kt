@@ -139,7 +139,7 @@ class MainActivity:Activity() {
   return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
    intArrayOf(c,Color.argb((alpha*0.58f).toInt(),red,green,blue))
-  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0xAA9DEEFF.toInt() else 0x99FFFFFF) }
+  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0xAA9DEEFF.toInt() else 0x99FFFFFF.toInt()) }
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
