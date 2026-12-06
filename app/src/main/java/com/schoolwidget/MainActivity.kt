@@ -35,20 +35,22 @@ class MainActivity:Activity() {
  private var appTextScale=1.0f
  private var appAnimations=true
  private var winterTheme=false
+ private var winterSnowfallEnabled=true
+ private var snowfallView:WinterSnowfallView?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); collegeMode=getSharedPreferences("school_study_mode",MODE_PRIVATE).getBoolean("college_mode",false); data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); window.statusBarColor=0xFF101525.toInt(); window.navigationBarColor=0xFF101525.toInt(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); collegeMode=getSharedPreferences("school_study_mode",MODE_PRIVATE).getBoolean("college_mode",false); data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); updateSystemBars(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
- override fun onPause() { persist(); super.onPause() }
+ override fun onResume() { super.onResume(); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onPause() { snowfallView?.setSnowEnabled(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
   if(prefs.getBoolean("github_star_prompt_shown",false)) return
@@ -106,8 +108,15 @@ class MainActivity:Activity() {
   appTextScale=p.getFloat("text_scale",1.0f).coerceIn(0.9f,1.2f)
   appAnimations=p.getBoolean("animations",true)
   winterTheme=p.getBoolean("winter_theme",false)
+  winterSnowfallEnabled=p.getBoolean("winter_snowfall",true)
  }
- private fun appBackgroundColors()=if(winterTheme) intArrayOf(0xFF071A2B.toInt(),0xFF10334A.toInt(),0xFF0A2036.toInt()) else when(appBackground) {
+ private fun uiAccent()=if(winterTheme) 0xFF8DE8F4.toInt() else appAccent
+ private fun updateSystemBars() {
+  val systemColor=if(winterTheme) 0xFF061523.toInt() else 0xFF101525.toInt()
+  window.statusBarColor=systemColor
+  window.navigationBarColor=systemColor
+ }
+ private fun appBackgroundColors()=if(winterTheme) intArrayOf(0xFF061523.toInt(),0xFF0B263B.toInt(),0xFF12364B.toInt()) else when(appBackground) {
   1 -> intArrayOf(0xFF081B27.toInt(),0xFF102C3A.toInt(),0xFF101C2B.toInt())
   2 -> intArrayOf(0xFF1A102B.toInt(),0xFF241638.toInt(),0xFF101525.toInt())
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
@@ -117,26 +126,33 @@ class MainActivity:Activity() {
   val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
   val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
   if(!appGlassEnabled) {
-   val solid=if(appBackground==1) 0xFF172A38.toInt() else if(appBackground==2) 0xFF291D3A.toInt() else 0xFF202638.toInt()
+   val solid=if(winterTheme) 0xFF173448.toInt() else if(appBackground==1) 0xFF172A38.toInt() else if(appBackground==2) 0xFF291D3A.toInt() else 0xFF202638.toInt()
    return android.graphics.drawable.GradientDrawable().apply { setColor(solid); cornerRadius=actualRadius }
   }
   val baseAlpha=Color.alpha(fill)
   val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
-  val c=Color.argb(alpha,Color.red(fill),Color.green(fill),Color.blue(fill))
+  val red=if(winterTheme) (Color.red(fill)*0.72f+174f*0.28f).toInt() else Color.red(fill)
+  val green=if(winterTheme) (Color.green(fill)*0.72f+220f*0.28f).toInt() else Color.green(fill)
+  val blue=if(winterTheme) (Color.blue(fill)*0.72f+242f*0.28f).toInt() else Color.blue(fill)
+  val c=Color.argb(alpha,red,green,blue)
   return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-   intArrayOf(c,Color.argb((alpha*0.58f).toInt(),Color.red(fill),Color.green(fill),Color.blue(fill)))
-  ).apply { cornerRadius=actualRadius; setStroke(dp(1),0x66FFFFFF) }
+   intArrayOf(c,Color.argb((alpha*0.58f).toInt(),red,green,blue))
+  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0x8879D9F0.toInt() else 0x66FFFFFF) }
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
   background=glassBackground(0x3DFFFFFF,radius)
   elevation=dp(8).toFloat()
   clipToPadding=false
+  if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
  private fun glassButton(textValue:String,accent:Boolean=false)=Button(this).apply {
   text=textValue;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE)
-  background=glassBackground(if(accent) appAccent else 0x443B4560,17f)
+  val base=glassBackground(if(accent) uiAccent() else if(winterTheme) 0x554D91A8 else 0x443B4560,17f)
+  background=if(winterTheme) android.graphics.drawable.LayerDrawable(
+   arrayOf(base,WinterSnowCapDrawable(resources.displayMetrics.density,17f))
+  ) else base
   foreground=android.graphics.drawable.RippleDrawable(
    android.content.res.ColorStateList.valueOf(0x44FFFFFF),null,null)
   stateListAnimator=null;elevation=dp(5).toFloat()
@@ -166,7 +182,15 @@ class MainActivity:Activity() {
    setPadding(dp(6),dp(6),dp(6),dp(6))
   }
   root.addView(bottomBar,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
-  setContentView(root)
+  if(winterTheme) bottomBar.foreground=WinterSnowCapDrawable(resources.displayMetrics.density,25f)
+  val shell=FrameLayout(this)
+  shell.addView(root,FrameLayout.LayoutParams(-1,-1))
+  snowfallView=WinterSnowfallView(this).apply {
+   setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations)
+   elevation=dp(24).toFloat()
+  }
+  shell.addView(snowfallView,FrameLayout.LayoutParams(-1,-1))
+  setContentView(shell)
   showTab(currentTab)
  }
  private fun showTab(tab:Int) {
@@ -190,7 +214,8 @@ class MainActivity:Activity() {
    val nav=LinearLayout(this).apply {
     orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
-    background=if(active) glassBackground(appAccent,17f) else null
+    background=if(active) glassBackground(uiAccent(),17f) else null
+    if(active && winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,17f)
     setPadding(dp(3),dp(5),dp(3),dp(4))
     isClickable=true
     isFocusable=true
@@ -211,7 +236,7 @@ class MainActivity:Activity() {
    setPadding(dp(19),dp(18),dp(19),dp(18))
    background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,if(winterTheme) intArrayOf(0xFF16445B.toInt(),0xFF10283F.toInt()) else intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0)}
   }
-  header.addView(label(if(winterTheme) "❄  ❄  ❄  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
+  header.addView(label(if(winterTheme) "❄  ЗИМНИЙ СЕЗОН  ·  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
   header.addView(label((if(winterTheme) "❄  " else "")+title,27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
   header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
   return header
@@ -257,7 +282,7 @@ class MainActivity:Activity() {
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
   page.addView(dayBar)
-  info=label("",11f,appAccent,true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
+  info=label("",11f,uiAccent(),true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
   page.addView(info)
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   val add=glassButton(if(collegeMode) "+ Добавить пару" else "+ Добавить",true).apply{setOnClickListener{if(collegeMode) addCollegePair() else addLesson()}}
@@ -537,7 +562,8 @@ class MainActivity:Activity() {
    val selected=d==selectedDay
    val b=label(name,13f,if(selected)Color.WHITE else 0xFFB5B9C9.toInt(),selected).apply{
     gravity=Gravity.CENTER
-    background=glassBackground(if(selected)appAccent else 0x22FFFFFF,13f)
+    background=glassBackground(if(selected)uiAccent() else 0x22FFFFFF,13f)
+    if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,13f)
     setPadding(dp(5),dp(if(appCompact)8 else 11),dp(5),dp(if(appCompact)8 else 11))
     setOnClickListener{selectedDay=d;render()}
    }
@@ -552,6 +578,7 @@ class MainActivity:Activity() {
     gravity=Gravity.CENTER
     setPadding(dp(18),dp(28),dp(18),dp(28))
     background=glassBackground(0x22FFFFFF,20f)
+    if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,20f)
    }
    empty.addView(label("✦",28f,0xFFB8A9FF.toInt(),true).apply{gravity=Gravity.CENTER})
    empty.addView(label("Свободный день",17f,Color.WHITE,true).apply{gravity=Gravity.CENTER})
@@ -564,6 +591,7 @@ class MainActivity:Activity() {
     gravity=Gravity.CENTER_VERTICAL
     setPadding(dp(14),dp(if(appCompact)10 else 14),dp(10),dp(if(appCompact)10 else 14))
     background=glassBackground(0x35FFFFFF,19f)
+    if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,19f)
    }
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
@@ -845,7 +873,17 @@ class MainActivity:Activity() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(18))}
   fun heading(t:String)=label(t,11f,0xFFB8A9FF.toInt(),true).apply{setPadding(0,dp(14),0,dp(8))}
   val preview=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(15),dp(16),dp(15));background=glassBackground(0x44FFFFFF,20f)}
-  val refreshPreview={preview.background=glassBackground(appAccent,20f);preview.alpha=1f;preview.invalidate()}
+  var previewWinterEnabled=winterTheme
+  val refreshPreview={
+   val savedWinterTheme=winterTheme
+   winterTheme=previewWinterEnabled
+   val previewBackground=glassBackground(if(winterTheme) uiAccent() else appAccent,20f)
+   val previewForeground=if(winterTheme) WinterSnowCapDrawable(resources.displayMetrics.density,20f) else null
+   winterTheme=savedWinterTheme
+   preview.background=previewBackground
+   preview.foreground=previewForeground
+   preview.alpha=1f;preview.invalidate()
+  }
   preview.addView(label("SCHOOL WIDGET",10f,0xFFC9C0FF.toInt(),true))
   preview.addView(label("Предпросмотр стекла",18f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   preview.addView(label("Полупрозрачные карточки и мягкие блики",12f,0xFFD4D7E5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
@@ -864,9 +902,15 @@ class MainActivity:Activity() {
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
   wheel.onColorChanged={c->appAccent=c;refreshPreview()}
   panel.addView(heading("СЕЗОННОЕ ОФОРМЛЕНИЕ"))
-  val winterSwitch=Switch(this).apply{text="❄ Зимний дизайн";setTextColor(Color.WHITE);isChecked=winterTheme}
+  val winterSwitch=Switch(this).apply{text="❄ Зимняя сказка";setTextColor(Color.WHITE);isChecked=winterTheme}
   panel.addView(winterSwitch)
-  panel.addView(label("Снежные оттенки, ледяные карточки и зимние акценты. Можно включать и выключать в любое время.",11f,0xFFB7C0D3.toInt()))
+  val snowfallSwitch=Switch(this).apply{text="Падающий снег поверх интерфейса";setTextColor(Color.WHITE);isChecked=winterSnowfallEnabled}
+  panel.addView(snowfallSwitch)
+  panel.addView(label("Морозное стекло, ледяные контуры, снежные шапки на кнопках и карточках и живой снег на всём экране.",11f,0xFFB7C0D3.toInt()))
+  winterSwitch.setOnCheckedChangeListener { _, checked ->
+   previewWinterEnabled=checked
+   refreshPreview()
+  }
   panel.addView(heading("ЭФФЕКТЫ ПРИЛОЖЕНИЯ"))
   val appGlassSwitch=Switch(this).apply { text="Жидкое стекло в приложении";setTextColor(Color.WHITE);isChecked=appGlassEnabled }
   panel.addView(appGlassSwitch)
@@ -907,9 +951,9 @@ class MainActivity:Activity() {
   dialog.setOnShowListener{
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=false
-     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).apply()
-     dialog.dismiss();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
+     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=false;winterSnowfallEnabled=true
+     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).apply()
+     dialog.dismiss();updateSystemBars();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -919,8 +963,9 @@ class MainActivity:Activity() {
    appGlassEnabled=appGlassSwitch.isChecked
    appAnimations=animationsSwitch.isChecked
    winterTheme=winterSwitch.isChecked
-   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).apply()
-   buildUi();render();dialog.dismiss()
+   winterSnowfallEnabled=snowfallSwitch.isChecked
+   getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).apply()
+   updateSystemBars();buildUi();render();dialog.dismiss()
   }}
   dialog.show()
  }
