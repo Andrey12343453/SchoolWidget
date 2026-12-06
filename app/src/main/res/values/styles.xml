@@ -25,7 +25,7 @@
         <item name="android:windowBackgroundBlurRadius">26dp</item>
         <item name="android:windowBlurBehindEnabled">true</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:windowDimAmount">0.64</item>
+        <item name="android:backgroundDimAmount">0.64</item>
         <item name="android:windowAnimationStyle">@style/SchoolWidgetDialogAnimation</item>
         <item name="android:windowMinWidthMajor">88%</item>
         <item name="android:windowMinWidthMinor">92%</item>
