@@ -107,7 +107,7 @@ class MainActivity:Activity() {
   appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
   appTextScale=p.getFloat("text_scale",1.0f).coerceIn(0.9f,1.2f)
   appAnimations=p.getBoolean("animations",true)
-  winterTheme=p.getBoolean("winter_theme",false)
+  winterTheme=p.getBoolean("winter_theme",true)
   winterSnowfallEnabled=p.getBoolean("winter_snowfall",true)
  }
  private fun uiAccent()=if(winterTheme) 0xFF8DE8F4.toInt() else appAccent
@@ -951,7 +951,7 @@ class MainActivity:Activity() {
   dialog.setOnShowListener{
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=false;winterSnowfallEnabled=true
+     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=true;winterSnowfallEnabled=true
      getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).apply()
      dialog.dismiss();updateSystemBars();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
     }.show()
