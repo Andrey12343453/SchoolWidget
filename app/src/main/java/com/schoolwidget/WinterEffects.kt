@@ -160,16 +160,17 @@ class WinterSnowCapDrawable(
     private val cornerRadiusDp: Float = 18f
 ) : Drawable() {
     private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
     private val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val path = Path()
-    private val dirtyRect = Rect()
+    private val snowPath = Path()
+    private val edgePath = Path()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -177,58 +178,73 @@ class WinterSnowCapDrawable(
         val height = b.height().toFloat()
         if (width <= 0f || height <= 0f) return
 
-        val radius = (cornerRadiusDp * density).coerceAtMost(width / 2f)
-        val capHeight = (6.2f * density).coerceAtMost(height * 0.24f)
-        val capCorner = radius.coerceAtMost(capHeight * 0.78f)
         val left = b.left.toFloat()
         val right = b.right.toFloat()
         val top = b.top.toFloat()
+        val radius = (cornerRadiusDp * density).coerceAtMost(width / 2f).coerceAtMost(height / 2f)
+        val capHeight = (9.5f * density).coerceAtMost(height * 0.28f)
+        val sideDrop = (capHeight * 0.78f).coerceAtMost(radius)
 
-        path.reset()
-        path.moveTo(left + capCorner, top)
-        path.lineTo(right - capCorner, top)
-        path.quadTo(right, top, right, top + capCorner)
-        path.lineTo(right, top + capHeight * 0.58f)
+        // The snow follows the card's rounded upper corners instead of forming
+        // a rectangular stripe. Its lower edge has soft, uneven snow drifts.
+        snowPath.reset()
+        snowPath.moveTo(left + radius, top)
+        snowPath.lineTo(right - radius, top)
+        snowPath.quadTo(right, top, right, top + radius)
+        snowPath.lineTo(right, top + sideDrop)
 
         var x = right
-        val step = (5f * density).coerceAtLeast(2f)
-        while (x >= left) {
-            val wave = sin(((x - left) / (17f * density).coerceAtLeast(1f)).toDouble()).toFloat() * 0.12f
-            val smallWave = sin(((x - left) / (5.5f * density).coerceAtLeast(1f)).toDouble()).toFloat() * 0.035f
-            val y = top + capHeight * (0.67f + wave + smallWave)
-            path.lineTo(x, y)
-            x -= step
+        val segment = (9f * density).coerceAtLeast(3f)
+        var index = 0
+        while (x > left) {
+            val nextX = (x - segment).coerceAtLeast(left)
+            val midX = (x + nextX) / 2f
+            val waveA = sin((index * 1.71f + 0.4f).toDouble()).toFloat()
+            val waveB = sin((index * 0.83f + 1.2f).toDouble()).toFloat()
+            val baseY = top + capHeight * (0.67f + waveA * 0.095f + waveB * 0.035f)
+            val drift = if (index % 5 == 2) capHeight * 0.20f else 0f
+            snowPath.quadTo(midX, baseY + drift, nextX, baseY)
+            x = nextX
+            index++
         }
-        path.lineTo(left, top + capCorner)
-        path.quadTo(left, top, left + capCorner, top)
-        path.close()
+
+        snowPath.lineTo(left, top + sideDrop)
+        snowPath.quadTo(left, top, left + radius, top)
+        snowPath.close()
 
         snowPaint.shader = android.graphics.LinearGradient(
             0f, top, 0f, top + capHeight,
-            intArrayOf(0xFFF9FEFF.toInt(), 0xFFE2F6FC.toInt(), 0xBBD8F2FA.toInt()),
-            null,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFFF0FBFF.toInt(), 0xFFD8F2FA.toInt()),
+            floatArrayOf(0f, 0.58f, 1f),
             android.graphics.Shader.TileMode.CLAMP
         )
-        canvas.drawPath(path, snowPaint)
+        canvas.drawPath(snowPath, snowPaint)
         snowPaint.shader = null
 
-        shadePaint.color = 0x8878C9E4.toInt()
-        shadePaint.strokeWidth = (0.8f * density).coerceAtLeast(0.7f)
-        val shadePath = Path()
-        shadePath.moveTo(left + radius * 0.9f, top + capHeight * 0.87f)
-        var sx = left + radius
-        while (sx <= right - radius) {
-            val wave = sin(((sx - left) / (17f * density).coerceAtLeast(1f)).toDouble()).toFloat() * 0.12f
-            val smallWave = sin(((sx - left) / (5.5f * density).coerceAtLeast(1f)).toDouble()).toFloat() * 0.035f
-            shadePath.lineTo(sx, top + capHeight * (0.67f + wave + smallWave))
-            sx += step
+        edgePath.reset()
+        edgePath.moveTo(left + radius * 0.9f, top + sideDrop * 0.94f)
+        x = left + radius
+        index = 0
+        while (x < right - radius) {
+            val nextX = (x + segment).coerceAtMost(right - radius)
+            val midX = (x + nextX) / 2f
+            val waveA = sin((index * 1.71f + 0.4f).toDouble()).toFloat()
+            val waveB = sin((index * 0.83f + 1.2f).toDouble()).toFloat()
+            val y = top + capHeight * (0.67f + waveA * 0.095f + waveB * 0.035f)
+            val dip = if (index % 5 == 2) capHeight * 0.20f else 0f
+            edgePath.quadTo(midX, y + dip, nextX, y)
+            x = nextX
+            index++
         }
-        canvas.drawPath(shadePath, shadePaint)
+        edgePaint.color = 0x9978C9E4.toInt()
+        edgePaint.strokeWidth = (0.75f * density).coerceAtLeast(0.65f)
+        canvas.drawPath(edgePath, edgePaint)
 
-        sparklePaint.color = 0xBFFFFFFF.toInt()
+        // Tiny frozen sparkles sit inside the snow, not across the whole card.
+        sparklePaint.color = 0xCCFFFFFF.toInt()
         sparklePaint.strokeWidth = (0.75f * density).coerceAtLeast(0.65f)
-        drawSnowCrystal(canvas, left + width * 0.22f, top + capHeight * 0.39f, 1.45f * density)
-        drawSnowCrystal(canvas, left + width * 0.78f, top + capHeight * 0.34f, 1.15f * density)
+        drawSnowCrystal(canvas, left + width * 0.22f, top + capHeight * 0.36f, 1.5f * density)
+        drawSnowCrystal(canvas, left + width * 0.78f, top + capHeight * 0.32f, 1.2f * density)
     }
 
     private fun drawSnowCrystal(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
@@ -240,22 +256,18 @@ class WinterSnowCapDrawable(
 
     override fun setAlpha(alpha: Int) {
         snowPaint.alpha = alpha
-        shadePaint.alpha = alpha
+        edgePaint.alpha = alpha
         sparklePaint.alpha = alpha
         invalidateSelf()
     }
 
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
         snowPaint.colorFilter = colorFilter
-        shadePaint.colorFilter = colorFilter
+        edgePaint.colorFilter = colorFilter
         sparklePaint.colorFilter = colorFilter
         invalidateSelf()
     }
 
     @Suppress("DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-
-    override fun onBoundsChange(bounds: Rect) {
-        dirtyRect.set(bounds)
-    }
 }
