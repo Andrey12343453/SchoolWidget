@@ -139,12 +139,12 @@ class MainActivity:Activity() {
   return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
    intArrayOf(c,Color.argb((alpha*0.58f).toInt(),red,green,blue))
-  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0x8879D9F0.toInt() else 0x66FFFFFF) }
+  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0xAA9DEEFF.toInt() else 0x99FFFFFF) }
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
-  background=glassBackground(0x3DFFFFFF,radius)
-  elevation=dp(8).toFloat()
+  background=glassBackground(0x26FFFFFF,radius)
+  elevation=dp(10).toFloat()
   clipToPadding=false
   if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
@@ -178,7 +178,7 @@ class MainActivity:Activity() {
   bottomBar=LinearLayout(this).apply {
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER
-   background=glassBackground(0x66252B43,25f)
+   background=glassBackground(0x44252B43,25f)
    elevation=dp(14).toFloat()
    setPadding(dp(6),dp(6),dp(6),dp(6))
   }
@@ -250,7 +250,7 @@ class MainActivity:Activity() {
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
   val header=glassCard(27f).apply{
    setPadding(dp(19),dp(18),dp(19),dp(18))
-   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,if(winterTheme) intArrayOf(0xFF16445B.toInt(),0xFF10283F.toInt()) else intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0)}
+   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,if(winterTheme) intArrayOf(0x9916445B.toInt(),0x8810283F.toInt()) else intArrayOf(0x9929264A.toInt(),0x881B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),if(winterTheme) 0xAA9DEEFF.toInt() else 0x88FFFFFF.toInt())}
   }
   val kickerView=label(if(winterTheme) "❄  ЗИМНИЙ СЕЗОН  ·  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true)
   val titleView=label((if(winterTheme) "❄  " else "")+title,27f,Color.WHITE,true)
