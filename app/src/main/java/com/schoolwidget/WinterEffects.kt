@@ -222,11 +222,11 @@ class WinterSnowCapDrawable(
         snowPaint.shader = null
 
         edgePath.reset()
-        edgePath.moveTo(left + radius * 0.9f, top + sideDrop * 0.94f)
-        x = left + radius
+        edgePath.moveTo(right, top + sideDrop)
+        x = right
         index = 0
-        while (x < right - radius) {
-            val nextX = (x + segment).coerceAtMost(right - radius)
+        while (x > left) {
+            val nextX = (x - segment).coerceAtLeast(left)
             val midX = (x + nextX) / 2f
             val waveA = sin((index * 1.71f + 0.4f).toDouble()).toFloat()
             val waveB = sin((index * 0.83f + 1.2f).toDouble()).toFloat()
