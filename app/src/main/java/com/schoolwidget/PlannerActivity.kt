@@ -291,6 +291,7 @@ class PlannerActivity : Activity() {
             focusTimer?.cancel(); focusRunning = false; focusButton.text = "Продолжить"
             return
         }
+        if (focusRemaining <= 0L) focusRemaining = 25 * 60 * 1000L
         focusRunning = true
         focusButton.text = "Пауза"
         focusTimer = object : CountDownTimer(focusRemaining, 1000L) {
