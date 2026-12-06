@@ -9,4 +9,45 @@
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
     </style>
+
+    <style name="SchoolWidgetAppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:alertDialogTheme">@style/SchoolWidgetDialogTheme</item>
+        <item name="android:colorAccent">#8DE8F4</item>
+        <item name="android:colorControlActivated">#8DE8F4</item>
+        <item name="android:colorControlHighlight">#558DE8F4</item>
+        <item name="android:windowBackground">#061523</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="SchoolWidgetDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_liquid_glass</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackgroundBlurRadius">26dp</item>
+        <item name="android:windowBlurBehindEnabled">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowDimAmount">0.64</item>
+        <item name="android:windowAnimationStyle">@style/SchoolWidgetDialogAnimation</item>
+        <item name="android:windowMinWidthMajor">88%</item>
+        <item name="android:windowMinWidthMinor">92%</item>
+        <item name="android:colorAccent">#8DE8F4</item>
+        <item name="android:colorControlActivated">#8DE8F4</item>
+        <item name="android:colorControlHighlight">#558DE8F4</item>
+        <item name="android:textColorPrimary">#F2FBFF</item>
+        <item name="android:textColorSecondary">#B9D2DF</item>
+        <item name="android:editTextColor">#F5FCFF</item>
+        <item name="android:textColorHint">#9CC4D4</item>
+        <item name="android:editTextStyle">@style/SchoolWidgetDialogEditText</item>
+    </style>
+
+    <style name="SchoolWidgetDialogEditText" parent="@android:style/Widget.Material.EditText">
+        <item name="android:textColor">#F5FCFF</item>
+        <item name="android:textColorHint">#9CC4D4</item>
+        <item name="android:colorAccent">#8DE8F4</item>
+        <item name="android:backgroundTint">#8DE8F4</item>
+    </style>
+
+    <style name="SchoolWidgetDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_exit</item>
+    </style>
 </resources>
