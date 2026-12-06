@@ -138,8 +138,8 @@ class MainActivity:Activity() {
   val c=Color.argb(alpha,red,green,blue)
   return android.graphics.drawable.GradientDrawable(
    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-   intArrayOf(c,Color.argb((alpha*0.58f).toInt(),red,green,blue))
-  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0xAA9DEEFF.toInt() else 0x99FFFFFF.toInt()) }
+   intArrayOf(c,Color.argb((alpha*0.72f).toInt(),red,green,blue),Color.argb((alpha*0.46f).toInt(),red,green,blue))
+  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0xCCBDF5FF.toInt() else 0xBFFFFFFF.toInt()) }
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
@@ -317,11 +317,49 @@ class MainActivity:Activity() {
   card.addView(label("${lessons.size} занятий  ·  $status",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
   return card
  }
+ private fun buildPlannerShortcutCard():android.view.View {
+  val card=LinearLayout(this).apply {
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER_VERTICAL
+   setPadding(dp(15),dp(11),dp(13),dp(11))
+   background=glassBackground(0x3DFFFFFF,21f)
+   elevation=dp(8).toFloat()
+   isClickable=true
+   isFocusable=true
+   foreground=android.graphics.drawable.RippleDrawable(
+    android.content.res.ColorStateList.valueOf(0x33FFFFFF),null,null
+   )
+   setOnClickListener { startActivity(Intent(this@MainActivity,PlannerActivity::class.java)) }
+  }
+  val icon=FrameLayout(this).apply {
+   background=android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+    intArrayOf(0xAA9B83FF.toInt(),0x7753B7E8)
+   ).apply { cornerRadius=dp(16).toFloat();setStroke(dp(1),0x99FFFFFF.toInt()) }
+   addView(label("✦",23f,Color.WHITE,true).apply{gravity=Gravity.CENTER},
+    FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER))
+  }
+  card.addView(icon,LinearLayout.LayoutParams(dp(48),dp(48)))
+  val copy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  copy.addView(label("Учебный планер",15f,Color.WHITE,true))
+  copy.addView(label("Задания, дедлайны и фокус-сессии",10f,0xFFD0D5E4.toInt()),
+   LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  card.addView(copy,LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(12)})
+  card.addView(label("ОТКРЫТЬ  ›",10f,0xFFD5CBFF.toInt(),true))
+  if(appAnimations) {
+   card.alpha=0f
+   card.translationY=dp(7).toFloat()
+   card.post { card.animate().alpha(1f).translationY(0f).setDuration(320)
+    .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f)).start() }
+  }
+  return card
+ }
  private fun buildSchedulePage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   page.addView(pageHeader(if(collegeMode) "COLLEGE WIDGET  •  ПЛАН НА НЕДЕЛЮ" else "SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ",if(collegeMode) "Расписание колледжа" else "Моё расписание",if(collegeMode) "Отдельное расписание на каждую неделю" else "Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+  page.addView(buildPlannerShortcutCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
   page.addView(dayBar)
   info=label("",11f,uiAccent(),true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}

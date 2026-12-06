@@ -40,6 +40,7 @@ class PlannerActivity : Activity() {
     private var focusRunning = false
     private lateinit var focusTime: TextView
     private lateinit var focusButton: Button
+    private var ambientGlow: AmbientGlowView? = null
 
     private val bg = 0xFF0A1020.toInt()
     private val white = 0xFFF4F6FF.toInt()
@@ -55,6 +56,7 @@ class PlannerActivity : Activity() {
 
     override fun onDestroy() {
         focusTimer?.cancel()
+        ambientGlow?.setActive(false)
         super.onDestroy()
     }
 
@@ -63,10 +65,10 @@ class PlannerActivity : Activity() {
     private fun glass(radius: Int = 22, alpha: Int = 30): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.argb(alpha, 255, 255, 255), Color.argb(alpha / 2, 170, 190, 255))
+            intArrayOf(Color.argb(alpha, 255, 255, 255), Color.argb((alpha * 0.72f).toInt(), 205, 215, 255), Color.argb((alpha * 0.42f).toInt(), 150, 180, 255))
         ).apply {
             cornerRadius = dp(radius).toFloat()
-            setStroke(dp(1), 0x55FFFFFF)
+            setStroke(dp(1), 0x88FFFFFF.toInt())
         }
 
     private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false) =
@@ -80,8 +82,8 @@ class PlannerActivity : Activity() {
     private fun card(padding: Int = 16) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-        background = glass()
-        elevation = dp(7).toFloat()
+        background = glass(22, 38)
+        elevation = dp(9).toFloat()
         clipToPadding = false
     }
 
@@ -109,10 +111,7 @@ class PlannerActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF080D19.toInt(), 0xFF17162D.toInt(), 0xFF0B1C2D.toInt())
-            )
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
         }
 
         val header = card(19)
@@ -165,7 +164,17 @@ class PlannerActivity : Activity() {
             setOnClickListener { finish() }
         }
         root.addView(back, LinearLayout.LayoutParams(-1, -2))
-        setContentView(root)
+        val screen = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF080D19.toInt(), 0xFF17162D.toInt(), 0xFF0B1C2D.toInt())
+            )
+        }
+        val glow = AmbientGlowView(this, accent).apply { setActive(true) }
+        ambientGlow = glow
+        screen.addView(glow, FrameLayout.LayoutParams(-1, -1))
+        screen.addView(root, FrameLayout.LayoutParams(-1, -1))
+        setContentView(screen)
         renderFilters()
     }
 
