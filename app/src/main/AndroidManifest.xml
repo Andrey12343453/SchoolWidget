@@ -13,6 +13,7 @@
         android:label="School Widget"
         android:theme="@style/SchoolWidgetAppTheme"
         android:supportsRtl="true">
+        <activity android:name=".PlannerActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
