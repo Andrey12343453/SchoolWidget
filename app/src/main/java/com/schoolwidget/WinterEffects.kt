@@ -98,7 +98,7 @@ class WinterSnowfallView(context: Context) : View(context) {
             radius = (if (crystal) 1.8f + random.nextFloat() * 1.7f else 0.8f + random.nextFloat() * 1.5f) * density,
             fallSpeed = (18f + random.nextFloat() * 35f) * density,
             driftSpeed = (5f + random.nextFloat() * 13f) * density,
-            phase = random.nextFloat() * (PI.toFloat() * 2f),
+            phase = random.nextFloat() * (6.2831855f),
             alpha = if (crystal) 145 + random.nextInt(75) else 65 + random.nextInt(105),
             crystal = crystal
         )
