@@ -162,7 +162,7 @@ object ScheduleOcr {
                 // Narrow phone crops often contain small timetable print. Upscaling
                 // gives Tesseract more pixels per Cyrillic character. Keep word
                 // rectangles mapped back to the original photo coordinates.
-                if (bitmap.width < 700 && bitmap.height < 5000) {
+                if (maxOf(bitmap.width, bitmap.height) < 1200) {
                     val enlarged = try {
                         Bitmap.createScaledBitmap(bitmap, bitmap.width * 2, bitmap.height * 2, true)
                     } catch (_: Exception) { null }
@@ -228,9 +228,6 @@ object ScheduleOcr {
                             "пятница", "суббота", "воскресенье"
                         )
                     }
-                    // Rotate the narrow weekday gutter only when the full-page
-                    // pass missed most labels. This avoids injecting noisy
-                    // duplicates into ordinary horizontal weekday tables.
                     if (directDayCount < 3) {
                         val verticalDays = extractVerticalDayWords(api, bitmap)
                         if (verticalDays.isNotEmpty()) {
@@ -238,11 +235,34 @@ object ScheduleOcr {
                         }
                     }
 
-                    // Keep the original full-page OCR word boxes. Cropping narrow
-                    // cells separately removes line context and repeatedly causes
-                    // Russian abbreviations to be split or mixed with captions.
-                    // The layout parser below assigns these full-page words to cells.
-                    selected = selected.copy(cellTexts = emptyMap())
+                    var cellTexts: Map<Int, List<String>> = emptyMap()
+                    if (!ScheduleTextParser.hasHorizontalPeriodHeader(selected) &&
+                        ScheduleTextParser.parseSingleGroupTable(selected).size >= 3
+                    ) {
+                        val detectedRows = detectHorizontalGridDayWords(bitmap)
+                        val weekdayRows = detectedRows.first
+                        val columnHeaders = detectVerticalGridHeaderWords(bitmap, detectedRows.second)
+                        if (columnHeaders.size >= 6 && weekdayRows.size == 5 && detectedRows.second.size == 6) {
+                            val cleanedWords = selected.words.filterNot { word ->
+                                if (word.centerX >= bitmap.width * 0.24f) return@filterNot false
+                                val token = word.text.lowercase(Locale.ROOT)
+                                    .replace('ё', 'е').filter { it.isLetter() }
+                                token in setOf(
+                                    "пн", "вт", "ср", "чт", "пт", "сб", "вс",
+                                    "понедельник", "вторник", "среда", "четверг",
+                                    "пятница", "суббота", "воскресенье"
+                                )
+                            }
+                            selected = selected.copy(
+                                words = cleanedWords + columnHeaders + weekdayRows
+                            )
+                            // The full-page pass provides context; this second
+                            // pass reads exact geometrical cells to recover tiny
+                            // abbreviations that disappeared in the row OCR.
+                            cellTexts = recognizeDayRowCells(api, bitmap, selected)
+                        }
+                    }
+                    selected = selected.copy(cellTexts = cellTexts)
                 }
                 return selected
             } finally {
@@ -252,6 +272,35 @@ object ScheduleOcr {
             adaptive?.recycle()
             bitmap.recycle()
         }
+    }
+
+    private fun hasSubjectInk(
+        source: Bitmap, left: Int, top: Int, right: Int, bottom: Int
+    ): Boolean {
+        val l = (left + 4).coerceIn(0, source.width - 1)
+        val r = (right - 4).coerceIn(l + 1, source.width)
+        val t = (top + 3).coerceIn(0, source.height - 1)
+        // Subjects occupy the upper portion of a school cell; the lower part
+        // usually contains small teacher/room captions and grid texture.
+        val b = (top + (bottom - top) * 0.72f).toInt().coerceIn(t + 1, source.height)
+        val width = r - l
+        val height = b - t
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, l, t, width, height)
+        var strongInk = 0
+        var softInk = 0
+        for (pixel in pixels) {
+            val luminance = (Color.red(pixel) * 299 + Color.green(pixel) * 587 +
+                Color.blue(pixel) * 114) / 1000
+            if (luminance < 100) strongInk++
+            if (luminance < 140) softInk++
+        }
+        val area = pixels.size.toFloat().coerceAtLeast(1f)
+        // Strong dark pixels reject blank striped cells. The secondary test
+        // keeps faint print supported, but still requires some genuinely dark ink.
+        return strongInk >= maxOf(14, (area * 0.025f).toInt()) ||
+            (strongInk >= maxOf(3, (area * 0.003f).toInt()) &&
+                softInk >= (area * 0.045f).toInt())
     }
 
     private fun recognizeDayRowCells(
@@ -267,21 +316,33 @@ object ScheduleOcr {
             val width = (region.right - region.left).coerceAtLeast(1)
             val height = (region.bottom - region.top).coerceAtLeast(1)
             if (width < 10 || height < 12) continue
+            if (!hasSubjectInk(source, region.left, region.top, region.right, region.bottom)) continue
+
+            val insetX = 4.coerceAtMost((width - 1) / 2)
+            val cellLeft = (region.left + insetX).coerceIn(0, source.width - 1)
+            val cropWidth = (width - insetX * 2).coerceAtLeast(1)
+            val cropTop = (region.top + 3).coerceIn(0, source.height - 1)
 
             var crop: Bitmap? = null
             var scaled: Bitmap? = null
+            var scaledShort: Bitmap? = null
             var threshold: Bitmap? = null
             var scaledThreshold: Bitmap? = null
+            var scaledThresholdShort: Bitmap? = null
             try {
-                crop = Bitmap.createBitmap(source, region.left, region.top, width, height)
+                val subjectHeight = ((height * 0.80f).toInt() - 3)
+                    .coerceIn(12, (source.height - cropTop).coerceAtLeast(12))
+                crop = Bitmap.createBitmap(source, cellLeft, cropTop, cropWidth, subjectHeight)
                 val scale = when {
-                    width < 50 || height < 55 -> 6
-                    width < 85 || height < 95 -> 5
+                    cropWidth < 50 || subjectHeight < 55 -> 6
+                    cropWidth < 85 || subjectHeight < 95 -> 5
                     else -> 4
                 }
-                val outWidth = (width * scale).coerceAtMost(900)
-                val outHeight = (height * scale).coerceAtMost(1200)
+                val outWidth = (cropWidth * scale).coerceAtMost(900)
+                val outHeight = (subjectHeight * scale).coerceAtMost(1200)
                 scaled = Bitmap.createScaledBitmap(crop, outWidth, outHeight, true)
+                val shortHeight = (outHeight * 0.82f).toInt().coerceIn(12, outHeight)
+                scaledShort = Bitmap.createBitmap(scaled, 0, 0, outWidth, shortHeight)
 
                 // A second version removes uneven paper lighting and faint borders.
                 // Keep both: thresholding sometimes helps, but can also damage
@@ -289,6 +350,10 @@ object ScheduleOcr {
                 threshold = try { createAdaptiveThreshold(crop) } catch (_: Exception) { null }
                 if (threshold != null) {
                     scaledThreshold = Bitmap.createScaledBitmap(threshold, outWidth, outHeight, true)
+                    val thresholdShortHeight = (outHeight * 0.82f).toInt().coerceIn(12, outHeight)
+                    scaledThresholdShort = Bitmap.createBitmap(
+                        scaledThreshold, 0, 0, outWidth, thresholdShortHeight
+                    )
                 }
 
                 data class CellCandidate(val text: String, val score: Int)
@@ -297,45 +362,37 @@ object ScheduleOcr {
                     api.clear()
                     api.setPageSegMode(mode)
                     api.setImage(image)
-                    api.getUTF8Text()
-                    val words = readWords(api)
-                    if (words.isEmpty()) return null
+                    val raw = api.getUTF8Text().orEmpty().trim()
+                    if (raw.isBlank()) return null
 
-                    val largest = words.maxOfOrNull { it.height }?.toFloat() ?: return null
-                    // Subject print is usually the largest text in the cell;
-                    // teacher names and room captions are smaller and lower.
-                    val minHeight = maxOf(8f, largest * 0.65f)
-                    val selectedWords = words.filter { word ->
-                        word.height >= minHeight &&
-                            word.centerY < image.height * 0.76f &&
-                            word.text.any { it.isLetter() }
-                    }.sortedWith(compareBy<OcrWord> { it.top }.thenBy { it.left })
-                    if (selectedWords.isEmpty()) return null
+                    val lines = raw.lines()
+                        .map { it.replace(Regex("""\s+"""), " ").trim() }
+                        .filter { line ->
+                            line.count { it.isLetter() } >= 2 &&
+                                !line.matches(Regex("""[0-9.,:/ -]+"""))
+                        }
+                        .take(2)
+                    if (lines.isEmpty()) return null
 
-                    val value = selectedWords.joinToString(" ") { it.text }
-                        .replace(Regex("""\s+"""), " ")
+                    val value = lines.joinToString(" ")
+                        .replace(Regex("""(?i)^(?:[1-9]|1[0-6])\s*[.)]\s*"""), "")
                         .trim(' ', '|', '¦', '.', ',', ':', ';')
                     val letters = value.count { it.isLetter() }
-                    if (letters < 2) return null
+                    if (letters < 2 || value.length > 48) return null
 
-                    val confidence = selectedWords.map { it.confidence.coerceIn(0f, 100f) }
-                        .average().toInt()
-                    val compact = value.replace(Regex("""[^А-Яа-яЁёA-Za-z]"""), "")
-                    val isShortAbbreviation = compact.length in 2..6 &&
-                        compact.all { it.isUpperCase() }
-                    // Low-confidence noise from blank neighboring cells and
-                    // teacher footnotes should not become fake lessons. Keep a
-                    // lower threshold for short all-caps school abbreviations.
-                    if (confidence < if (isShortAbbreviation) 10 else 18) return null
-
-                    val tokens = selectedWords.map { it.text.filter { ch -> ch.isLetter() } }
+                    val tokens = value.split(Regex("""\s+"""))
+                        .map { token -> token.filter { it.isLetter() } }
                         .filter { it.isNotEmpty() }
                     val isolatedGlyphs = tokens.count { it.length == 1 }
+                    if (isolatedGlyphs >= 2) return null
+
+                    val confidence = try { api.meanConfidence().coerceIn(0, 100) } catch (_: Exception) { 0 }
+                    val compact = value.filter { it.isLetter() }
+                    val isShortAbbreviation = compact.length in 2..6 && compact.all { it.isUpperCase() }
+                    if (confidence < if (isShortAbbreviation) 5 else 18) return null
+
                     val punctuation = value.count { !it.isLetter() && !it.isWhitespace() }
                     val tooLong = (value.length - 30).coerceAtLeast(0)
-                    // Confidence matters much more than returning a long string.
-                    // This prevents low-confidence fragments from beating a short,
-                    // correctly recognized subject abbreviation.
                     val score = confidence * 12 + letters.coerceAtMost(20) -
                         isolatedGlyphs * 22 - punctuation * 8 - tooLong * 5
                     return CellCandidate(value, score)
@@ -343,14 +400,14 @@ object ScheduleOcr {
 
                 val candidates = mutableListOf<CellCandidate>()
                 val modes = listOf(
-                    TessBaseAPI.PageSegMode.PSM_SINGLE_LINE,
                     TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK,
                     TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
                 )
                 for (mode in modes) {
+                    readCell(scaledShort!!, mode)?.let { candidates.add(it) }
                     readCell(scaled!!, mode)?.let { candidates.add(it) }
-                    if (scaledThreshold != null) {
-                        readCell(scaledThreshold!!, mode)?.let { candidates.add(it) }
+                    if (scaledThresholdShort != null) {
+                        readCell(scaledThresholdShort!!, mode)?.let { candidates.add(it) }
                     }
                 }
                 val best = candidates.maxByOrNull { it.score }
@@ -367,6 +424,8 @@ object ScheduleOcr {
                 // A failed crop must not cancel the rest of the timetable.
             } finally {
                 try { api.clear() } catch (_: Exception) {}
+                scaledThresholdShort?.recycle()
+                scaledShort?.recycle()
                 if (scaledThreshold != null && scaledThreshold !== threshold) scaledThreshold.recycle()
                 threshold?.recycle()
                 scaled?.recycle()
@@ -374,11 +433,11 @@ object ScheduleOcr {
             }
         }
 
-        val parsed = results.mapValues { (_, entries) ->
-            entries.sortedBy { it.first }.map { it.second }
-        }.filterValues { it.isNotEmpty() }
+        val parsed = (1..5).associateWith { day ->
+            results[day].orEmpty().sortedBy { it.first }.map { it.second }
+        }
         val subjectCount = parsed.values.sumOf { it.size }
-        return if (parsed.size >= 3 && subjectCount >= 5) parsed else emptyMap()
+        return if (subjectCount >= 8) parsed else emptyMap()
     }
 
     private fun readWords(api: TessBaseAPI): List<OcrWord> {
@@ -673,6 +732,275 @@ object ScheduleOcr {
         return hash == EXPECTED_GIT_BLOB_SHA1
     }
 
+    /**
+     * Finds regularly spaced vertical ruling lines in a timetable photo.
+     * Tesseract may skip tiny period numbers although the grid lines remain.
+     * The generated word boxes are geometry anchors only, not subject text.
+     */
+    private fun detectVerticalGridHeaderWords(
+        source: Bitmap,
+        horizontalBoundaries: List<Int>
+    ): List<OcrWord> {
+        val width = source.width
+        val height = source.height
+        if (width < 240 || height < 180 || horizontalBoundaries.size != 6) return emptyList()
+        if (horizontalBoundaries.any { it !in 3 until height - 3 }) return emptyList()
+
+        fun luminance(pixel: Int): Float =
+            (Color.red(pixel) * 299f + Color.green(pixel) * 587f + Color.blue(pixel) * 114f) / 1000f
+
+        val score = FloatArray(width)
+        val xStart = (width * 0.08f).toInt().coerceAtLeast(8)
+        val xEnd = (width * 0.995f).toInt().coerceAtMost(width - 8)
+        for (x in xStart until xEnd) {
+            var total = 0f
+            horizontalBoundaries.forEach { y ->
+                val local = (
+                    luminance(source.getPixel(x, y)) +
+                    luminance(source.getPixel(x - 1, y)) +
+                    luminance(source.getPixel(x + 1, y)) +
+                    luminance(source.getPixel(x, y - 1)) +
+                    luminance(source.getPixel(x, y + 1)) +
+                    luminance(source.getPixel(x - 1, y - 1)) +
+                    luminance(source.getPixel(x + 1, y - 1)) +
+                    luminance(source.getPixel(x - 1, y + 1)) +
+                    luminance(source.getPixel(x + 1, y + 1))
+                ) / 9f
+                val sideLeft = (
+                    luminance(source.getPixel(x - 7, y)) +
+                    luminance(source.getPixel(x - 6, y)) +
+                    luminance(source.getPixel(x - 5, y)) +
+                    luminance(source.getPixel(x - 7, y - 1)) +
+                    luminance(source.getPixel(x - 6, y - 1)) +
+                    luminance(source.getPixel(x - 5, y - 1)) +
+                    luminance(source.getPixel(x - 7, y + 1)) +
+                    luminance(source.getPixel(x - 6, y + 1)) +
+                    luminance(source.getPixel(x - 5, y + 1))
+                ) / 9f
+                val sideRight = (
+                    luminance(source.getPixel(x + 5, y)) +
+                    luminance(source.getPixel(x + 6, y)) +
+                    luminance(source.getPixel(x + 7, y)) +
+                    luminance(source.getPixel(x + 5, y - 1)) +
+                    luminance(source.getPixel(x + 6, y - 1)) +
+                    luminance(source.getPixel(x + 7, y - 1)) +
+                    luminance(source.getPixel(x + 5, y + 1)) +
+                    luminance(source.getPixel(x + 6, y + 1)) +
+                    luminance(source.getPixel(x + 7, y + 1))
+                ) / 9f
+                total += ((sideLeft + sideRight) / 2f - local).coerceAtLeast(0f)
+            }
+            score[x] = total / horizontalBoundaries.size
+        }
+
+        val smooth = FloatArray(width)
+        for (x in 1 until width - 1) {
+            smooth[x] = (score[x - 1] + score[x] + score[x + 1]) / 3f
+        }
+        val maximum = smooth.maxOrNull() ?: return emptyList()
+        val threshold = maxOf(1.5f, maximum * 0.10f)
+
+        val candidates = mutableListOf<Int>()
+        var x = xStart
+        while (x < xEnd) {
+            if (smooth[x] >= threshold &&
+                smooth[x] >= smooth[x - 1] &&
+                smooth[x] >= smooth[x + 1]
+            ) {
+                var best = x
+                for (near in (x - 2).coerceAtLeast(xStart)..(x + 2).coerceAtMost(xEnd - 1)) {
+                    if (smooth[near] > smooth[best]) best = near
+                }
+                if (candidates.isEmpty() || best - candidates.last() > 4) {
+                    candidates.add(best)
+                } else if (smooth[best] > smooth[candidates.last()]) {
+                    candidates[candidates.lastIndex] = best
+                }
+            }
+            x++
+        }
+        if (candidates.size < 7) return emptyList()
+
+        var bestChain = emptyList<Int>()
+        var bestMerit = Float.NEGATIVE_INFINITY
+        for (start in candidates) {
+            for (end in candidates) {
+                if (end <= start) continue
+                val span = end - start
+                for (intervals in 5..12) {
+                    val step = span.toFloat() / intervals
+                    if (step < width * 0.065f || step > width * 0.13f) continue
+
+                    val chain = mutableListOf<Int>()
+                    var error = 0f
+                    for (index in 0..intervals) {
+                        val expected = start + index * step
+                        val tolerance = maxOf(4f, step * 0.22f)
+                        val nearby = candidates.filter {
+                            kotlin.math.abs(it - expected) <= tolerance
+                        }
+                        val chosen = nearby.maxByOrNull { smooth[it] } ?: continue
+                        val distance = kotlin.math.abs(chosen - expected)
+                        if (chain.isEmpty() || chain.last() != chosen) {
+                            chain.add(chosen)
+                            error += distance
+                        }
+                    }
+                    if (chain.size < 7) continue
+                    val lineStrength = chain.sumOf { smooth[it].toDouble() }.toFloat()
+                    val merit = chain.size * 100000f + lineStrength * 100f - error * 500f
+                    if (merit > bestMerit) {
+                        bestMerit = merit
+                        bestChain = chain
+                    }
+                }
+            }
+        }
+        if (bestChain.size < 7) return emptyList()
+
+        val headerY = (height * 0.14f).toInt().coerceIn(5, height - 12)
+        return bestChain.zipWithNext().mapIndexed { index, pair ->
+            val center = (pair.first + pair.second) / 2
+            OcrWord(
+                text = (index + 1).toString(),
+                left = (center - 4).coerceAtLeast(0),
+                top = headerY,
+                right = (center + 4).coerceAtMost(width),
+                bottom = (headerY + 10).coerceAtMost(height),
+                confidence = 100f
+            )
+        }
+    }
+
+    private fun detectHorizontalGridDayWords(source: Bitmap): Pair<List<OcrWord>, List<Int>> {
+        val width = source.width
+        val height = source.height
+        if (width < 240 || height < 180) return emptyList<OcrWord>() to emptyList()
+
+        val xStart = (width * 0.02f).toInt().coerceIn(0, width - 1)
+        val xEnd = (width * 0.99f).toInt().coerceIn(xStart + 1, width)
+        val scores = FloatArray(height)
+        var row0 = IntArray(width)
+        var row1 = IntArray(width)
+        var row2 = IntArray(width)
+        var row3 = IntArray(width)
+        var row4 = IntArray(width)
+
+        fun luminance(pixel: Int): Float =
+            (Color.red(pixel) * 299f + Color.green(pixel) * 587f + Color.blue(pixel) * 114f) / 1000f
+
+        val yStart = (height * 0.10f).toInt().coerceIn(2, height - 5)
+        val yEnd = (height * 0.98f).toInt().coerceIn(yStart + 1, height - 3)
+        source.getPixels(row0, 0, width, 0, yStart - 2, width, 1)
+        source.getPixels(row1, 0, width, 0, yStart - 1, width, 1)
+        source.getPixels(row2, 0, width, 0, yStart, width, 1)
+        source.getPixels(row3, 0, width, 0, yStart + 1, width, 1)
+        source.getPixels(row4, 0, width, 0, yStart + 2, width, 1)
+
+        for (y in yStart until yEnd) {
+            var sum = 0f
+            for (x in xStart until xEnd) {
+                val center = luminance(row2[x])
+                val neighbours = (
+                    luminance(row0[x]) +
+                    luminance(row1[x]) +
+                    luminance(row3[x]) +
+                    luminance(row4[x])
+                ) / 4f
+                sum += (neighbours - center - 5f).coerceAtLeast(0f)
+            }
+            scores[y] = sum
+
+            if (y + 3 < height) {
+                // Rotate references; do not copy pixels across the row buffers.
+                val recycled = row0
+                row0 = row1
+                row1 = row2
+                row2 = row3
+                row3 = row4
+                row4 = recycled
+                source.getPixels(row4, 0, width, 0, y + 3, width, 1)
+            }
+        }
+
+        val smooth = FloatArray(height)
+        for (y in 1 until height - 1) {
+            smooth[y] = (scores[y - 1] + scores[y] + scores[y + 1]) / 3f
+        }
+        val maximum = smooth.maxOrNull() ?: return emptyList<OcrWord>() to emptyList()
+        val threshold = maxOf(width * 7.5f, maximum * 0.25f)
+
+        val candidates = mutableListOf<Int>()
+        var y = maxOf(3, (height * 0.10f).toInt())
+        val yLimit = (height * 0.98f).toInt().coerceAtMost(height - 3)
+        while (y <= yLimit) {
+            if (smooth[y] >= threshold &&
+                smooth[y] >= smooth[y - 1] &&
+                smooth[y] >= smooth[y + 1]
+            ) {
+                var best = y
+                for (near in (y - 2).coerceAtLeast(3)..(y + 2).coerceAtMost(height - 4)) {
+                    if (smooth[near] > smooth[best]) best = near
+                }
+                if (candidates.isEmpty() || best - candidates.last() > 4) {
+                    candidates.add(best)
+                } else if (smooth[best] > smooth[candidates.last()]) {
+                    candidates[candidates.lastIndex] = best
+                }
+            }
+            y++
+        }
+        if (candidates.size < 6) return emptyList<OcrWord>() to emptyList()
+
+        var bestChain = emptyList<Int>()
+        var bestMerit = Float.NEGATIVE_INFINITY
+        for (start in candidates) {
+            for (end in candidates) {
+                if (end <= start) continue
+                val step = (end - start).toFloat() / 5f
+                if (step < height * 0.08f || step > height * 0.22f) continue
+
+                val chain = mutableListOf<Int>()
+                var error = 0f
+                for (index in 0..5) {
+                    val expected = start + index * step
+                    val nearest = candidates.minByOrNull { kotlin.math.abs(it - expected) } ?: continue
+                    val distance = kotlin.math.abs(nearest - expected)
+                    if (distance <= maxOf(4f, step * 0.18f) &&
+                        (chain.isEmpty() || chain.last() != nearest)
+                    ) {
+                        chain.add(nearest)
+                        error += distance
+                    }
+                }
+                if (chain.size != 6) continue
+                val lineStrength = chain.sumOf { smooth[it].toDouble() }.toFloat()
+                val merit = lineStrength - error * 100f
+                if (merit > bestMerit) {
+                    bestMerit = merit
+                    bestChain = chain
+                }
+            }
+        }
+        if (bestChain.size != 6) return emptyList<OcrWord>() to emptyList()
+
+        val names = listOf("пн", "вт", "ср", "чт", "пт")
+        val labelLeft = (width * 0.035f).toInt().coerceAtLeast(2)
+        val labelWidth = (width * 0.03f).toInt().coerceAtLeast(16)
+        val weekdayWords = (0 until 5).map { index ->
+            val centerY = (bestChain[index] + bestChain[index + 1]) / 2
+            OcrWord(
+                text = names[index],
+                left = labelLeft,
+                top = (centerY - 8).coerceAtLeast(0),
+                right = (labelLeft + labelWidth).coerceAtMost(width),
+                bottom = (centerY + 8).coerceAtMost(height),
+                confidence = 100f
+            )
+        }
+        return weekdayWords to bestChain
+    }
+
     private fun createAdaptiveThreshold(source: Bitmap): Bitmap {
         val width = source.width
         val height = source.height
@@ -825,17 +1153,27 @@ object ScheduleOcr {
             }
         }
 
-        val rowThreshold = maxOf(8, (width / step * 0.18f).toInt())
+        var rowThreshold = maxOf(8, (width / step * 0.35f).toInt())
         var top = 0
         while (top < height && rowCounts[top] < rowThreshold) top += step
-        var bottom = height - 1
+        var bottom = ((height - 1) / step) * step
         while (bottom > top && rowCounts[bottom] < rowThreshold) bottom -= step
-        if (bottom - top < height * 0.18f) return source
+        // A sparse phone status bar can look like a bright document edge.
+        // Fall back to the wider threshold only when the stronger document
+        // region was not found; this keeps narrow or dim photos supported.
+        if (bottom - top < height * 0.18f) {
+            rowThreshold = maxOf(8, (width / step * 0.18f).toInt())
+            top = 0
+            while (top < height && rowCounts[top] < rowThreshold) top += step
+            bottom = ((height - 1) / step) * step
+            while (bottom > top && rowCounts[bottom] < rowThreshold) bottom -= step
+        }
+        if (bottom - top < height * 0.18f || top >= height) return source
 
         val colThreshold = maxOf(8, ((bottom - top) / step * 0.12f).toInt())
         var left = 0
         while (left < width && colCounts[left] < colThreshold) left += step
-        var right = width - 1
+        var right = ((width - 1) / step) * step
         while (right > left && colCounts[right] < colThreshold) right -= step
         if (right - left < width * 0.35f) return source
 

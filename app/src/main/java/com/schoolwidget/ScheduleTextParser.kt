@@ -306,7 +306,74 @@ object ScheduleTextParser {
      * are column headers. Every subject is read from its own rectangular cell;
      * small teacher/room captions under the subject are discarded by font size.
      */
+    fun hasHorizontalPeriodHeader(page: OcrPage): Boolean {
+        if (page.words.size < 12 || page.imageWidth <= 0 || page.imageHeight <= 0) return false
+        val numeric = page.words.mapNotNull { word ->
+            if (word.centerY > page.imageHeight * 0.30f ||
+                word.centerX < page.imageWidth * 0.10f ||
+                word.text.any { it.isLetter() }
+            ) return@mapNotNull null
+            val digits = word.text.trim().trim('.', ',', ':', ';', '#', ')', '(')
+                .filter { it.isDigit() }
+            val value = digits.toIntOrNull() ?: return@mapNotNull null
+            if (value !in 1..16) return@mapNotNull null
+            value to word
+        }
+        if (numeric.size < 4) return false
+
+        val rows = mutableListOf<MutableList<Pair<Int, OcrWord>>>()
+        numeric.sortedBy { it.second.centerY }.forEach { token ->
+            val same = rows.lastOrNull { row ->
+                kotlin.math.abs(
+                    row.map { it.second.centerY }.average().toFloat() - token.second.centerY
+                ) < page.imageHeight * 0.045f
+            }
+            if (same == null) rows.add(mutableListOf(token)) else same.add(token)
+        }
+        return rows.any { row ->
+            val centers = row.map { it.second.centerX }.distinct().sorted()
+            centers.size >= 4 &&
+                centers.last() - centers.first() >= page.imageWidth * 0.35f
+        }
+    }
+
+    private fun deduplicateCellTokens(raw: String): String {
+        val tokens = cleanSubject(raw).split(Regex("""\s+""")).filter { it.isNotBlank() }
+        val result = mutableListOf<String>()
+        tokens.forEach { token ->
+            val key = normalizeSubjectKey(token)
+            val duplicate = result.indexOfFirst { existing ->
+                val existingKey = normalizeSubjectKey(existing)
+                existingKey == key ||
+                    (minOf(existingKey.length, key.length) >= 3 &&
+                        editDistance(existingKey, key) <= 1)
+            }
+            if (duplicate < 0) {
+                result.add(token)
+            } else if (token.length > result[duplicate].length) {
+                result[duplicate] = token
+            }
+        }
+        return result.joinToString(" ")
+    }
+
     fun parseDayRowGrid(page: OcrPage): Map<Int, List<Lesson>> {
+        // Cell-level OCR is performed only after the actual table geometry has
+        // been reconstructed. Prefer it when enough cells were read; otherwise
+        // fall back to the full-page word boxes instead of showing an empty page.
+        if (page.cellTexts.isNotEmpty()) {
+            val local = (1..5).associateWith { day ->
+                page.cellTexts[day].orEmpty().mapNotNull { raw ->
+                    val subject = canonicalizeSchoolSubject(deduplicateCellTokens(raw))
+                    if (subject.length >= 2 && !isNoise(subject) &&
+                        !looksLikeHeader(subject) &&
+                        !subject.matches(Regex("""[0-9.,:/ -]+"""))
+                    ) Lesson(subject, "", "", "") else null
+                }
+            }
+            val localTotal = local.values.sumOf { it.size }
+            if (localTotal >= 15 && local.values.all { it.isNotEmpty() }) return local
+        }
         if (page.words.size < 18 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
 
         val leftLimit = page.imageWidth * 0.24f
@@ -321,7 +388,12 @@ object ScheduleTextParser {
             val day = findDay(word.text) ?: return@mapNotNull null
             day to word.centerY
         }
-        val observedAnchors = collapseDayAnchors(directDays, page.imageHeight)
+        val recoveredDays = if (directDays.map { it.first }.distinct().size < 3) {
+            findVerticalDayAnchors(
+                dayWords, page.imageWidth, page.imageHeight, leftLimit
+            )
+        } else emptyList()
+        val observedAnchors = collapseDayAnchors(directDays + recoveredDays, page.imageHeight)
         if (observedAnchors.size < 3) return emptyMap()
 
         // This recognizer is selected only for a five-row weekly table.
@@ -457,9 +529,32 @@ object ScheduleTextParser {
             val subjectBottom = rowTop + (rowBottom - rowTop) * 0.80f
             val lessons = mutableListOf<Lesson>()
 
-            centers.forEachIndexed { columnIndex, _ ->
-                val left = xBounds[columnIndex]
-                val right = xBounds[columnIndex + 1]
+            // If a printed subject box crosses a period boundary, that box
+            // spans multiple columns (for example a double/group lesson).
+            // Merge those neighboring columns before counting the physical cell.
+            val columnGroups = mutableListOf<IntRange>()
+            var groupStart = 0
+            for (boundaryIndex in 1 until centers.size) {
+                val boundary = xBounds[boundaryIndex]
+                val tolerance = maxOf(2f, page.imageWidth * 0.003f)
+                val crossingSubject = page.words.any { word ->
+                    word.centerY >= rowTop + (rowBottom - rowTop) * 0.03f &&
+                        word.centerY < subjectBottom &&
+                        word.height >= maxOf(9f, (rowBottom - rowTop) * 0.15f) &&
+                        word.text.any { it.isLetter() } &&
+                        word.left < boundary - tolerance &&
+                        word.right > boundary + tolerance
+                }
+                if (!crossingSubject) {
+                    columnGroups.add(groupStart until boundaryIndex)
+                    groupStart = boundaryIndex
+                }
+            }
+            columnGroups.add(groupStart until centers.size)
+
+            columnGroups.forEach { columns ->
+                val left = xBounds[columns.first]
+                val right = xBounds[columns.last + 1]
                 val cellWords = page.words.filter { word ->
                     word.centerY >= rowTop + (rowBottom - rowTop) * 0.03f &&
                         word.centerY < subjectBottom &&
@@ -468,18 +563,16 @@ object ScheduleTextParser {
                         word.text.any { it.isLetter() } &&
                         word.height >= 6f
                 }
-                if (cellWords.isEmpty()) return@forEachIndexed
+                if (cellWords.isEmpty()) return@forEach
 
                 val cellLines = groupWordsIntoLines(cellWords)
-                if (cellLines.isEmpty()) return@forEachIndexed
+                if (cellLines.isEmpty()) return@forEach
                 val lineHeights = cellLines.map { line ->
                     line.words.map { it.height.toFloat() }.sorted()
                         .let { it[it.size / 2] }
                 }.sorted()
-                if (lineHeights.isEmpty()) return@forEachIndexed
+                if (lineHeights.isEmpty()) return@forEach
 
-                // Use the upper quartile rather than the single tallest OCR box:
-                // a merged box from a grid edge must not hide the subject.
                 val mainLineHeight = lineHeights[
                     (lineHeights.size * 0.75f).toInt().coerceIn(0, lineHeights.lastIndex)
                 ]
@@ -487,35 +580,55 @@ object ScheduleTextParser {
 
                 val parts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
                     val mainWords = line.words.filter { word ->
-                        word.height >= minWordHeight &&
-                            word.text.any { it.isLetter() }
+                        word.height >= minWordHeight && word.text.any { it.isLetter() }
                     }
                     if (mainWords.isEmpty()) null
                     else mainWords.sortedBy { it.left }.joinToString(" ") { it.text }
                 }.map { cleanSubject(it) }
                     .filter { it.length >= 2 && !isNoise(it) }
-                    .distinctBy { normalizeSubjectKey(it) }
 
-                if (parts.isEmpty()) return@forEachIndexed
-                val subject = canonicalizeSchoolSubject(cleanSubject(parts.joinToString(" ")))
+                if (parts.isEmpty()) return@forEach
+
+                // Subgroup labels are often repeated with tiny OCR variations
+                // (e.g. "Труд" / "РУД"). Collapse exact and near-identical copies.
+                val uniqueParts = mutableListOf<String>()
+                parts.forEach { part ->
+                    val key = normalizeSubjectKey(part)
+                    val duplicateIndex = uniqueParts.indexOfFirst { existing ->
+                        val existingKey = normalizeSubjectKey(existing)
+                        existingKey == key ||
+                            (minOf(existingKey.length, key.length) >= 3 &&
+                                editDistance(existingKey, key) <= 1)
+                    }
+                    if (duplicateIndex < 0) {
+                        uniqueParts.add(part)
+                    } else if (part.length > uniqueParts[duplicateIndex].length) {
+                        uniqueParts[duplicateIndex] = part
+                    }
+                }
+
+                val subject = canonicalizeSchoolSubject(
+                    cleanSubject(uniqueParts.joinToString(" "))
+                )
                 if (subject.length >= 2 &&
                     !isNoise(subject) &&
                     !looksLikeHeader(subject) &&
                     !subject.matches(Regex("""[0-9.,:/ -]+"""))
                 ) {
-                    // One physical timetable cell is one scheduled entry. Two
-                    // identical subgroup labels inside that cell are not two lessons.
                     lessons.add(Lesson(subject, "", "", ""))
                 }
             }
             result[day] = lessons
         }
 
-        val parsed = result.filterValues { it.isNotEmpty() }
-        val total = parsed.values.sumOf { it.size }
-        // This path is specifically for five-day, period-column timetables.
-        // Refuse to silently turn a partly read page into a three-day schedule.
-        return if (parsed.size == 5 && total >= 15) parsed else emptyMap()
+        val total = result.values.sumOf { it.size }
+        // Keep all five weekday bands even when an individual row has no
+        // confident subject yet. The preview must not silently drop a day.
+        // A minimum amount of real cell text is still required to avoid
+        // treating an unrelated ruled page as a timetable.
+        return if (result.size == 5 && total >= 8) {
+            result.mapValues { (_, lessons) -> lessons.toList() }
+        } else emptyMap()
     }
 
     private fun normalizeSubjectKey(value: String): String =
@@ -549,7 +662,7 @@ object ScheduleTextParser {
             "РОВ" -> "РоВ"
             "АЯ" -> "АЯ"
             "РЯ" -> "РЯ"
-            "ГЕОГ", "ГЕОГР", "ГЕОГП" -> "ГЕОГР"
+            "ГЕОГ", "ГЕОГР", "ГЕОГП", "ЕОГР" -> "ГЕОГР"
             "ЛИТ" -> "ЛИТ"
             "ФИЗРА", "ФИЗР" -> "ФИЗРА"
             "ИСТ" -> "ИСТ"
@@ -563,10 +676,28 @@ object ScheduleTextParser {
             "ОРФ" -> "ОРФ"
             "РМГ" -> "Р-МГ"
             "МУЗ" -> "МУЗ"
-            "БИО" -> "БИО"
+            "БИО", "ИО" -> "БИО"
             "ФИЗ" -> "ФИЗ"
             else -> cleaned
         }
+    }
+
+    private fun editDistance(left: String, right: String): Int {
+        val previous = IntArray(right.length + 1) { it }
+        val current = IntArray(right.length + 1)
+        for (i in left.indices) {
+            current[0] = i + 1
+            for (j in right.indices) {
+                val cost = if (left[i] == right[j]) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + cost
+                )
+            }
+            for (j in previous.indices) previous[j] = current[j]
+        }
+        return previous[right.length]
     }
 
     private fun OcrWord.widthForParser(): Int = (right - left).coerceAtLeast(1)
@@ -822,6 +953,7 @@ object ScheduleTextParser {
      */
     fun parseSingleGroupTable(page: OcrPage): Map<Int, List<Lesson>> {
         if (page.words.size < 12 || page.imageWidth <= 0 || page.imageHeight <= 0) return emptyMap()
+        if (hasHorizontalPeriodHeader(page)) return emptyMap()
         // Do not mistake the first class column of a multi-class school grid
         // for the lesson column of a single-group college timetable.
         val possibleGradeHeaders = page.words.count { word ->
@@ -1165,7 +1297,7 @@ object ScheduleTextParser {
             .replace(Regex("""\b(?:понедельник|вторник|среда|четверг|пятница|суббота|воскресенье|пн|вт|ср|чт|пт|сб|вс)\b""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("""[|¦]+"""), " ")
             .replace(Regex("""\s+"""), " ")
-            .trim(' ', '-', '–', '—', ':', ';', '.', ',', '•')
+            .trim(' ', '-', '–', '—', ':', ';', '.', ',', '•', '!', '\'', '’', '"')
 
     private fun looksLikeHeader(value: String): Boolean {
         val normalized = value.lowercase().replace('ё', 'е')
