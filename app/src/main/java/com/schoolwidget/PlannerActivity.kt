@@ -6,8 +6,6 @@ import android.app.DatePickerDialog
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.graphics.Color
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -70,7 +68,7 @@ class PlannerActivity : Activity() {
             intArrayOf(Color.argb(alpha, 255, 255, 255), Color.argb((alpha * 0.72f).toInt(), 205, 215, 255), Color.argb((alpha * 0.42f).toInt(), 150, 180, 255))
         ).apply {
             cornerRadius = dp(radius).toFloat()
-            setStroke(dp(1), 0x88FFFFFF)
+            setStroke(dp(1), 0x88FFFFFF.toInt())
         }
 
     private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false) =
@@ -113,7 +111,7 @@ class PlannerActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = Color.TRANSPARENT
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
         }
 
         val header = card(19)
@@ -172,12 +170,7 @@ class PlannerActivity : Activity() {
                 intArrayOf(0xFF080D19.toInt(), 0xFF17162D.toInt(), 0xFF0B1C2D.toInt())
             )
         }
-        val glow = AmbientGlowView(this, accent).apply {
-            setActive(true)
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                renderEffect = RenderEffect.createBlurEffect(dp(22).toFloat(), dp(22).toFloat(), Shader.TileMode.CLAMP)
-            }
-        }
+        val glow = AmbientGlowView(this, accent).apply { setActive(true) }
         ambientGlow = glow
         screen.addView(glow, FrameLayout.LayoutParams(-1, -1))
         screen.addView(root, FrameLayout.LayoutParams(-1, -1))
