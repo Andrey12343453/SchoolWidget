@@ -241,7 +241,7 @@ class PlannerActivity : Activity() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val title = EditText(this).apply { hint = "Что нужно сделать?"; setSingleLine(); setText(existing?.title.orEmpty()) }
         val subject = EditText(this).apply { hint = "Предмет (необязательно)"; setSingleLine(); setText(existing?.subject.orEmpty()) }
-        val dateButton = button(if (existing?.dueAt ?: 0L > 0L) "Изменить срок" else "＋  Установить срок")
+        val dateButton = button(if ((existing?.dueAt ?: 0L) > 0L) "Изменить срок" else "＋  Установить срок")
         var dueAt = existing?.dueAt ?: 0L
         dateButton.setOnClickListener {
             val cal = Calendar.getInstance()
@@ -265,6 +265,8 @@ class PlannerActivity : Activity() {
             .setPositiveButton("Сохранить", null)
             .apply { if (existing != null) setNeutralButton("Удалить", null) }.create()
         dialog.setOnShowListener {
+            if (android.os.Build.VERSION.SDK_INT >= 31) dialog.window?.setBackgroundBlurRadius(dp(28))
+            dialog.window?.setDimAmount(0.28f)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = title.text.toString().trim()
                 if (name.isBlank()) { title.error = "Введи задание"; return@setOnClickListener }
