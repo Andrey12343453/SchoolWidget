@@ -37,6 +37,7 @@ class MainActivity:Activity() {
  private var winterTheme=false
  private var winterSnowfallEnabled=true
  private var snowfallView:WinterSnowfallView?=null
+ private var ambientGlowView:AmbientGlowView?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
@@ -49,8 +50,8 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
- override fun onPause() { snowfallView?.setSnowEnabled(false); persist(); super.onPause() }
+ override fun onResume() { super.onResume(); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onPause() { snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
   if(prefs.getBoolean("github_star_prompt_shown",false)) return
@@ -181,7 +182,11 @@ class MainActivity:Activity() {
    elevation=dp(14).toFloat()
    setPadding(dp(6),dp(6),dp(6),dp(6))
   }
-  root.addView(bottomBar,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
+  val bottomWrap=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
+  ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
+  bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
+  bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
+  root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
   if(winterTheme) bottomBar.foreground=WinterSnowCapDrawable(resources.displayMetrics.density,25f)
   val shell=FrameLayout(this)
   shell.addView(root,FrameLayout.LayoutParams(-1,-1))
@@ -206,7 +211,11 @@ class MainActivity:Activity() {
   }
   pageHost.removeAllViews()
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
-  if(appAnimations){page.alpha=0f;page.translationX=dp(26*direction).toFloat();page.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}else{page.alpha=1f;page.translationX=0f}
+  if(appAnimations){
+   page.alpha=0f;page.translationX=dp(22*direction).toFloat();page.scaleX=0.985f;page.scaleY=0.985f
+   page.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f)
+    .setDuration(310).setInterpolator(android.view.animation.DecelerateInterpolator(1.35f)).start()
+  } else { page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f }
   bottomBar.removeAllViews()
   val items=listOf("Расписание" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
   items.forEachIndexed { index,item ->
@@ -223,6 +232,13 @@ class MainActivity:Activity() {
     scaleX=if(active) 0.88f else 1f
     scaleY=if(active) 0.88f else 1f
     translationY=if(active) dp(8).toFloat() else 0f
+    setOnTouchListener { view,event ->
+     when(event.action) {
+      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(85).start()
+      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator(1.35f)).start()
+     }
+     false
+    }
     setOnClickListener { if(currentTab!=index) showTab(index) }
    }
    nav.addView(label(item.second,19f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),true).apply{gravity=Gravity.CENTER})
@@ -236,10 +252,36 @@ class MainActivity:Activity() {
    setPadding(dp(19),dp(18),dp(19),dp(18))
    background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,if(winterTheme) intArrayOf(0xFF16445B.toInt(),0xFF10283F.toInt()) else intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0)}
   }
-  header.addView(label(if(winterTheme) "❄  ЗИМНИЙ СЕЗОН  ·  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
-  header.addView(label((if(winterTheme) "❄  " else "")+title,27f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
-  header.addView(label(subtitle,12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  val kickerView=label(if(winterTheme) "❄  ЗИМНИЙ СЕЗОН  ·  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true)
+  val titleView=label((if(winterTheme) "❄  " else "")+title,27f,Color.WHITE,true)
+  val subtitleView=label(subtitle,12f,0xFFD0D5E4.toInt())
+  header.addView(kickerView)
+  header.addView(titleView,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  header.addView(subtitleView,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  animateEntrance(kickerView,0,320)
+  animateEntrance(titleView,1,360)
+  animateEntrance(subtitleView,2,380)
   return header
+ }
+ private fun dayDateNumber(day:Int):Int {
+  val c=Calendar.getInstance()
+  val mondayOffset=(c.get(Calendar.DAY_OF_WEEK)+5)%7
+  c.add(Calendar.DAY_OF_MONTH,-mondayOffset+(day-1)+(if(collegeMode) collegeWeekOffset*7 else 0))
+  return c.get(Calendar.DAY_OF_MONTH)
+ }
+ private fun animateEntrance(view:android.view.View,index:Int=0,duration:Long=260) {
+  if(!appAnimations) return
+  view.alpha=0f
+  view.translationY=dp(9).toFloat()
+  view.scaleX=0.985f
+  view.scaleY=0.985f
+  view.post {
+   view.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+    .setStartDelay((index*32L).coerceAtMost(192L))
+    .setDuration(duration)
+    .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
+    .start()
+  }
  }
  private fun todayIndex():Int {
   val day=Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
@@ -560,18 +602,52 @@ class MainActivity:Activity() {
   days.forEachIndexed{idx,name->
    val d=idx+1
    val selected=d==selectedDay
-   val b=label(name,13f,if(selected)Color.WHITE else 0xFFB5B9C9.toInt(),selected).apply{
-    gravity=Gravity.CENTER
-    background=glassBackground(if(selected)uiAccent() else 0x22FFFFFF,13f)
-    if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,13f)
-    setPadding(dp(5),dp(if(appCompact)8 else 11),dp(5),dp(if(appCompact)8 else 11))
-    setOnClickListener{selectedDay=d;render()}
+   val circle=FrameLayout(this).apply {
+    background=android.graphics.drawable.GradientDrawable(
+     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+     if(selected) intArrayOf(
+      if(winterTheme) 0xFF79DDF0.toInt() else 0xFFA995FF.toInt(),
+      uiAccent()
+     ) else intArrayOf(0x272D3E5B,0x18202D43)
+    ).apply {
+     shape=android.graphics.drawable.GradientDrawable.OVAL
+     setStroke(dp(if(selected) 2 else 1),if(selected) 0xCCFFFFFF.toInt() else 0x445F6A85)
+    }
+    foreground=android.graphics.drawable.RippleDrawable(
+     android.content.res.ColorStateList.valueOf(0x44FFFFFF),null,null
+    )
+    isClickable=true
+    isFocusable=true
+    setOnClickListener { if(selectedDay!=d) { selectedDay=d;render() } }
+    setOnTouchListener { view,event ->
+     when(event.action) {
+      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.90f).scaleY(0.90f).setDuration(80).start()
+      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(1.45f)).start()
+     }
+     false
+    }
    }
-   dayBar.addView(b,LinearLayout.LayoutParams(0,dp(42),1f).apply{marginEnd=dp(4)})
+   val stack=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
+   stack.addView(label(dayDateNumber(d).toString(),15f,if(selected) Color.WHITE else 0xFFE0E4EF.toInt(),true).apply { gravity=Gravity.CENTER })
+   stack.addView(label(name.lowercase(),9f,if(selected) 0xFFF2F4FF.toInt() else 0xFF9EA8BD.toInt(),selected).apply { gravity=Gravity.CENTER })
+   if(winterTheme) circle.foreground=android.graphics.drawable.LayerDrawable(arrayOf(
+    android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),null,null),
+    WinterSnowCapDrawable(resources.displayMetrics.density,50f)
+   ))
+   circle.addView(stack,FrameLayout.LayoutParams(-1,-1))
+   dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(49),1f).apply{marginEnd=dp(3)})
+   if(selected && appAnimations) {
+    circle.scaleX=0.72f;circle.scaleY=0.72f;circle.alpha=0.55f
+    circle.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(25L)
+     .setDuration(340).setInterpolator(android.view.animation.OvershootInterpolator(1.45f)).start()
+   } else {
+    animateEntrance(circle,idx,220)
+   }
   }
   list.removeAllViews()
   val lessons=data[selectedDay]?:mutableListOf()
   info.text=if(lessons.isEmpty())"ПОКА НЕТ ЗАНЯТИЙ НА ЭТОТ ДЕНЬ" else "ЗАНЯТИЯ · ${lessons.size}"
+  animateEntrance(info,0,220)
   if(lessons.isEmpty()){
    val empty=LinearLayout(this).apply{
     orientation=LinearLayout.VERTICAL
@@ -584,6 +660,7 @@ class MainActivity:Activity() {
    empty.addView(label("Свободный день",17f,Color.WHITE,true).apply{gravity=Gravity.CENTER})
    empty.addView(label("Можно немного передохнуть",13f,0xFFB5B9C9.toInt()).apply{gravity=Gravity.CENTER})
    list.addView(empty,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+   animateEntrance(empty,0,300)
   }
   lessons.forEachIndexed{idx,l->
    val row=LinearLayout(this).apply{
@@ -603,12 +680,20 @@ class MainActivity:Activity() {
    }
    row.addView(label(lessonText,15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
+   row.setOnTouchListener { view,event ->
+    when(event.action) {
+     android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.988f).scaleY(0.988f).translationY(dp(1).toFloat()).setDuration(85).start()
+     android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.15f)).start()
+    }
+    false
+   }
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
     setPadding(dp(12),dp(8),dp(8),dp(8))
     setOnClickListener{data[selectedDay]?.removeAt(idx);persist();render()}
    }
    row.addView(del)
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+   animateEntrance(row,idx,280)
   }
 
 
@@ -699,8 +784,20 @@ class MainActivity:Activity() {
    val fill=android.view.View(this).apply{background=glassBackground(appAccent,8f)}
    track.addView(fill,FrameLayout.LayoutParams(0,dp(9),Gravity.START or Gravity.CENTER_VERTICAL))
    track.post {
-    val ratio=counts[index].toFloat()/maxCount
-    fill.layoutParams=FrameLayout.LayoutParams((track.width*ratio).toInt(),dp(9),Gravity.START or Gravity.CENTER_VERTICAL)
+    val targetWidth=(track.width*counts[index].toFloat()/maxCount).toInt()
+    if(appAnimations) {
+     val grow=android.animation.ValueAnimator.ofInt(0,targetWidth).apply {
+      duration=560L
+      startDelay=index*48L
+      interpolator=android.view.animation.DecelerateInterpolator(1.5f)
+      addUpdateListener { animator ->
+       fill.layoutParams=FrameLayout.LayoutParams(animator.animatedValue as Int,dp(9),Gravity.START or Gravity.CENTER_VERTICAL)
+      }
+     }
+     grow.start()
+    } else {
+     fill.layoutParams=FrameLayout.LayoutParams(targetWidth,dp(9),Gravity.START or Gravity.CENTER_VERTICAL)
+    }
    }
    row.addView(track,LinearLayout.LayoutParams(0,dp(18),1f).apply{marginStart=dp(8);marginEnd=dp(8)})
    row.addView(label(counts[index].toString(),12f,0xFFD0D5E4.toInt(),true),LinearLayout.LayoutParams(dp(18),-2))
