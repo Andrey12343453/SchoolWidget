@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 
 data class OcrWord(
     val text: String,
@@ -49,7 +50,7 @@ object ScheduleOcr {
      * Runs several local OCR passes and chooses the result that best resembles
      * the requested document. Images are never uploaded.
      */
-    fun recognize(context: Context, uri: Uri, forBells: Boolean = false): OcrPage {
+    fun recognize(context: Context, uri: Uri): OcrPage {
         val bitmap = loadBitmap(context, uri)
         val adaptive = try {
             createAdaptiveThreshold(bitmap)
@@ -130,7 +131,7 @@ object ScheduleOcr {
                                 )
                             }
                             val page = OcrPage(text, words, confidence, bitmap.width, bitmap.height)
-                            val score = score(page, forBells)
+                            val score = score(page)
                             if (score > bestScore) {
                                 best = page
                                 bestScore = score
@@ -193,7 +194,7 @@ object ScheduleOcr {
                 // contain enough timetable structure. This avoids needless delay
                 // on the common upright-photo case.
                 val current = best
-                if (current == null || !isGoodEnough(current, forBells)) {
+                if (current == null || !isGoodEnough(current)) {
                     for (degrees in listOf(90f, 270f)) {
                         val rotated = rotateBitmap(bitmap, degrees)
                         try {
@@ -217,10 +218,24 @@ object ScheduleOcr {
                 // Some schools print weekday names vertically in the narrow left
                 // column. Read that strip separately after rotating it; do not rotate
                 // the entire timetable and lose the horizontal subject rows.
-                if (!forBells && selected.imageWidth == bitmap.width && selected.imageHeight == bitmap.height) {
-                    val verticalDays = extractVerticalDayWords(api, bitmap)
-                    if (verticalDays.isNotEmpty()) {
-                        selected = selected.copy(words = selected.words + verticalDays)
+                if (selected.imageWidth == bitmap.width && selected.imageHeight == bitmap.height) {
+                    val directDayCount = selected.words.count { word ->
+                        val label = word.text.lowercase(Locale.ROOT).replace('ё', 'е')
+                            .filter { it.isLetter() }
+                        label in setOf(
+                            "пн", "вт", "ср", "чт", "пт", "сб", "вс",
+                            "понедельник", "вторник", "среда", "четверг",
+                            "пятница", "суббота", "воскресенье"
+                        )
+                    }
+                    // Rotate the narrow weekday gutter only when the full-page
+                    // pass missed most labels. This avoids injecting noisy
+                    // duplicates into ordinary horizontal weekday tables.
+                    if (directDayCount < 3) {
+                        val verticalDays = extractVerticalDayWords(api, bitmap)
+                        if (verticalDays.isNotEmpty()) {
+                            selected = selected.copy(words = selected.words + verticalDays)
+                        }
                     }
 
                     // Keep the original full-page OCR word boxes. Cropping narrow
@@ -398,76 +413,75 @@ object ScheduleOcr {
         return result
     }
 
-    private fun score(page: OcrPage, forBells: Boolean): Int {
-        val text = page.text.lowercase().replace('ё', 'е')
+    private fun score(page: OcrPage): Int {
+        val text = page.text.lowercase(Locale.ROOT).replace('ё', 'е')
         val confidence = page.confidence.coerceIn(0, 100)
-        val russianWords = Regex("[а-я]{3,}").findAll(text).count()
-        val numberedLines = page.text.lines().count {
-            Regex("""(^|\s)\d{1,2}\s*[.)]\s*""").containsMatchIn(it)
-        }
-        if (forBells) {
-            val ranges = ScheduleTextParser.parseBellTimes(page.text).size
-            val saturday = if (Regex("суббот", RegexOption.IGNORE_CASE).containsMatchIn(text)) 1 else 0
-            val weekdays = if (Regex("будн|понедель|пятниц", RegexOption.IGNORE_CASE).containsMatchIn(text)) 1 else 0
-            return confidence + ranges * 85 + saturday * 100 + weekdays * 35 + russianWords
-        }
-        val dayCount = Regex(
+        val russianWords = Regex("[а-я]{2,}").findAll(text).count()
+        val dayMentions = Regex(
             """понедел|вторник|среда|среду|четверг|пятниц|суббот|воскрес|(^|\W)(пн|вт|ср|чт|пт|сб|вс)(?=\W|$)""",
             RegexOption.IGNORE_CASE
         ).findAll(text).count()
-        val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""", RegexOption.IGNORE_CASE)
-            .findAll(text).count()
-        val gradeTokens = countGradeHeaderWords(page)
-        val gridDays = page.words.count { word ->
-            word.centerX < page.imageWidth * 0.24f &&
-                word.text.any { it.isLetter() } &&
-                word.text.length <= 14 &&
-                dayLabelNumber(word.text) != null
-        }
-        val gridLessons = page.words.count { word ->
-            word.centerY < page.imageHeight * 0.58f &&
-                word.centerX > page.imageWidth * 0.12f &&
-                word.text.trim().trim('.', ':', ',').toIntOrNull() in 1..16
-        }
-        val gridBonus = if (gridDays >= 3 && gridLessons >= 3) gridDays * 55 + gridLessons * 16 else 0
+
+        // Evaluate both document types on every OCR pass. The button used to
+        // select a one-purpose score, which could discard the other content
+        // when a photo contains subjects and bell times together.
+        val bells = ScheduleTextParser.parseBellScheduleSections(page.text)
+        val bellCount = bells.weekdays.size + bells.saturday.size
+        val bellMarkerBonus = if (ScheduleTextParser.hasBellScheduleMarkers(page.text)) 260 else 0
+
         val rowGrid = ScheduleTextParser.parseDayRowGrid(page)
         val columnGrid = ScheduleTextParser.parseDayColumnGrid(page)
-        val layoutBonus = maxOf(
-            rowGrid.values.sumOf { it.size } * 24,
-            columnGrid.values.sumOf { it.size } * 24
+        val gradeSchedules = ScheduleTextParser.parseGradeColumns(page)
+        val college = ScheduleTextParser.parseSingleGroupTable(page)
+        val generic = ScheduleTextParser.parseLessons(page.text)
+        val lessonCount = maxOf(
+            rowGrid.values.sumOf { it.size },
+            columnGrid.values.sumOf { it.size },
+            gradeSchedules.maxOfOrNull { it.lessons.values.sumOf { day -> day.size } } ?: 0,
+            college.values.sumOf { it.size },
+            generic.values.sumOf { it.size }
         )
-        return confidence + dayCount * 55 + (classCount + gradeTokens) * 45 +
-            russianWords * 2 + numberedLines * 5 + gridBonus + layoutBonus
-    }
+        val recognizedDays = maxOf(
+            rowGrid.size,
+            columnGrid.size,
+            gradeSchedules.maxOfOrNull { it.lessons.size } ?: 0,
+            college.size,
+            generic.size
+        )
 
-    private fun isGoodEnough(page: OcrPage, forBells: Boolean): Boolean {
-        if (forBells) return ScheduleTextParser.parseBellTimes(page.text).size >= 4
-        if (ScheduleTextParser.parseDayRowGrid(page).isNotEmpty() ||
-            ScheduleTextParser.parseDayColumnGrid(page).isNotEmpty()) return true
-        val text = page.text.lowercase()
-        val dayCount = Regex(
-            """понедел|вторник|среда|четверг|пятниц|суббот|(^|\W)(пн|вт|ср|чт|пт|сб)(?=\W|$)"""
-        ).findAll(text).count()
-        val classCount = Regex("""\b(?:[5-9]|10|11)\s*(?:кл|класс)""").findAll(text).count()
         val gradeTokens = countGradeHeaderWords(page)
-        val russianWords = Regex("[а-яё]{3,}", RegexOption.IGNORE_CASE).findAll(text).count()
-        return dayCount >= 4 || (classCount + gradeTokens >= 3 && russianWords >= 18)
+        val gridTokens = page.words.count { word ->
+            word.centerY < page.imageHeight * 0.60f &&
+                word.centerX > page.imageWidth * 0.10f &&
+                word.text.trim().trim('.', ':', ',').toIntOrNull() in 1..16
+        }
+
+        return confidence * 2 +
+            russianWords * 2 +
+            dayMentions * 35 +
+            recognizedDays * 130 +
+            lessonCount * 32 +
+            bellMarkerBonus +
+            bellCount * 95 +
+            gradeTokens * 35 +
+            gridTokens * 12
     }
 
-    private fun dayLabelNumber(raw: String): Int? {
-        val value = raw.lowercase().replace('ё', 'е').filter { it.isLetter() }
-        val aliases = mapOf(
-            "пн" to 1, "пп" to 1, "вт" to 2, "вг" to 2, "ср" to 3,
-            "сг" to 3, "чт" to 4, "чг" to 4, "пт" to 5, "пг" to 5,
-            "сб" to 6, "св" to 6, "вс" to 7,
-            "понедельник" to 1, "вторник" to 2, "среда" to 3,
-            "среду" to 3, "четверг" to 4, "пятница" to 5,
-            "суббота" to 6, "воскресенье" to 7
-        )
-        return aliases[value] ?: aliases.entries.firstOrNull {
-            value.length >= 5 && it.key.length >= 5 &&
-                (value.startsWith(it.key.take(5)) || it.key.startsWith(value.take(5)))
-        }?.value
+    private fun isGoodEnough(page: OcrPage): Boolean {
+        val bellSections = ScheduleTextParser.parseBellScheduleSections(page.text)
+        val bellCount = bellSections.weekdays.size + bellSections.saturday.size
+        val hasBells = ScheduleTextParser.hasBellScheduleMarkers(page.text) && bellCount >= 3
+
+        val rowGrid = ScheduleTextParser.parseDayRowGrid(page)
+        if (rowGrid.size >= 5 && rowGrid.values.sumOf { it.size } >= 12) return true
+        val columnGrid = ScheduleTextParser.parseDayColumnGrid(page)
+        if (columnGrid.size >= 4) return true
+        val grades = ScheduleTextParser.parseGradeColumns(page)
+        if (grades.any { it.lessons.size >= 4 }) return true
+        val college = ScheduleTextParser.parseSingleGroupTable(page)
+        if (college.size >= 4) return true
+        val generic = ScheduleTextParser.parseLessons(page.text)
+        return hasBells || generic.size >= 4
     }
 
     private fun countGradeHeaderWords(page: OcrPage): Int {

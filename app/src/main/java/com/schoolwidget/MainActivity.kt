@@ -266,8 +266,8 @@ class MainActivity:Activity() {
   actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
   val ocrActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  ocrActions.addView(glassButton("📷 Распознать занятия",true).apply{setOnClickListener{chooseOcrImage(OCR_SCHEDULE_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
-  ocrActions.addView(glassButton("🔔 Фото звонков").apply{setOnClickListener{chooseOcrImage(OCR_BELLS_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f))
+  ocrActions.addView(glassButton("📷 Фото: предметы + звонки",true).apply{setOnClickListener{chooseOcrImage(OCR_SCHEDULE_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
+  ocrActions.addView(glassButton("🔔 Фото: звонки + предметы").apply{setOnClickListener{chooseOcrImage(OCR_BELLS_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f))
   page.addView(ocrActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
@@ -940,29 +940,258 @@ class MainActivity:Activity() {
   catch(_:Exception) { Toast.makeText(this,"Не удалось открыть выбор изображения",Toast.LENGTH_SHORT).show() }
  }
 
+ @Suppress("UNUSED_PARAMETER")
  private fun recognizeSchedulePhoto(uri:Uri,requestCode:Int) {
   val progress=ProgressDialog(this).apply {
    setTitle("Распознавание")
-   setMessage("Улучшаем фото и распознаём русский текст на телефоне. Изображение не отправляется в интернет…")
+   setMessage("Ищем на фото и предметы, и звонки. Обработка выполняется на телефоне…")
    setCancelable(false)
    show()
   }
   Thread {
-   val forBells=requestCode==OCR_BELLS_REQUEST
-   val result=try { Result.success(ScheduleOcr.recognize(this,uri,forBells)) }
+   val result=try { Result.success(ScheduleOcr.recognize(this,uri)) }
     catch(e:Exception) { Result.failure<OcrPage>(e) }
    runOnUiThread {
     progress.dismiss()
-    result.onSuccess { page ->
-     if(requestCode==OCR_SCHEDULE_REQUEST) showRecognizedLessons(page)
-     else showRecognizedBells(page.text)
-    }.onFailure { error ->
-     AlertDialog.Builder(this).setTitle("Не удалось распознать фото")
-      .setMessage(error.message ?: "Попробуй другое, более чёткое фото.")
-      .setPositiveButton("Понятно",null).show()
-    }
+    result.onSuccess { page -> showRecognizedImport(page) }
+     .onFailure { error ->
+      AlertDialog.Builder(this).setTitle("Не удалось распознать фото")
+       .setMessage(error.message ?: "Попробуй другое, более чёткое фото.")
+       .setPositiveButton("Понятно",null).show()
+     }
    }
   }.start()
+ }
+
+ private fun showRecognizedImport(page:OcrPage) {
+  var lessons:Map<Int,List<Lesson>> = ScheduleTextParser.parseDayRowGrid(page)
+  var lessonTitle="Расписание уроков"
+
+  if(lessons.isEmpty()) {
+   lessons=ScheduleTextParser.parseDayColumnGrid(page)
+  }
+  if(lessons.isEmpty()) {
+   val gradeSchedules=ScheduleTextParser.parseGradeColumns(page)
+   if(gradeSchedules.size==1) {
+    lessons=gradeSchedules.first().lessons
+    lessonTitle=gradeSchedules.first().className
+   } else if(gradeSchedules.size>1) {
+    val names=gradeSchedules.map{it.className}.toTypedArray()
+    val bellSections=ScheduleTextParser.parseBellScheduleSections(page.text)
+    AlertDialog.Builder(this).setTitle("В таблице несколько классов")
+     .setMessage("Выбери класс. После выбора можно будет проверить и сохранить также звонки, если они есть на этом фото.")
+     .setItems(names){_,which->
+      val selected=gradeSchedules.getOrNull(which) ?: return@setItems
+      showCombinedOcrEditor(selected.lessons,selected.className,bellSections,page.text)
+     }
+     .setNegativeButton("Отмена",null).show()
+    return
+   }
+  }
+  if(lessons.isEmpty()) {
+   lessons=ScheduleTextParser.parseSingleGroupTable(page)
+   if(lessons.isNotEmpty()) lessonTitle="Расписание колледжа"
+  }
+  if(lessons.isEmpty()) {
+   lessons=ScheduleTextParser.parseLessons(page.text)
+   if(lessons.isNotEmpty()) lessonTitle="Распознанное расписание"
+  }
+
+  val bellSections=ScheduleTextParser.parseBellScheduleSections(page.text)
+  showCombinedOcrEditor(lessons,lessonTitle,bellSections,page.text)
+ }
+
+ private fun showCombinedOcrEditor(
+  lessons:Map<Int,List<Lesson>>,
+  lessonTitle:String,
+  bellSections:BellScheduleSections,
+  recognizedText:String
+ ) {
+  val bellCount=bellSections.weekdays.size+bellSections.saturday.size
+  val hasBellMarkers=ScheduleTextParser.hasBellScheduleMarkers(recognizedText)
+  val hasBellDocument=bellCount>0 && (
+   hasBellMarkers || (bellSections.hasSaturdayHeader && bellCount>=4)
+  )
+  if(lessons.isEmpty() && !hasBellDocument) {
+   AlertDialog.Builder(this).setTitle("Не удалось распознать расписание")
+    .setMessage(
+     "Не удалось уверенно найти предметы или звонки. " +
+      "Попробуй сфотографировать таблицу целиком, ровно и без бликов."+
+      "\n\nРаспознанный текст для проверки:\n"+recognizedText.take(3000)
+    )
+    .setPositiveButton("Понятно",null).show()
+   return
+  }
+
+  val dayNames=listOf("Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье")
+  fun formatLessons(values:Map<Int,List<Lesson>>):String=buildString {
+   values.toSortedMap().forEach { (day,items)->
+    append(dayNames.getOrElse(day-1){"День $day"}).append("\n")
+    items.forEachIndexed { index,item->
+     append(index+1).append(". ").append(item.subject)
+     if(item.start.isNotBlank()) append("  ").append(item.start).append("–").append(item.end)
+     if(item.cabinet.isNotBlank()) append(" · ").append(item.cabinet)
+     append("\n")
+    }
+    append("\n")
+   }
+  }.trim()
+  fun formatBells(values:List<Pair<String,String>>):String=
+   values.mapIndexed { index,pair ->
+    "${index+1} пара: ${pair.first}–${pair.second}"
+   }.joinToString("\n")
+
+  fun sectionLabel(value:String)=TextView(this).apply {
+   text=value
+   setTextColor(0xFFBDB0FF.toInt())
+   textSize=13f
+   setTypeface(null,android.graphics.Typeface.BOLD)
+   setPadding(dp(4),dp(10),dp(4),dp(5))
+  }
+  fun editor(value:String):EditText=EditText(this).apply {
+   setText(value)
+   setTextColor(Color.WHITE)
+   setHintTextColor(0xFF8993AA.toInt())
+   textSize=15f
+   minLines=3
+   maxLines=9
+   inputType=android.text.InputType.TYPE_CLASS_TEXT or
+    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+   gravity=Gravity.TOP or Gravity.START
+   setPadding(dp(12),dp(8),dp(12),dp(8))
+   background=glassBackground(0x33FFFFFF,12f)
+   isVerticalScrollBarEnabled=true
+  }
+
+  val originalLessons=formatLessons(lessons)
+  val lessonEditor=if(lessons.isNotEmpty()) editor(originalLessons) else null
+  val weekdayEditor=if(hasBellDocument && bellSections.weekdays.isNotEmpty())
+   editor(formatBells(bellSections.weekdays)) else null
+  val saturdayEditor=if(hasBellDocument && bellSections.saturday.isNotEmpty())
+   editor(formatBells(bellSections.saturday)) else null
+
+  val totalLessons=lessons.values.sumOf { it.size }
+  val subjectLabel=if(lessonTitle=="Расписание уроков") "ПРЕДМЕТЫ" else "ПРЕДМЕТЫ · "+lessonTitle
+  val summaryParts=mutableListOf<String>()
+  if(lessons.isNotEmpty()) summaryParts.add("${lessons.size} дней · $totalLessons занятий")
+  if(hasBellDocument) {
+   if(weekdayEditor!=null) summaryParts.add("${bellSections.weekdays.size} будничных звонков")
+   if(saturdayEditor!=null) summaryParts.add("${bellSections.saturday.size} субботних звонков")
+  }
+  val summary=TextView(this).apply {
+   text=summaryParts.joinToString("  •  ")
+   setTextColor(0xFFB7A7FF.toInt())
+   textSize=13f
+   setPadding(dp(4),dp(4),dp(4),dp(8))
+  }
+
+  val content=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(14),dp(6),dp(14),dp(12))
+   addView(summary,LinearLayout.LayoutParams(-1,-2))
+   if(lessonEditor!=null) {
+    addView(sectionLabel(subjectLabel))
+    addView(lessonEditor,LinearLayout.LayoutParams(-1,dp(210)))
+   } else {
+    addView(sectionLabel(subjectLabel))
+    addView(TextView(this@MainActivity).apply {
+     text="На этом фото предметы не распознаны. Существующее расписание не изменится."
+     setTextColor(0xFFCCD2E0.toInt());textSize=13f
+    })
+   }
+
+   addView(sectionLabel("ЗВОНКИ"))
+   if(!hasBellDocument) {
+    addView(TextView(this@MainActivity).apply {
+     text="Звонки на фото не обнаружены. Сохранённые звонки останутся без изменений."
+     setTextColor(0xFFCCD2E0.toInt());textSize=13f
+    })
+   } else {
+    if(weekdayEditor!=null) {
+     addView(TextView(this@MainActivity).apply {
+      text="БУДНИ (ПН–ПТ)";setTextColor(Color.WHITE);textSize=12f
+     })
+     addView(weekdayEditor,LinearLayout.LayoutParams(-1,dp(120)))
+    }
+    if(saturdayEditor!=null) {
+     addView(TextView(this@MainActivity).apply {
+      text="СУББОТА";setTextColor(Color.WHITE);textSize=12f
+     },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+     addView(saturdayEditor,LinearLayout.LayoutParams(-1,dp(120)))
+    }
+    if(weekdayEditor==null && saturdayEditor==null) {
+     addView(TextView(this@MainActivity).apply {
+      text="Найдены заголовки звонков, но интервалы времени прочитать не удалось."
+      setTextColor(0xFFCCD2E0.toInt());textSize=13f
+     })
+    }
+   }
+  }
+
+  val scroll=ScrollView(this).apply {
+   isFillViewport=true
+   addView(content,android.widget.FrameLayout.LayoutParams(-1,-2))
+  }
+  val dialog=AlertDialog.Builder(this)
+   .setTitle("Проверь распознанное")
+   .setView(scroll)
+   .setNegativeButton("Отмена",null)
+   .setPositiveButton("Сохранить найденное",null)
+   .create()
+  dialog.setOnShowListener {
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    val correctedLessons=when {
+     lessonEditor==null -> emptyMap()
+     lessonEditor.text.toString()==originalLessons -> lessons
+     else -> ScheduleTextParser.parseLessons(lessonEditor.text.toString())
+    }
+    if(lessonEditor!=null && correctedLessons.isEmpty()) {
+     Toast.makeText(this,"Проверь раздел предметов: не удалось разобрать изменённый текст",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
+
+    val checkedWeekdays=weekdayEditor?.let {
+     ScheduleTextParser.parseBellTimes(it.text.toString())
+    }
+    val checkedSaturday=saturdayEditor?.let {
+     ScheduleTextParser.parseBellTimes(it.text.toString())
+    }
+    if(weekdayEditor!=null && checkedWeekdays.isNullOrEmpty()) {
+     Toast.makeText(this,"Проверь интервалы звонков для будней",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
+    if(saturdayEditor!=null && checkedSaturday.isNullOrEmpty()) {
+     Toast.makeText(this,"Проверь интервалы звонков для субботы",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
+
+    correctedLessons.forEach { (day,items) ->
+     data[day]=items.toMutableList()
+    }
+    val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
+    val prefsEditor=prefs.edit()
+    checkedWeekdays?.let { values ->
+     prefsEditor.putString("weekday_bells",formatBells(values))
+    }
+    checkedSaturday?.let { values ->
+     prefsEditor.putString("saturday_bells",formatBells(values))
+    }
+    prefsEditor.apply()
+
+    persist()
+    render()
+    val savedLessons=if(lessonEditor!=null) correctedLessons.values.sumOf{it.size} else 0
+    val savedBells=(checkedWeekdays?.size?:0)+(checkedSaturday?.size?:0)
+    Toast.makeText(
+     this,
+     "Сохранено: $savedLessons занятий и $savedBells интервалов звонков",
+     Toast.LENGTH_LONG
+    ).show()
+    dialog.dismiss()
+   }
+  }
+  dialog.show()
  }
 
  private fun showRecognizedLessons(page:OcrPage) {

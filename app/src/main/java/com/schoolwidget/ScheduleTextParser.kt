@@ -51,15 +51,34 @@ object ScheduleTextParser {
         Regex("""(?<![А-Яа-яЁёA-Za-z])(?:воскрес\w*|вс|sunday|sun)(?![А-Яа-яЁёA-Za-z])""", RegexOption.IGNORE_CASE)
     )
 
+    fun hasBellScheduleMarkers(text: String): Boolean {
+        val normalized = text.lowercase(Locale.ROOT).replace('ё', 'е')
+        val explicitBellMarkers = Regex(
+            """звонк\w*|перемен\w*|перерыв\w*|длительност\w*""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(normalized)
+        if (explicitBellMarkers) return true
+
+        // Some printed bell tables use only "1 урок / 2 урок" as the heading.
+        return Regex("""\b(?:урок|пара)\b""", RegexOption.IGNORE_CASE).containsMatchIn(normalized) &&
+            parseBellTimes(text).size >= 5
+    }
+
     fun parseBellScheduleSections(text: String): BellScheduleSections {
-        val saturdayMatch = Regex("""суббот\w*""", RegexOption.IGNORE_CASE).find(text)
+        // If a photo contains both a subject timetable and a bell table, begin
+        // extracting bell intervals at the bell-table heading. This prevents
+        // lesson times printed earlier on the page from being imported as bells.
+        val bellStart = Regex(
+            """(?:расписание\s+)?звонк\w*|длительност\w*|перемен\w*|перерыв\w*""",
+            RegexOption.IGNORE_CASE
+        ).find(text)?.range?.first ?: 0
+        val source = text.substring(bellStart)
+        val saturdayMatch = Regex("""суббот\w*""", RegexOption.IGNORE_CASE).find(source)
         val weekdayHeader = Regex("""будн|понедель|пон[-–— ]?пят|пн[-–— ]?пт""", RegexOption.IGNORE_CASE)
 
         if (saturdayMatch != null) {
-            // Split by the actual heading position, not only by line number:
-            // sparse OCR can put the heading and a table row on the same line.
-            val weekdayText = text.substring(0, saturdayMatch.range.first)
-            val saturdayText = text.substring(saturdayMatch.range.last + 1)
+            val weekdayText = source.substring(0, saturdayMatch.range.first)
+            val saturdayText = source.substring(saturdayMatch.range.last + 1)
             val weekdayTimes = parseBellTimes(weekdayText)
             val saturdayTimes = parseBellTimes(saturdayText)
             return BellScheduleSections(
@@ -70,12 +89,12 @@ object ScheduleTextParser {
             )
         }
 
-        val all = parseBellTimes(text)
+        val all = parseBellTimes(source)
         return BellScheduleSections(
             weekdays = all,
             saturday = emptyList(),
             hasSaturdayHeader = false,
-            hasWeekdayHeader = weekdayHeader.containsMatchIn(text)
+            hasWeekdayHeader = weekdayHeader.containsMatchIn(source)
         )
     }
 
@@ -355,36 +374,31 @@ object ScheduleTextParser {
                 previous.add(token)
             }
         }
+        // OCR may misread a period number (for example 8 as 3 or 10 as 1).
+        // Use the physical left-to-right header positions as the primary signal.
         val headings = clusters.mapNotNull { cluster ->
             cluster.maxByOrNull { it.second.confidence }
-        }.sortedBy { it.first }
+        }.sortedBy { it.second.centerX }
         if (headings.size < 3) return emptyMap()
 
-        // Header digits can be misread, but their horizontal positions remain
-        // useful. Fit one period width from all valid number/position pairs.
-        val steps = mutableListOf<Float>()
-        for (i in headings.indices) {
-            for (j in i + 1 until headings.size) {
-                val periodDelta = headings[j].first - headings[i].first
-                val xDelta = headings[j].second.centerX - headings[i].second.centerX
-                if (periodDelta > 0 && xDelta > page.imageWidth * 0.025f) {
-                    steps.add(xDelta / periodDelta)
-                }
-            }
-        }
-        if (steps.isEmpty()) return emptyMap()
-        val columnWidth = steps.sorted().let { it[it.size / 2] }
+        val xCenters = headings.map { it.second.centerX }.sorted()
+        val adjacentGaps = xCenters.zipWithNext { left, right -> right - left }
+            .filter { it > page.imageWidth * 0.025f && it < page.imageWidth * 0.30f }
+        if (adjacentGaps.isEmpty()) return emptyMap()
+
+        // A missing header creates a 2x gap. The median of adjacent gaps still
+        // recovers the normal period width when most headings were detected.
+        val columnWidth = adjacentGaps.sorted().let { it[it.size / 2] }
         if (columnWidth < page.imageWidth * 0.025f) return emptyMap()
 
-        val intercepts = headings.map {
-            it.second.centerX - (it.first - 1) * columnWidth
-        }.sorted()
-        val firstCenter = intercepts[intercepts.size / 2]
+        val leftmostHeaderNumber = headings.first().first.coerceIn(1, 16)
+        val repeatedNumbers = headings.groupingBy { it.first }.eachCount().values.any { it > 1 }
+        val missingLeadingColumns = if (!repeatedNumbers && leftmostHeaderNumber in 2..3) {
+            leftmostHeaderNumber - 1
+        } else 0
+        val firstCenter = xCenters.first() - missingLeadingColumns * columnWidth
         val maxHeaderNumber = headings.maxOf { it.first }.coerceIn(1, 16)
 
-        // Estimate the last occupied period from substantial text inside the
-        // five day bands. Floor the right edge into its cell; rounding used to
-        // invent an extra lesson in rows where the last word touched a border.
         val lastDayY = anchors.maxOf { it.second }
         val bodyBottom = lastDayY + page.imageHeight * 0.09f
         val bodyRight = page.words.asSequence()
@@ -392,16 +406,19 @@ object ScheduleTextParser {
                 it.centerY > topDayY &&
                     it.centerY < bodyBottom &&
                     it.centerX > dayGutterRight &&
-                    it.height >= page.imageHeight * 0.012f &&
-                    it.confidence >= 12f &&
+                    it.height >= page.imageHeight * 0.010f &&
                     it.text.any { ch -> ch.isLetter() }
             }
             .map { it.right.toFloat() }
-            .maxOrNull() ?: (firstCenter + columnWidth * (maxHeaderNumber - 1))
+            .maxOrNull() ?: (firstCenter + columnWidth * (maxHeaderNumber - 0.5f))
+
         val estimatedCount = (
             kotlin.math.floor((bodyRight - firstCenter) / columnWidth).toInt() + 1
         ).coerceIn(1, 16)
-        val columnCount = maxOf(maxHeaderNumber, estimatedCount).coerceIn(3, 16)
+
+        // Keep blank trailing columns from the printed header, but do not add
+        // columns merely because a teacher caption or table border reaches right.
+        val columnCount = maxOf(headings.size, maxHeaderNumber, estimatedCount).coerceIn(3, 16)
         val centers = (0 until columnCount).map { firstCenter + it * columnWidth }
 
         val xBounds = mutableListOf<Float>()
@@ -449,8 +466,7 @@ object ScheduleTextParser {
                         word.centerX >= left &&
                         word.centerX < right &&
                         word.text.any { it.isLetter() } &&
-                        word.height >= 7f &&
-                        word.confidence >= 12f
+                        word.height >= 6f
                 }
                 if (cellWords.isEmpty()) return@forEachIndexed
 
@@ -472,7 +488,6 @@ object ScheduleTextParser {
                 val parts = cellLines.sortedBy { it.centerY }.mapNotNull { line ->
                     val mainWords = line.words.filter { word ->
                         word.height >= minWordHeight &&
-                            word.confidence >= 16f &&
                             word.text.any { it.isLetter() }
                     }
                     if (mainWords.isEmpty()) null
