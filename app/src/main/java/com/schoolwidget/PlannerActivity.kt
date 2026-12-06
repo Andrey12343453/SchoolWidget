@@ -172,13 +172,14 @@ class PlannerActivity : Activity() {
                 intArrayOf(0xFF080D19.toInt(), 0xFF17162D.toInt(), 0xFF0B1C2D.toInt())
             )
         }
-        ambientGlow = AmbientGlowView(this, accent).apply {
+        val glow = AmbientGlowView(this, accent).apply {
             setActive(true)
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 renderEffect = RenderEffect.createBlurEffect(dp(22).toFloat(), dp(22).toFloat(), Shader.TileMode.CLAMP)
             }
         }
-        screen.addView(ambientGlow, FrameLayout.LayoutParams(-1, -1))
+        ambientGlow = glow
+        screen.addView(glow, FrameLayout.LayoutParams(-1, -1))
         screen.addView(root, FrameLayout.LayoutParams(-1, -1))
         setContentView(screen)
         renderFilters()
