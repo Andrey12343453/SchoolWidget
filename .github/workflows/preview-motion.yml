@@ -59,7 +59,7 @@ jobs:
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
-          gradle assembleRelease --stacktrace -PversionCode=${{ github.run_number }} -PversionName=2.0.157-preview
+          gradle assembleRelease --stacktrace -PversionCode=360 -PversionName=2.0.157-preview
       - name: Upload preview APK
         uses: actions/upload-artifact@v4
         with:
