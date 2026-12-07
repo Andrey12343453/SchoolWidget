@@ -3,6 +3,8 @@ package com.schoolwidget
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.graphics.Color
@@ -25,10 +27,15 @@ class PlannerActivity : Activity() {
         var subject: String,
         var dueAt: Long,
         var priority: Int,
-        var done: Boolean
+        var done: Boolean,
+        var reminderMinutes: Int = 0,
+        var reminderAt: Long = 0L
     )
 
+    private data class Note(val id: Long, var body: String, val createdAt: Long)
+
     private val tasks = mutableListOf<Task>()
+    private val notes = mutableListOf<Note>()
     private var filter = 0
     private var selectedDate = Calendar.getInstance()
     private lateinit var list: LinearLayout
@@ -50,6 +57,8 @@ class PlannerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadTasks()
+        loadNotes()
+        ensureNotificationPermission()
         buildScreen()
         renderTasks()
     }
@@ -156,8 +165,12 @@ class PlannerActivity : Activity() {
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val add = button("＋  Добавить задание", true).apply { setOnClickListener { showTaskDialog(null) } }
-        root.addView(add, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
+        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val add = button("＋  Домашка", true).apply { setOnClickListener { showTaskDialog(null) } }
+        val note = button("✎  Заметка").apply { setOnClickListener { showNoteDialog(null) } }
+        quickActions.addView(add, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(6) })
+        quickActions.addView(note, LinearLayout.LayoutParams(0, dp(52), 1f))
+        root.addView(quickActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         val back = text("‹  Вернуться в расписание", 12f, muted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(2))
@@ -197,6 +210,7 @@ class PlannerActivity : Activity() {
 
     private fun renderTasks() {
         list.removeAllViews()
+        renderNotesSection()
         val visible = tasks.filter {
             when (filter) { 1 -> !it.done; 2 -> it.done; else -> true }
         }.sortedWith(compareBy<Task> { it.done }.thenBy { it.dueAt }.thenBy { it.priority })
@@ -220,6 +234,8 @@ class PlannerActivity : Activity() {
                 buttonTintList = android.content.res.ColorStateList.valueOf(if (task.done) 0xFF68D7B2.toInt() else accent)
                 setOnCheckedChangeListener { _, checked ->
                     task.done = checked
+                    if (checked) StudyReminderScheduler.cancel(this@PlannerActivity, task.id)
+                    else if (task.reminderAt > System.currentTimeMillis()) StudyReminderScheduler.schedule(this@PlannerActivity, task.id, task.title, task.subject, task.reminderAt)
                     saveTasks()
                     renderTasks()
                 }
@@ -230,7 +246,8 @@ class PlannerActivity : Activity() {
             val date = if (task.dueAt == 0L) "Без срока" else SimpleDateFormat("d MMM · HH:mm", Locale("ru")).format(Date(task.dueAt))
             val subject = task.subject.ifBlank { "Без предмета" }
             val priority = listOf("Высокий", "Обычный", "Низкий")[task.priority.coerceIn(0, 2)]
-            details.addView(text("$subject  ·  $date  ·  $priority", 10f, if (!task.done && task.dueAt > 0 && task.dueAt < System.currentTimeMillis()) 0xFFFF9A9A.toInt() else muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+            val reminderLabel = if (!task.done && task.reminderAt > System.currentTimeMillis()) "  ·  🔔 через ${((task.reminderAt - System.currentTimeMillis()) / 60000L).coerceAtLeast(1)} мин" else ""
+            details.addView(text("$subject  ·  $date  ·  $priority$reminderLabel", 10f, if (!task.done && task.dueAt > 0 && task.dueAt < System.currentTimeMillis()) 0xFFFF9A9A.toInt() else muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
             item.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             val more = text("•••", 17f, muted, true).apply {
                 setPadding(dp(10), dp(10), dp(4), dp(10))
@@ -265,10 +282,17 @@ class PlannerActivity : Activity() {
             adapter = ArrayAdapter(this@PlannerActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Высокий приоритет", "Обычный приоритет", "Низкий приоритет"))
             setSelection(existing?.priority ?: 1)
         }
+        val reminderOptions = listOf("Без напоминания", "Через 1 минуту", "Через 3 минуты", "Через 5 минут", "Через 10 минут")
+        val reminder = Spinner(this).apply {
+            adapter = ArrayAdapter(this@PlannerActivity, android.R.layout.simple_spinner_dropdown_item, reminderOptions)
+            setSelection(when (existing?.reminderMinutes) { 1 -> 1; 3 -> 2; 5 -> 3; 10 -> 4; else -> 0 })
+        }
         panel.addView(title)
         panel.addView(subject)
         panel.addView(dateButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         panel.addView(priority, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        panel.addView(text("УВЕДОМИТЬ", 10f, muted, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        panel.addView(reminder, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(4) })
         val dialog = AlertDialog.Builder(this).setTitle(if (existing == null) "Новое задание" else "Изменить задание")
             .setView(panel).setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить", null)
@@ -279,20 +303,131 @@ class PlannerActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = title.text.toString().trim()
                 if (name.isBlank()) { title.error = "Введи задание"; return@setOnClickListener }
-                if (existing == null) tasks.add(Task(System.currentTimeMillis(), name, subject.text.toString().trim(), dueAt, priority.selectedItemPosition, false))
-                else {
+                val minutes = listOf(0, 1, 3, 5, 10)[reminder.selectedItemPosition]
+                val reminderAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
+                val task = if (existing == null) {
+                    Task(System.currentTimeMillis(), name, subject.text.toString().trim(), dueAt, priority.selectedItemPosition, false, minutes, reminderAt).also { tasks.add(it) }
+                } else {
                     existing.title = name
                     existing.subject = subject.text.toString().trim()
                     existing.dueAt = dueAt
                     existing.priority = priority.selectedItemPosition
+                    existing.reminderMinutes = minutes
+                    existing.reminderAt = reminderAt
+                    existing
                 }
+                StudyReminderScheduler.cancel(this@PlannerActivity, task.id)
+                if (!task.done && reminderAt > 0L) StudyReminderScheduler.schedule(this@PlannerActivity, task.id, task.title, task.subject, reminderAt)
                 saveTasks(); renderTasks(); dialog.dismiss()
             }
             if (existing != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                StudyReminderScheduler.cancel(this@PlannerActivity, existing.id)
                 tasks.removeAll { it.id == existing.id }; saveTasks(); renderTasks(); dialog.dismiss()
             }
         }
         dialog.show()
+    }
+
+    private fun ensureNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            val prefs = getSharedPreferences("school_planner_v1", MODE_PRIVATE)
+            if (!prefs.getBoolean("notification_permission_asked", false)) {
+                prefs.edit().putBoolean("notification_permission_asked", true).apply()
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 441)
+            }
+        }
+    }
+
+    private fun renderNotesSection() {
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(text("БЫСТРЫЕ ЗАМЕТКИ", 10f, 0xFFC9C0FF.toInt(), true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(text("＋ Добавить", 11f, 0xFFD5CBFF.toInt(), true).apply {
+            setPadding(dp(8), dp(6), dp(4), dp(6))
+            setOnClickListener { showNoteDialog(null) }
+        })
+        list.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3); bottomMargin = dp(5) })
+        if (notes.isEmpty()) {
+            list.addView(text("Короткие мысли, напоминания и важные записи — здесь.", 11f, muted).apply {
+                setPadding(dp(3), dp(3), dp(3), dp(10))
+            })
+        } else {
+            notes.take(3).forEach { note ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = glass(16, 24)
+                    setPadding(dp(12), dp(9), dp(10), dp(9))
+                    isClickable = true
+                    setOnClickListener { showNoteDialog(note) }
+                }
+                row.addView(text(note.body, 12f, white), LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(text("✎", 16f, 0xFFC9C0FF.toInt(), true))
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            }
+        }
+        list.addView(text("ДОМАШНИЕ ЗАДАНИЯ", 10f, 0xFFC9C0FF.toInt(), true).apply {
+            setPadding(0, dp(12), 0, dp(3))
+        })
+    }
+
+    private fun showNoteDialog(existing: Note?) {
+        val input = EditText(this).apply {
+            hint = "Запиши мысль или важную информацию…"
+            minLines = 3
+            maxLines = 7
+            gravity = Gravity.TOP
+            setText(existing?.body.orEmpty())
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = glass(16, 24)
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Быстрая заметка" else "Изменить заметку")
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить", null)
+            .apply { if (existing != null) setNeutralButton("Удалить", null) }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val body = input.text.toString().trim()
+                if (body.isBlank()) { input.error = "Напиши заметку"; return@setOnClickListener }
+                if (existing == null) notes.add(0, Note(System.currentTimeMillis(), body, System.currentTimeMillis()))
+                else existing.body = body
+                saveNotes()
+                renderTasks()
+                dialog.dismiss()
+            }
+            if (existing != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                notes.removeAll { it.id == existing.id }
+                saveNotes()
+                renderTasks()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun loadNotes() {
+        val raw = getSharedPreferences("school_planner_v1", MODE_PRIVATE).getString("notes", "[]") ?: "[]"
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                notes.add(Note(o.optLong("id"), o.optString("body"), o.optLong("createdAt")))
+            }
+            notes.sortByDescending { it.createdAt }
+        } catch (_: Exception) { notes.clear() }
+    }
+
+    private fun saveNotes() {
+        val array = JSONArray()
+        notes.forEach { note ->
+            array.put(JSONObject().put("id", note.id).put("body", note.body).put("createdAt", note.createdAt))
+        }
+        getSharedPreferences("school_planner_v1", MODE_PRIVATE).edit().putString("notes", array.toString()).apply()
     }
 
     private fun toggleFocus() {
@@ -322,7 +457,7 @@ class PlannerActivity : Activity() {
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
-                tasks.add(Task(o.optLong("id"), o.optString("title"), o.optString("subject"), o.optLong("dueAt"), o.optInt("priority", 1), o.optBoolean("done")))
+                tasks.add(Task(o.optLong("id"), o.optString("title"), o.optString("subject"), o.optLong("dueAt"), o.optInt("priority", 1), o.optBoolean("done"), o.optInt("reminderMinutes", 0), o.optLong("reminderAt", 0L)))
             }
         } catch (_: Exception) { tasks.clear() }
     }
@@ -331,7 +466,8 @@ class PlannerActivity : Activity() {
         val array = JSONArray()
         tasks.forEach { task ->
             array.put(JSONObject().put("id", task.id).put("title", task.title).put("subject", task.subject)
-                .put("dueAt", task.dueAt).put("priority", task.priority).put("done", task.done))
+                .put("dueAt", task.dueAt).put("priority", task.priority).put("done", task.done)
+                .put("reminderMinutes", task.reminderMinutes).put("reminderAt", task.reminderAt))
         }
         getSharedPreferences("school_planner_v1", MODE_PRIVATE).edit().putString("tasks", array.toString()).apply()
     }

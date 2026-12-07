@@ -366,7 +366,7 @@ class MainActivity:Activity() {
   card.addView(icon,LinearLayout.LayoutParams(dp(48),dp(48)))
   val copy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   copy.addView(label("Учебный планер",15f,Color.WHITE,true))
-  copy.addView(label("Задания, дедлайны и фокус-сессии",10f,0xFFD0D5E4.toInt()),
+  copy.addView(label("Домашка, уведомления и быстрые заметки",10f,0xFFD0D5E4.toInt()),
    LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   card.addView(copy,LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(12)})
   card.addView(label("ОТКРЫТЬ  ›",10f,0xFFD5CBFF.toInt(),true))
