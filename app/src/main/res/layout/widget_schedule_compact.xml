@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:padding="6dp" android:background="@drawable/widget_focus_emerald_bg_glass">
+<TextView android:id="@+id/widget_icon" android:layout_width="30dp" android:layout_height="30dp" android:gravity="center" android:background="@drawable/widget_focus_emerald_icon_glass" android:text="📚" android:textSize="16sp" android:includeFontPadding="false" />
+<LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="3dp">
+<TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="СЛЕДУЮЩИЙ УРОК" android:textColor="#FFDCE8DD" android:textSize="8sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+<TextView android:id="@+id/widget_next_subject" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Математика" android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+<TextView android:id="@+id/widget_main_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="09:00 — 09:45" android:textColor="#FF83D78A" android:textSize="17sp" android:textStyle="bold" android:fontFamily="sans" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+<TextView android:id="@+id/widget_countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ЧЕРЕЗ 10 МИН" android:textColor="#FFFFE6A6" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+<TextView android:id="@+id/widget_date" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_cabinet" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_next_day" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<LinearLayout android:id="@+id/widget_side_panel" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+<TextView android:id="@+id/widget_upcoming_list" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_day_dots" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_now_subject" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_now_time" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_later_subject" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+<TextView android:id="@+id/widget_later_time" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
+</LinearLayout></LinearLayout>

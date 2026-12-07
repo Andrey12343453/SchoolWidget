@@ -27,7 +27,7 @@ object WidgetTheme {
         "winter" to intArrayOf(R.drawable.widget_winter_bg_glass, R.drawable.widget_winter_panel_glass, R.drawable.widget_winter_icon_glass, R.drawable.widget_winter_bg_flat, R.drawable.widget_winter_panel_flat, R.drawable.widget_winter_icon_flat)
     )
 
-    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false, winterStyle: Boolean = false) {
+    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false, winterStyle: Boolean = false, compactStyle: Boolean = false) {
         val prefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
         val key = if (winterStyle) "winter" else (prefs.getString("widget_theme", "amber") ?: "amber")
         val glass = prefs.getBoolean("widget_glass", true)
@@ -44,7 +44,7 @@ object WidgetTheme {
 
         views.setViewVisibility(
             R.id.widget_side_panel,
-            if (prefs.getBoolean("widget_show_side_panel", true)) View.VISIBLE else View.GONE
+            if (!compactStyle && prefs.getBoolean("widget_show_side_panel", true)) View.VISIBLE else View.GONE
         )
         views.setViewVisibility(
             R.id.widget_date,
@@ -96,7 +96,9 @@ object WidgetTheme {
             2 -> 1.14f
             else -> 1.0f
         }
-        val textViews = if (focusStyle) {
+        val textViews = if (compactStyle) {
+            listOf(R.id.widget_title to 8f, R.id.widget_next_subject to 13f, R.id.widget_main_time to 17f, R.id.widget_countdown to 9f, R.id.widget_date to 8f, R.id.widget_cabinet to 8f)
+        } else if (focusStyle) {
             listOf(
                 R.id.widget_next_subject to 19f,
                 R.id.widget_main_time to 27f,
