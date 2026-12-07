@@ -954,11 +954,11 @@ class MainActivity:Activity() {
   panel.addView(section("ПРЕДПРОСМОТР"));panel.addView(preview,LinearLayout.LayoutParams(-1,-2))
   panel.addView(section("ВИД ВИДЖЕТА"))
   val widgetStyleGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
-  arrayOf("Классический — текущий дизайн","Следующий урок — как на примере").forEachIndexed{index,title->
+  arrayOf("Классический — текущий дизайн","Следующий урок — как на примере","❄ Зимний — морозное стекло и снег").forEachIndexed{index,title->
    widgetStyleGroup.addView(RadioButton(this).apply{
     text=title;textSize=13f;setTextColor(Color.WHITE);id=8000+index
     buttonTintList=android.content.res.ColorStateList.valueOf(0xFF52C7A5.toInt())
-    isChecked=(index==(if(selectedWidgetStyle=="focus") 1 else 0))
+    isChecked=(index==when(selectedWidgetStyle){"focus"->1;"winter"->2;else->0})
    })
   }
   panel.addView(widgetStyleGroup)
@@ -1022,7 +1022,7 @@ class MainActivity:Activity() {
    editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
    if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
    editor.putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
-    .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putString("widget_style",if(widgetStyleGroup.checkedRadioButtonId==8001) "focus" else "classic").apply()
+    .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putString("widget_style",when(widgetStyleGroup.checkedRadioButtonId){8001->"focus";8002->"winter";else->"classic"}).apply()
    ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
   }}
   dialog.show()

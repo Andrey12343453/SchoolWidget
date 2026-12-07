@@ -68,8 +68,10 @@ class ScheduleWidget : AppWidgetProvider() {
             schedule: Map<Int, List<Lesson>>
         ) {
             val widgetPrefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
-            val focusStyle = widgetPrefs.getString("widget_style", "classic") == "focus"
-            val views = RemoteViews(context.packageName, if (focusStyle) R.layout.widget_schedule_focus else R.layout.widget_schedule)
+            val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
+            val focusStyle = widgetStyle == "focus" || widgetStyle == "winter"
+            val winterStyle = widgetStyle == "winter"
+            val views = RemoteViews(context.packageName, if (focusStyle) R.layout.widget_schedule_focus else R.layout.widget_schedule
             val now = Calendar.getInstance()
             val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1
@@ -248,7 +250,7 @@ class ScheduleWidget : AppWidgetProvider() {
             // Apply the user's selected widget theme after choosing the layout.
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
-            WidgetTheme.apply(context, views, focusStyle)
+            WidgetTheme.apply(context, views, focusStyle, winterStyle)
             if (focusStyle) {
                 views.setTextViewText(R.id.widget_date, if (showCommute) "ДОРОГА ДОМОЙ" else fullDayNames[scheduleDay])
                 views.setViewVisibility(R.id.widget_next_day, android.view.View.GONE)

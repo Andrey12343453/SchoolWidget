@@ -14,7 +14,8 @@ object WidgetTheme {
         "blue" to intArrayOf(R.drawable.widget_blue_bg_glass, R.drawable.widget_blue_panel_glass, R.drawable.widget_blue_icon_glass, R.drawable.widget_blue_bg_flat, R.drawable.widget_blue_panel_flat, R.drawable.widget_blue_icon_flat),
         "purple" to intArrayOf(R.drawable.widget_purple_bg_glass, R.drawable.widget_purple_panel_glass, R.drawable.widget_purple_icon_glass, R.drawable.widget_purple_bg_flat, R.drawable.widget_purple_panel_flat, R.drawable.widget_purple_icon_flat),
         "emerald" to intArrayOf(R.drawable.widget_emerald_bg_glass, R.drawable.widget_emerald_panel_glass, R.drawable.widget_emerald_icon_glass, R.drawable.widget_emerald_bg_flat, R.drawable.widget_emerald_panel_flat, R.drawable.widget_emerald_icon_flat),
-        "graphite" to intArrayOf(R.drawable.widget_graphite_bg_glass, R.drawable.widget_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_graphite_bg_flat, R.drawable.widget_graphite_panel_flat, R.drawable.widget_graphite_icon_flat)
+        "graphite" to intArrayOf(R.drawable.widget_graphite_bg_glass, R.drawable.widget_graphite_panel_glass, R.drawable.widget_graphite_icon_glass, R.drawable.widget_graphite_bg_flat, R.drawable.widget_graphite_panel_flat, R.drawable.widget_graphite_icon_flat),
+        "winter" to intArrayOf(R.drawable.widget_winter_bg_glass, R.drawable.widget_winter_panel_glass, R.drawable.widget_winter_icon_glass, R.drawable.widget_winter_bg_flat, R.drawable.widget_winter_panel_flat, R.drawable.widget_winter_icon_flat)
     )
 
     private val focusThemes = mapOf(
@@ -22,12 +23,13 @@ object WidgetTheme {
         "blue" to intArrayOf(R.drawable.widget_focus_blue_bg_glass, R.drawable.widget_focus_blue_panel_glass, R.drawable.widget_focus_blue_icon_glass, R.drawable.widget_focus_blue_bg_flat, R.drawable.widget_focus_blue_panel_flat, R.drawable.widget_focus_blue_icon_flat),
         "purple" to intArrayOf(R.drawable.widget_focus_purple_bg_glass, R.drawable.widget_focus_purple_panel_glass, R.drawable.widget_focus_purple_icon_glass, R.drawable.widget_focus_purple_bg_flat, R.drawable.widget_focus_purple_panel_flat, R.drawable.widget_focus_purple_icon_flat),
         "emerald" to intArrayOf(R.drawable.widget_focus_emerald_bg_glass, R.drawable.widget_focus_emerald_panel_glass, R.drawable.widget_focus_emerald_icon_glass, R.drawable.widget_focus_emerald_bg_flat, R.drawable.widget_focus_emerald_panel_flat, R.drawable.widget_focus_emerald_icon_flat),
-        "graphite" to intArrayOf(R.drawable.widget_focus_graphite_bg_glass, R.drawable.widget_focus_graphite_panel_glass, R.drawable.widget_focus_graphite_icon_glass, R.drawable.widget_focus_graphite_bg_flat, R.drawable.widget_focus_graphite_panel_flat, R.drawable.widget_focus_graphite_icon_flat)
+        "graphite" to intArrayOf(R.drawable.widget_focus_graphite_bg_glass, R.drawable.widget_focus_graphite_panel_glass, R.drawable.widget_focus_graphite_icon_glass, R.drawable.widget_focus_graphite_bg_flat, R.drawable.widget_focus_graphite_panel_flat, R.drawable.widget_focus_graphite_icon_flat),
+        "winter" to intArrayOf(R.drawable.widget_winter_bg_glass, R.drawable.widget_winter_panel_glass, R.drawable.widget_winter_icon_glass, R.drawable.widget_winter_bg_flat, R.drawable.widget_winter_panel_flat, R.drawable.widget_winter_icon_flat)
     )
 
-    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false) {
+    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false, winterStyle: Boolean = false) {
         val prefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
-        val key = prefs.getString("widget_theme", "amber") ?: "amber"
+        val key = if (winterStyle) "winter" else (prefs.getString("widget_theme", "amber") ?: "amber")
         val glass = prefs.getBoolean("widget_glass", true)
         val resources = if (focusStyle) {
             focusThemes[key] ?: focusThemes.getValue("amber")
@@ -52,6 +54,15 @@ object WidgetTheme {
             R.id.widget_day_dots,
             if (prefs.getBoolean("widget_show_dots", true)) View.VISIBLE else View.GONE
         )
+
+        if (winterStyle) {
+            views.setTextColor(R.id.widget_title, Color.rgb(190, 231, 255))
+            views.setTextColor(R.id.widget_next_subject, Color.WHITE)
+            views.setTextColor(R.id.widget_main_time, Color.rgb(145, 220, 255))
+            views.setTextColor(R.id.widget_date, Color.rgb(190, 222, 245))
+            views.setTextColor(R.id.widget_cabinet, Color.rgb(224, 243, 255))
+            views.setTextColor(R.id.widget_upcoming_list, Color.rgb(235, 246, 255))
+        }
 
         // Clear any tint left by the custom-color mode before applying a preset.
         // Otherwise Android keeps tinting the preset drawable with the previously chosen custom color.
