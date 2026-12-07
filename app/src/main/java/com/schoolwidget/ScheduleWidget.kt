@@ -71,7 +71,7 @@ class ScheduleWidget : AppWidgetProvider() {
             val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
             val focusStyle = widgetStyle == "focus" || widgetStyle == "winter"
             val winterStyle = widgetStyle == "winter"
-            val views = RemoteViews(context.packageName, if (focusStyle) R.layout.widget_schedule_focus else R.layout.widget_schedule
+            val views = RemoteViews(context.packageName, if (focusStyle) R.layout.widget_schedule_focus else R.layout.widget_schedule)
             val now = Calendar.getInstance()
             val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1
