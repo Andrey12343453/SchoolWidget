@@ -38,6 +38,7 @@ class MainActivity:Activity() {
  private var winterSnowfallEnabled=true
  private var snowfallView:WinterSnowfallView?=null
  private var ambientGlowView:AmbientGlowView?=null
+ private var liquidBackdropView:LiquidBackdropView?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
@@ -50,8 +51,8 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
- override fun onPause() { snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
+ override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onPause() { liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
   if(prefs.getBoolean("github_star_prompt_shown",false)) return
@@ -123,23 +124,14 @@ class MainActivity:Activity() {
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
- private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.GradientDrawable {
+ private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.Drawable {
   val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
   val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
   if(!appGlassEnabled) {
    val solid=if(winterTheme) 0xFF173448.toInt() else if(appBackground==1) 0xFF172A38.toInt() else if(appBackground==2) 0xFF291D3A.toInt() else 0xFF202638.toInt()
    return android.graphics.drawable.GradientDrawable().apply { setColor(solid); cornerRadius=actualRadius }
   }
-  val baseAlpha=Color.alpha(fill)
-  val alpha=(baseAlpha*appGlassOpacity/42f).toInt().coerceIn(8,190)
-  val red=if(winterTheme) (Color.red(fill)*0.72f+174f*0.28f).toInt() else Color.red(fill)
-  val green=if(winterTheme) (Color.green(fill)*0.72f+220f*0.28f).toInt() else Color.green(fill)
-  val blue=if(winterTheme) (Color.blue(fill)*0.72f+242f*0.28f).toInt() else Color.blue(fill)
-  val c=Color.argb(alpha,red,green,blue)
-  return android.graphics.drawable.GradientDrawable(
-   android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-   intArrayOf(c,Color.argb((alpha*0.72f).toInt(),red,green,blue),Color.argb((alpha*0.46f).toInt(),red,green,blue))
-  ).apply { cornerRadius=actualRadius; setStroke(dp(1),if(winterTheme) 0xCCBDF5FF.toInt() else 0xBFFFFFFF.toInt()) }
+  return LiquidGlassDrawable(fill,actualRadius,appGlassOpacity,uiAccent(),winterTheme)
  }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
@@ -170,17 +162,19 @@ class MainActivity:Activity() {
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
    setPadding(dp(16),dp(12),dp(16),dp(12))
-   background=android.graphics.drawable.GradientDrawable(
-    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,appBackgroundColors())
+   background=null
+   clipChildren=false
+   clipToPadding=false
   }
-  pageHost=FrameLayout(this)
+  pageHost=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
   bottomBar=LinearLayout(this).apply {
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER
    background=glassBackground(0x44252B43,25f)
-   elevation=dp(14).toFloat()
+   elevation=dp(16).toFloat()
    setPadding(dp(6),dp(6),dp(6),dp(6))
+   clipChildren=false
   }
   val bottomWrap=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
@@ -188,7 +182,11 @@ class MainActivity:Activity() {
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
   root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
   if(winterTheme) bottomBar.foreground=WinterSnowCapDrawable(resources.displayMetrics.density,25f)
-  val shell=FrameLayout(this)
+  val shell=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
+  liquidBackdropView=LiquidBackdropView(this,appBackgroundColors(),uiAccent()).apply {
+   setActive(appAnimations)
+  }
+  shell.addView(liquidBackdropView,FrameLayout.LayoutParams(-1,-1))
   shell.addView(root,FrameLayout.LayoutParams(-1,-1))
   snowfallView=WinterSnowfallView(this).apply {
    setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations)
@@ -209,13 +207,34 @@ class MainActivity:Activity() {
    4 -> buildCommutePage()
    else -> buildSchedulePage()
   }
-  pageHost.removeAllViews()
-  pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
-  if(appAnimations){
-   page.alpha=0f;page.translationX=dp(22*direction).toFloat();page.scaleX=0.985f;page.scaleY=0.985f
+  val outgoing=(0 until pageHost.childCount).map { pageHost.getChildAt(it) }
+  if(appAnimations) {
+   page.alpha=0f
+   page.translationX=dp(24*direction).toFloat()
+   page.scaleX=0.975f
+   page.scaleY=0.975f
+   page.setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
+   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
+   outgoing.forEach { old ->
+    old.animate().cancel()
+    old.setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
+    old.animate().alpha(0f).translationX(dp(-12*direction).toFloat())
+     .scaleX(0.992f).scaleY(0.992f)
+     .setDuration(260)
+     .setInterpolator(android.view.animation.PathInterpolator(0.22f,0.72f,0.18f,1f))
+     .withEndAction { pageHost.removeView(old); old.setLayerType(android.view.View.LAYER_TYPE_NONE,null) }
+     .start()
+   }
    page.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f)
-    .setDuration(310).setInterpolator(android.view.animation.DecelerateInterpolator(1.35f)).start()
-  } else { page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f }
+    .setDuration(470)
+    .setInterpolator(android.view.animation.PathInterpolator(0.18f,0.86f,0.22f,1f))
+    .withEndAction { page.setLayerType(android.view.View.LAYER_TYPE_NONE,null) }
+    .start()
+  } else {
+   pageHost.removeAllViews()
+   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
+   page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f
+  }
   bottomBar.removeAllViews()
   val items=listOf("Расписание" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
   items.forEachIndexed { index,item ->
@@ -228,14 +247,17 @@ class MainActivity:Activity() {
     setPadding(dp(3),dp(5),dp(3),dp(4))
     isClickable=true
     isFocusable=true
-    alpha=if(active) 0f else 0.72f
-    scaleX=if(active) 0.88f else 1f
-    scaleY=if(active) 0.88f else 1f
-    translationY=if(active) dp(8).toFloat() else 0f
+    alpha=if(active) 0f else 0.76f
+    scaleX=if(active) 0.86f else 1f
+    scaleY=if(active) 0.86f else 1f
+    translationY=if(active) dp(7).toFloat() else 0f
+    elevation=if(active) dp(5).toFloat() else 0f
     setOnTouchListener { view,event ->
      when(event.action) {
-      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(85).start()
-      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator(1.35f)).start()
+      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f)
+       .setDuration(110).setInterpolator(android.view.animation.PathInterpolator(0.3f,0f,0.7f,0.1f)).start()
+      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f)
+       .setDuration(300).setInterpolator(android.view.animation.OvershootInterpolator(0.72f)).start()
      }
      false
     }
@@ -244,13 +266,15 @@ class MainActivity:Activity() {
    nav.addView(label(item.second,19f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),true).apply{gravity=Gravity.CENTER})
    nav.addView(label(item.first,10f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),active).apply{gravity=Gravity.CENTER})
    bottomBar.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(3);marginEnd=dp(3)})
-   if(active) nav.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(230).setInterpolator(android.view.animation.OvershootInterpolator(1.15f)).start()
+   if(active && appAnimations) nav.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+    .setDuration(390).setInterpolator(android.view.animation.OvershootInterpolator(0.82f)).start()
+   else { nav.alpha=if(active)1f else 0.76f;nav.scaleX=1f;nav.scaleY=1f;nav.translationY=0f }
   }
  }
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
   val header=glassCard(27f).apply{
    setPadding(dp(19),dp(18),dp(19),dp(18))
-   background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,if(winterTheme) intArrayOf(0x9916445B.toInt(),0x8810283F.toInt()) else intArrayOf(0x9929264A.toInt(),0x881B243B.toInt())).apply{cornerRadius=dp(27).toFloat();setStroke(dp(1),if(winterTheme) 0xAA9DEEFF.toInt() else 0x88FFFFFF.toInt())}
+   background=glassBackground(if(winterTheme) 0x6647B9D2 else 0x552B2B66,27f)
   }
   val kickerView=label(if(winterTheme) "❄  ЗИМНИЙ СЕЗОН  ·  "+kicker.uppercase()+"  ❄" else kicker.uppercase(),10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true)
   val titleView=label((if(winterTheme) "❄  " else "")+title,27f,Color.WHITE,true)
