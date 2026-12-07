@@ -51,7 +51,7 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
  override fun onPause() { liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
@@ -630,6 +630,7 @@ class MainActivity:Activity() {
   }
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}
   setting("Режим обучения",if(collegeMode) "Колледж · расписание по неделям" else "Школа · обычное расписание"){showStudyModeDialog()}
+  setting("Напоминания об уроках","Уведомления за 1 или 2 минуты до начала занятия"){showLessonReminderDialog()}
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
@@ -1787,6 +1788,25 @@ private fun openSourceCode() {
  private fun persist(){
   if(collegeMode) CollegeScheduleStore.save(this,collegeWeekKey(),data.mapValues{it.value.toList()})
   ScheduleStore.save(this,data.mapValues{it.value.toList()})
+  LessonStartReminderScheduler.refresh(this)
+ }
+ private fun showLessonReminderDialog(){
+  val prefs=getSharedPreferences("school_lesson_notifications",MODE_PRIVATE)
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
+  val enabled=Switch(this).apply{text="Напоминать о начале уроков";isChecked=prefs.getBoolean("enabled",false);setTextColor(Color.WHITE);textSize=14f}
+  panel.addView(enabled,LinearLayout.LayoutParams(-1,dp(52)))
+  panel.addView(label("ЗА СКОЛЬКО МИНУТ",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  val delay=Spinner(this).apply{
+   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("За 1 минуту","За 2 минуты"))
+   setSelection(if(prefs.getInt("minutes",2)==1) 0 else 1)
+  }
+  panel.addView(delay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
+  AlertDialog.Builder(this).setTitle("Напоминания об уроках").setView(panel)
+   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
+    prefs.edit().putBoolean("enabled",enabled.isChecked).putInt("minutes",if(delay.selectedItemPosition==0)1 else 2).apply()
+    LessonStartReminderScheduler.refresh(this)
+    Toast.makeText(this,if(enabled.isChecked) "Напоминания включены" else "Напоминания выключены",Toast.LENGTH_SHORT).show()
+   }.show()
  }
  private fun collegeWeekKey(offset:Int=collegeWeekOffset):String {
   val c=Calendar.getInstance()
