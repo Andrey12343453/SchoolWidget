@@ -257,9 +257,14 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
             val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
+                WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
                 decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
-            } else null
+            } else {
+                WidgetDebugLog.log(context,"Виджет: URI фонового фото отсутствует")
+                null
+            }
             if (backgroundBitmap != null) {
+                WidgetDebugLog.log(context,"Виджет: фото декодировано ${backgroundBitmap.width}x${backgroundBitmap.height}")
                 // Send a bounded bitmap in RemoteViews instead of a content URI.
                 // Some launchers (including Samsung One UI) cannot reliably open
                 // document-provider URIs while inflating an App Widget.
@@ -269,6 +274,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setInt(R.id.widget_background_dim, "setBackgroundColor", Color.argb(dim * 255 / 100, 0, 0, 0))
                 views.setViewVisibility(R.id.widget_background_dim, android.view.View.VISIBLE)
             } else {
+                WidgetDebugLog.log(context,"Виджет: bitmap равен null, скрываю слой фото")
                 views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
             }
@@ -309,14 +315,24 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_title, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_next_subject, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_main_time, pendingIntent)
-            manager.updateAppWidget(id, views)
+            try {
+                manager.updateAppWidget(id, views)
+                WidgetDebugLog.log(context,"Виджет #$id: RemoteViews отправлен в Launcher")
+            } catch (e: Exception) {
+                WidgetDebugLog.log(context,"ОШИБКА обновления виджета #$id: ${e.javaClass.simpleName}: ${e.localizedMessage}")
+            }
         }
 
         private fun decodeWidgetBackground(context: Context, uri: android.net.Uri): Bitmap? {
             return try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                    ?: return null
+                if (uri.scheme == "file") {
+                    BitmapFactory.decodeFile(uri.path, bounds)
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                } ?: throw IllegalStateException("Не удалось прочитать размеры фото")
+                WidgetDebugLog.log(context,"Декодирование фото: ${bounds.outWidth}x${bounds.outHeight}, scheme=${uri.scheme}")
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("Неверные размеры изображения")
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
                 // Keep the bitmap small enough for the AppWidget RemoteViews binder payload.
@@ -330,9 +346,13 @@ class ScheduleWidget : AppWidgetProvider() {
                     inSampleSize = sampleSize
                     inPreferredConfig = Bitmap.Config.RGB_565
                 }
-                val decoded = context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, options)
-                } ?: return null
+                val decoded = if (uri.scheme == "file") {
+                    BitmapFactory.decodeFile(uri.path, options)
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, options)
+                    }
+                } ?: throw IllegalStateException("BitmapFactory не смог прочитать фото")
 
                 val scale = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
                 if (scale >= 1f) decoded else {
@@ -345,7 +365,8 @@ class ScheduleWidget : AppWidgetProvider() {
                     if (resized !== decoded) decoded.recycle()
                     resized
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                WidgetDebugLog.log(context,"ОШИБКА декодирования фото: ${e.javaClass.simpleName}: ${e.localizedMessage}")
                 null
             }
         }
