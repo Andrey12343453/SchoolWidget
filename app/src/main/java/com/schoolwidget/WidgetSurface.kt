@@ -1,0 +1,92 @@
+package com.schoolwidget
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import kotlin.math.max
+
+/** Small local surfaces keep RemoteViews payloads bounded while supporting per-widget glass and corners. */
+object WidgetSurface {
+    private const val WIDTH = 420
+    private const val HEIGHT = 220
+
+    private fun colorFor(prefs: SharedPreferences): Int {
+        return when (prefs.getString("widget_theme", "amber") ?: "amber") {
+            "amber" -> Color.rgb(143, 91, 24)
+            "blue" -> Color.rgb(35, 105, 166)
+            "purple" -> Color.rgb(105, 64, 170)
+            "emerald" -> Color.rgb(28, 125, 91)
+            "graphite" -> Color.rgb(75, 83, 101)
+            "winter" -> Color.rgb(25, 82, 112)
+            "custom" -> prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
+            else -> Color.rgb(143, 91, 24)
+        }
+    }
+
+    private fun roundedPath(width: Float, height: Float, radius: Float): Path =
+        Path().apply {
+            val r = radius.coerceAtMost(minOf(width, height) / 2f)
+            addRoundRect(RectF(0f, 0f, width, height), r, r, Path.Direction.CW)
+        }
+
+    fun create(context: Context, prefs: SharedPreferences, widgetId: Int, radiusDp: Int): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+        val requestedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210)
+        val requestedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 105)
+        val width = max(WIDTH, (requestedWidth * density).toInt()).coerceAtMost(560)
+        val height = max(HEIGHT, (requestedHeight * density).toInt()).coerceAtMost(320)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val path = roundedPath(width.toFloat(), height.toFloat(), radiusDp * density)
+        canvas.save()
+        canvas.clipPath(path)
+        val color = colorFor(prefs)
+        val opacity = prefs.getInt("widget_opacity", 85).coerceIn(0, 100)
+        val glass = prefs.getBoolean("widget_glass", true)
+        val alpha = ((if (glass) 186 else 246) * opacity / 100).coerceIn(0, 255)
+        val top = Color.argb((alpha * 0.78f).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+        val middle = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+        val bottom = Color.argb((alpha * 0.82f).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), intArrayOf(top, middle, bottom), null, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+        val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, height * 0.58f, intArrayOf(Color.argb(42,255,255,255),Color.argb(12,255,255,255),Color.TRANSPARENT), floatArrayOf(0f,0.22f,1f), Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),shine)
+        canvas.restore()
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = max(1f,density); color = Color.argb(112,255,255,255) }
+        canvas.drawPath(path,rim)
+        return bitmap
+    }
+
+    /** Stretches the selected photo as requested, then masks corners and applies photo dimming. */
+    fun photo(context: Context, source: Bitmap, widgetId: Int, radiusDp: Int, dimPercent: Int): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+        val requestedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210)
+        val requestedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 105)
+        val width = max(360, (requestedWidth * density).toInt()).coerceAtMost(500)
+        val height = max(190, (requestedHeight * density).toInt()).coerceAtMost(280)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val path = roundedPath(width.toFloat(), height.toFloat(), radiusDp * density)
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawBitmap(source, null, RectF(0f,0f,width.toFloat(),height.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val alpha = dimPercent.coerceIn(0,75) * 255 / 100
+        if(alpha>0) canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(alpha,0,0,0) })
+        canvas.restore()
+        return bitmap
+    }
+}

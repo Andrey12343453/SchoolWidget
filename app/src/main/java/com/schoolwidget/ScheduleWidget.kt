@@ -267,25 +267,20 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
+            val radiusDp = widgetPrefs.getInt("widget_corner_radius",22).coerceIn(0,40)
+            views.setImageViewBitmap(R.id.widget_surface, WidgetSurface.create(context, widgetPrefs, id, radiusDp))
             val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
                 WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
                 decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
-            } else {
-                WidgetDebugLog.log(context,"Виджет: URI фонового фото отсутствует")
-                null
-            }
+            } else null
             if (backgroundBitmap != null) {
-                WidgetDebugLog.log(context,"Виджет: фото декодировано ${backgroundBitmap.width}x${backgroundBitmap.height}")
-                // Send a bounded bitmap in RemoteViews instead of a content URI.
-                // Some launchers (including Samsung One UI) cannot reliably open
-                // document-provider URIs while inflating an App Widget.
-                views.setImageViewBitmap(R.id.widget_background, backgroundBitmap)
-                views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
                 val dim = widgetPrefs.getInt("widget_background_dim", 42).coerceIn(0, 75)
-                views.setInt(R.id.widget_background_dim, "setBackgroundColor", Color.argb(dim * 255 / 100, 0, 0, 0))
-                views.setViewVisibility(R.id.widget_background_dim, android.view.View.VISIBLE)
+                val roundedPhoto = WidgetSurface.photo(context, backgroundBitmap, id, radiusDp, dim)
+                backgroundBitmap.recycle()
+                views.setImageViewBitmap(R.id.widget_background, roundedPhoto)
+                views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
+                views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
             } else {
-                WidgetDebugLog.log(context,"Виджет: bitmap равен null, скрываю слой фото")
                 views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
             }

@@ -40,7 +40,7 @@ object WidgetTheme {
         }
         val offset = if (glass) 0 else 3
 
-        views.setInt(R.id.widget_root, "setBackgroundResource", resources[offset])
+        views.setInt(R.id.widget_root, "setBackgroundColor", Color.TRANSPARENT)
         views.setInt(R.id.widget_side_panel, "setBackgroundResource", resources[offset + 1])
         views.setInt(R.id.widget_icon, "setBackgroundResource", resources[offset + 2])
 
@@ -69,14 +69,13 @@ object WidgetTheme {
         // Clear any tint left by the custom-color mode before applying a preset.
         // Otherwise Android keeps tinting the preset drawable with the previously chosen custom color.
         if (key != "custom" && Build.VERSION.SDK_INT >= 31) {
-            views.setColorStateList(R.id.widget_root, "setBackgroundTintList", null)
             views.setColorStateList(R.id.widget_side_panel, "setBackgroundTintList", null)
             views.setColorStateList(R.id.widget_icon, "setBackgroundTintList", null)
         }
 
         if (key == "custom") {
             val color = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
-            val opacity = prefs.getInt("widget_opacity",85).coerceIn(30,100) / 100f
+            val opacity = prefs.getInt("widget_opacity",85).coerceIn(0,100) / 100f
             val alpha = ((if (focusStyle) { if (glass) 226 else 255 } else { if (glass) 150 else 255 }) * opacity).toInt()
             val panelAlpha = ((if (focusStyle) { if (glass) 166 else 226 } else { if (glass) 105 else 220 }) * opacity).toInt()
             val iconAlpha = ((if (focusStyle) { if (glass) 164 else 235 } else { if (glass) 125 else 235 }) * opacity).toInt()
@@ -84,11 +83,9 @@ object WidgetTheme {
             val panelTint = ColorStateList.valueOf(Color.argb(panelAlpha, Color.red(color), Color.green(color), Color.blue(color)))
             val iconTint = ColorStateList.valueOf(Color.argb(iconAlpha, Color.red(color), Color.green(color), Color.blue(color)))
             if (Build.VERSION.SDK_INT >= 31) {
-                views.setColorStateList(R.id.widget_root, "setBackgroundTintList", rootTint)
                 views.setColorStateList(R.id.widget_side_panel, "setBackgroundTintList", panelTint)
                 views.setColorStateList(R.id.widget_icon, "setBackgroundTintList", iconTint)
             } else {
-                views.setInt(R.id.widget_root, "setBackgroundColor", color)
                 views.setInt(R.id.widget_side_panel, "setBackgroundColor", Color.argb(230, Color.red(color), Color.green(color), Color.blue(color)))
                 views.setInt(R.id.widget_icon, "setBackgroundColor", Color.argb(240, Color.red(color), Color.green(color), Color.blue(color)))
             }
