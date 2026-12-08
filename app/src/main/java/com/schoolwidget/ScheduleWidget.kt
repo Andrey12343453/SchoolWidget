@@ -326,12 +326,14 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun decodeWidgetBackground(context: Context, uri: android.net.Uri): Bitmap? {
             return try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                // inJustDecodeBounds intentionally returns null: it only fills outWidth/outHeight.
                 if (uri.scheme == "file") {
                     BitmapFactory.decodeFile(uri.path, bounds)
                 } else {
                     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                } ?: throw IllegalStateException("Не удалось прочитать размеры фото")
-                WidgetDebugLog.log(context,"Декодирование фото: ${bounds.outWidth}x${bounds.outHeight}, scheme=${uri.scheme}")
+                }
+                WidgetDebugLog.log(context,"Проверка размеров фото завершена: ${bounds.outWidth}x${bounds.outHeight}, scheme=${uri.scheme}")
+                
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("Неверные размеры изображения")
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
