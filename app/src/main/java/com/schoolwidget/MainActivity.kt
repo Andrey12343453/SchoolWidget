@@ -457,7 +457,7 @@ class MainActivity:Activity() {
   page.addView(pageHeader(if(collegeMode) "COLLEGE WIDGET  •  ПЛАН НА НЕДЕЛЮ" else "SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ",if(collegeMode) "Расписание колледжа" else "Моё расписание",if(collegeMode) "Отдельное расписание на каждую неделю" else "Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
-  page.addView(buildPlannerShortcutCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+  // Planner shortcut removed to keep the schedule page compact.
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
   page.addView(dayBar)
   info=label("",11f,uiAccent(),true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
@@ -848,12 +848,15 @@ class MainActivity:Activity() {
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
    val lessonText=buildString {
-    if(l.start.isNotBlank() && l.end.isNotBlank()) append("${l.start}–${l.end}\n")
     append(l.subject)
-    if(l.start.isBlank() || l.end.isBlank()) append("\nВремя не указано")
-    if(l.cabinet.isNotBlank()) append("\nКабинет: ${l.cabinet}")
+    if(l.start.isNotBlank() && l.end.isNotBlank()) append("  ·  ${l.start}–${l.end}")
+    else append("  ·  время не указано")
+    if(l.cabinet.isNotBlank()) append("  ·  каб. ${l.cabinet}")
    }
-   row.addView(label(lessonText,15f,Color.WHITE,idx==0),LinearLayout.LayoutParams(0,-2,1f))
+   row.addView(label(lessonText,14f,Color.WHITE,idx==0).apply {
+    maxLines=1
+    ellipsize=android.text.TextUtils.TruncateAt.END
+   },LinearLayout.LayoutParams(0,-2,1f))
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
    row.setOnTouchListener { view,event ->
     when(event.action) {
