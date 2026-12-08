@@ -229,7 +229,7 @@ class PlannerActivity : Activity() {
         }
         visible.forEachIndexed { index, task ->
             val item = card(14).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val check = CheckBox(this).apply {
+            val check = GlassControls.checkBox(this, accent).apply {
                 isChecked = task.done
                 buttonTintList = android.content.res.ColorStateList.valueOf(if (task.done) 0xFF68D7B2.toInt() else accent)
                 setOnCheckedChangeListener { _, checked ->

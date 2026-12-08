@@ -832,7 +832,7 @@ class MainActivity:Activity() {
    }
   }
   updateTransportFields(transport.selectedItem?.toString() ?: "Пешком")
-  val auto=Switch(this).apply{
+  val auto=GlassControls.switch(this, uiAccent()).apply{
    text="Автоматически показывать дорогу после последнего урока"
    setTextColor(Color.WHITE)
    textSize=13f
@@ -1352,7 +1352,7 @@ class MainActivity:Activity() {
   panel.addView(section("ВИД ВИДЖЕТА"))
   val widgetStyleGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
   arrayOf("Классический — подробный","Компактный — для маленького места","Следующий урок — с блоком дальше","❄ Зимний — морозное стекло и снег").forEachIndexed{index,title->
-   widgetStyleGroup.addView(RadioButton(this).apply{
+   widgetStyleGroup.addView(GlassControls.radioButton(this, uiAccent()).apply{
     text=title;textSize=13f;setTextColor(Color.WHITE);id=8000+index
     buttonTintList=android.content.res.ColorStateList.valueOf(0xFF52C7A5.toInt())
     isChecked=(index==when(selectedWidgetStyle){"compact"->1;"focus"->2;"winter"->3;else->0})
@@ -1366,7 +1366,7 @@ class MainActivity:Activity() {
   val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
   val wheel=ColorWheelView(this,selectedColor)
   val hex=EditText(this).apply{hint="#RRGGBB";setSingleLine();textSize=14f;setTextColor(Color.WHITE);setHintTextColor(0xFF777788.toInt());setPadding(dp(12),0,dp(12),0);inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS;rounded(this,0xFF242430.toInt(),12f)}
-  val widgetMaterialYouSwitch=Switch(this).apply {
+  val widgetMaterialYouSwitch=GlassControls.switch(this, uiAccent()).apply {
    text="Использовать цвет обоев Android"
    setTextColor(Color.WHITE)
    isChecked=widgetMaterialYou
@@ -1416,7 +1416,7 @@ class MainActivity:Activity() {
   panel.addView(hexRow);refreshPreview()
   panel.addView(section("ЭФФЕКТ ФОНА"))
   val widgetOpacityValue=label("Непрозрачность фона: $opacityPreview%",11f,0xFFB8B8C8.toInt())
-  val widgetOpacity=SeekBar(this).apply{
+  val widgetOpacity=GlassControls.seekBar(this, uiAccent()).apply{
    max=100;progress=opacityPreview
    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
     override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){opacityPreview=progress;widgetOpacityValue.text="Непрозрачность фона: $progress%";refreshPreview()}
@@ -1426,7 +1426,7 @@ class MainActivity:Activity() {
   }
   panel.addView(widgetOpacityValue);panel.addView(widgetOpacity,LinearLayout.LayoutParams(-1,dp(34)))
   val widgetRadiusValue=label("Скругление углов: $radiusPreview dp",11f,0xFFB8B8C8.toInt())
-  val widgetRadius=SeekBar(this).apply{
+  val widgetRadius=GlassControls.seekBar(this, uiAccent()).apply{
    max=40;progress=radiusPreview
    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
     override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){radiusPreview=progress;widgetRadiusValue.text="Скругление углов: $progress dp";refreshPreview()}
@@ -1437,7 +1437,7 @@ class MainActivity:Activity() {
   panel.addView(widgetRadiusValue);panel.addView(widgetRadius,LinearLayout.LayoutParams(-1,dp(34)))
   val glassRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(8),dp(8));rounded(this,0xFF1D1D28.toInt(),14f)}
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
-  val glass=Switch(this).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
+  val glass=GlassControls.switch(this, uiAccent()).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
   glassRow.addView(glassText,LinearLayout.LayoutParams(0,-2,1f));glassRow.addView(glass);panel.addView(glassRow)
   val photoButton=glassButton(if(prefs.getString("widget_background_uri",null).isNullOrBlank()) "▧  Выбрать фото из галереи" else "▧  Изменить фото фона",true).apply{
    setOnClickListener {
@@ -1447,7 +1447,7 @@ class MainActivity:Activity() {
   }
   panel.addView(section("СВОЁ ФОТО НА ФОНЕ"))
   panel.addView(photoButton,LinearLayout.LayoutParams(-1,dp(46)))
-  val photoOpacity=SeekBar(this).apply{max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)}
+  val photoOpacity=GlassControls.seekBar(this, uiAccent()).apply{max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)}
   panel.addView(label("Затемнение фото — чтобы расписание оставалось читаемым",11f,0xFFB8B8C8.toInt()))
   panel.addView(photoOpacity,LinearLayout.LayoutParams(-1,dp(38)))
   val clearPhoto=glassButton("Убрать фото").apply{setOnClickListener{
@@ -1467,14 +1467,14 @@ class MainActivity:Activity() {
    }
   }
   panel.addView(copyWidgetLogs,LinearLayout.LayoutParams(-1,dp(44)))
-  val sidePanelSwitch=Switch(this).apply{text="Показывать блок «Сейчас / Дальше»";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_side_panel",true)}
-  val dateSwitch=Switch(this).apply{text="Показывать дату и день недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_date",true)}
-  val dotsSwitch=Switch(this).apply{text="Показывать точки недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_dots",true)}
+  val sidePanelSwitch=GlassControls.switch(this, uiAccent()).apply{text="Показывать блок «Сейчас / Дальше»";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_side_panel",true)}
+  val dateSwitch=GlassControls.switch(this, uiAccent()).apply{text="Показывать дату и день недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_date",true)}
+  val dotsSwitch=GlassControls.switch(this, uiAccent()).apply{text="Показывать точки недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_dots",true)}
   panel.addView(section("ЭЛЕМЕНТЫ ВИДЖЕТА"));panel.addView(sidePanelSwitch);panel.addView(dateSwitch);panel.addView(dotsSwitch)
   panel.addView(section("РАЗМЕР ТЕКСТА"))
   val sizeGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
   arrayOf("Маленький","Обычный","Крупный").forEachIndexed{index,name->
-   sizeGroup.addView(RadioButton(this).apply{text=name;textSize=11f;setTextColor(Color.WHITE);id=3000+index;isChecked=index==selectedTextSize;buttonTintList=android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())})
+   sizeGroup.addView(GlassControls.radioButton(this, uiAccent()).apply{text=name;textSize=11f;setTextColor(Color.WHITE);id=3000+index;isChecked=index==selectedTextSize;buttonTintList=android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())})
   }
   panel.addView(sizeGroup)
   val scroll=ScrollView(this).apply{isFillViewport=false;addView(panel)}
@@ -1520,7 +1520,7 @@ class MainActivity:Activity() {
   preview.addView(label("Полупрозрачные карточки и мягкие блики",12f,0xFFD4D7E5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   panel.addView(heading("ПРЕДПРОСМОТР"));panel.addView(preview)
   panel.addView(heading("MATERIAL YOU · ANDROID 12+"))
-  val materialYouSwitch=Switch(this).apply{
+  val materialYouSwitch=GlassControls.switch(this, uiAccent()).apply{
    text="Использовать системные цвета телефона"
    setTextColor(Color.WHITE)
    isChecked=appMaterialYou
@@ -1542,9 +1542,9 @@ class MainActivity:Activity() {
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(205)))
   wheel.onColorChanged={c->appAccent=c;refreshPreview()}
   panel.addView(heading("СЕЗОННОЕ ОФОРМЛЕНИЕ"))
-  val winterSwitch=Switch(this).apply{text="❄ Зимняя сказка";setTextColor(Color.WHITE);isChecked=winterTheme}
+  val winterSwitch=GlassControls.switch(this, uiAccent()).apply{text="❄ Зимняя сказка";setTextColor(Color.WHITE);isChecked=winterTheme}
   panel.addView(winterSwitch)
-  val snowfallSwitch=Switch(this).apply{text="Падающий снег поверх интерфейса";setTextColor(Color.WHITE);isChecked=winterSnowfallEnabled}
+  val snowfallSwitch=GlassControls.switch(this, uiAccent()).apply{text="Падающий снег поверх интерфейса";setTextColor(Color.WHITE);isChecked=winterSnowfallEnabled}
   panel.addView(snowfallSwitch)
   panel.addView(label("Морозное стекло, ледяные контуры, снежные шапки на кнопках и карточках и живой снег на всём экране.",11f,0xFFB7C0D3.toInt()))
   winterSwitch.setOnCheckedChangeListener { _, checked ->
@@ -1552,11 +1552,11 @@ class MainActivity:Activity() {
    refreshPreview()
   }
   panel.addView(heading("ЭФФЕКТЫ ПРИЛОЖЕНИЯ"))
-  val appGlassSwitch=Switch(this).apply { text="Жидкое стекло в приложении";setTextColor(Color.WHITE);isChecked=appGlassEnabled }
+  val appGlassSwitch=GlassControls.switch(this, uiAccent()).apply { text="Жидкое стекло в приложении";setTextColor(Color.WHITE);isChecked=appGlassEnabled }
   panel.addView(appGlassSwitch)
   panel.addView(heading("ПРОЗРАЧНОСТЬ СТЕКЛА"))
   val glassValue=label("$appGlassOpacity%",13f,Color.WHITE,true)
-  val glassSlider=SeekBar(this).apply{max=70;progress=appGlassOpacity-15;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+  val glassSlider=GlassControls.seekBar(this, uiAccent()).apply{max=70;progress=appGlassOpacity-15;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
    override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){appGlassOpacity=progress+15;glassValue.text="$appGlassOpacity%";refreshPreview()}
    override fun onStartTrackingTouch(seekBar:SeekBar?){}
    override fun onStopTrackingTouch(seekBar:SeekBar?){}
@@ -1565,26 +1565,26 @@ class MainActivity:Activity() {
   panel.addView(heading("ФОН ПРИЛОЖЕНИЯ"))
   val bgGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
   arrayOf("Ночной космос","Холодный океан","Фиолетовый сумрак").forEachIndexed{idx,t->
-   bgGroup.addView(RadioButton(this).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
+   bgGroup.addView(GlassControls.radioButton(this, uiAccent()).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
   }
   panel.addView(bgGroup)
   panel.addView(heading("РАЗМЕР ТЕКСТА ПРИЛОЖЕНИЯ"))
   val appTextValue=label("${(appTextScale*100).toInt()}%",13f,Color.WHITE,true)
-  val appTextSlider=SeekBar(this).apply{max=30;progress=((appTextScale-0.9f)*100).toInt().coerceIn(0,30);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+  val appTextSlider=GlassControls.seekBar(this, uiAccent()).apply{max=30;progress=((appTextScale-0.9f)*100).toInt().coerceIn(0,30);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
    override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){appTextScale=0.9f+progress/100f;appTextValue.text="${(appTextScale*100).toInt()}%";refreshPreview()}
    override fun onStartTrackingTouch(seekBar:SeekBar?){}
    override fun onStopTrackingTouch(seekBar:SeekBar?){}
   })}
   panel.addView(appTextValue);panel.addView(appTextSlider)
   panel.addView(heading("АНИМАЦИИ"))
-  val animationsSwitch=Switch(this).apply{text="Плавные переходы и эффекты";setTextColor(Color.WHITE);isChecked=appAnimations}
+  val animationsSwitch=GlassControls.switch(this, uiAccent()).apply{text="Плавные переходы и эффекты";setTextColor(Color.WHITE);isChecked=appAnimations}
   panel.addView(animationsSwitch)
   panel.addView(heading("СКРУГЛЕНИЕ КАРТОЧЕК"))
   val cornerGroup=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
-  arrayOf("Мягкое","Обычное","Сильное").forEachIndexed{idx,t->cornerGroup.addView(RadioButton(this).apply{text=t;textSize=12f;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=6000+idx;isChecked=appCornerStyle==idx})}
+  arrayOf("Мягкое","Обычное","Сильное").forEachIndexed{idx,t->cornerGroup.addView(GlassControls.radioButton(this, uiAccent()).apply{text=t;textSize=12f;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=6000+idx;isChecked=appCornerStyle==idx})}
   panel.addView(cornerGroup)
   panel.addView(heading("ПЛОТНОСТЬ ИНТЕРФЕЙСА"))
-  val compactSwitch=Switch(this).apply{text="Компактные карточки";setTextColor(Color.WHITE);isChecked=appCompact}
+  val compactSwitch=GlassControls.switch(this, uiAccent()).apply{text="Компактные карточки";setTextColor(Color.WHITE);isChecked=appCompact}
   panel.addView(compactSwitch)
   val scroll=ScrollView(this).apply{addView(panel)}
   val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNeutralButton("По умолчанию",null).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
@@ -2280,7 +2280,7 @@ private fun openSourceCode() {
  private fun showLessonReminderDialog(){
   val prefs=getSharedPreferences("school_lesson_notifications",MODE_PRIVATE)
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
-  val enabled=Switch(this).apply{text="Напоминать о начале уроков";isChecked=prefs.getBoolean("enabled",false);setTextColor(Color.WHITE);textSize=14f}
+  val enabled=GlassControls.switch(this, uiAccent()).apply{text="Напоминать о начале уроков";isChecked=prefs.getBoolean("enabled",false);setTextColor(Color.WHITE);textSize=14f}
   panel.addView(enabled,LinearLayout.LayoutParams(-1,dp(52)))
   panel.addView(label("ЗА СКОЛЬКО МИНУТ",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   val delay=Spinner(this).apply{
@@ -2288,7 +2288,7 @@ private fun openSourceCode() {
    setSelection(if(prefs.getInt("minutes",2)==1) 0 else 1)
   }
   panel.addView(delay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
-  val endEnabled=Switch(this).apply{text="Напоминать об окончании уроков";isChecked=prefs.getBoolean("end_enabled",false);setTextColor(Color.WHITE)}
+  val endEnabled=GlassControls.switch(this, uiAccent()).apply{text="Напоминать об окончании уроков";isChecked=prefs.getBoolean("end_enabled",false);setTextColor(Color.WHITE)}
   panel.addView(endEnabled,LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
   panel.addView(label("ЗА СКОЛЬКО МИНУТ ДО КОНЦА",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
   val endDelay=Spinner(this).apply{
@@ -2383,8 +2383,8 @@ private fun openSourceCode() {
  }
  private fun showStudyModeDialog() {
   val group=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
-  group.addView(RadioButton(this).apply{text="Школа";id=1;isChecked=!collegeMode})
-  group.addView(RadioButton(this).apply{text="Колледж";id=2;isChecked=collegeMode})
+  group.addView(GlassControls.radioButton(this, uiAccent()).apply{text="Школа";id=1;isChecked=!collegeMode})
+  group.addView(GlassControls.radioButton(this, uiAccent()).apply{text="Колледж";id=2;isChecked=collegeMode})
   AlertDialog.Builder(this).setTitle("Режим обучения").setMessage("Школьное расписание и расписание колледжа хранятся отдельно.")
    .setView(group).setNegativeButton("Отмена",null).setPositiveButton("Применить"){_,_->
     val newMode=group.checkedRadioButtonId==2
