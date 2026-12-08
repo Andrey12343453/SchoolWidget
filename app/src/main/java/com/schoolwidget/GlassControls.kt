@@ -22,22 +22,23 @@ import android.widget.Switch
 
 /**
  * Shared liquid-glass styling for interactive controls.
- * The platform Switch still owns its thumb movement and accessibility semantics;
- * only its track/colours are customized.
+ * Switch keeps Android's native accessibility and touch behaviour; custom
+ * track and thumb drawables provide a consistent glass appearance.
  */
 object GlassControls {
     fun switch(context: Context, accent: Int): Switch =
         Switch(context).apply {
             val density = resources.displayMetrics.density
             setTrackDrawable(GlassSwitchTrackDrawable(density, accent))
-            thumbTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.WHITE, 0xFFE0E7EE.toInt())
-            )
+            setThumbDrawable(GlassSwitchThumbDrawable(density, accent))
+            // Do not tint the custom drawables: their own glass gradients animate.
+            thumbTintList = null
+            trackTintList = null
             showText = false
             splitTrack = false
-            switchMinWidth = (50f * density).toInt()
-            minimumHeight = (34f * density).toInt()
+            switchMinWidth = (58f * density).toInt()
+            thumbTextPadding = 0
+            minimumHeight = (36f * density).toInt()
             stateListAnimator = null
         }
 
@@ -83,8 +84,8 @@ private class GlassSwitchTrackDrawable(
         checked = next
         animator?.cancel()
         animator = ValueAnimator.ofFloat(progress, if (next) 1f else 0f).apply {
-            duration = 260L
-            interpolator = PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
+            duration = 300L
+            interpolator = PathInterpolator(0.18f, 0.82f, 0.22f, 1f)
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidateSelf()
@@ -93,8 +94,9 @@ private class GlassSwitchTrackDrawable(
         }
         shimmerAnimator?.cancel()
         if (next) {
-            shimmerAnimator = ValueAnimator.ofFloat(-1f, 1f).apply {
-                duration = 540L
+            shimmerAnimator = ValueAnimator.ofFloat(-0.35f, 1.35f).apply {
+                duration = 680L
+                interpolator = PathInterpolator(0.15f, 0.7f, 0.2f, 1f)
                 addUpdateListener {
                     shimmer = it.animatedValue as Float
                     invalidateSelf()
@@ -112,39 +114,45 @@ private class GlassSwitchTrackDrawable(
         if (b.isEmpty) return
         val rect = RectF(b)
         val radius = rect.height() / 2f
-        val off = 0xFF737E89.toInt()
-        val base = ArgbEvaluator().evaluate(progress, off, accent) as Int
-        val top = blend(base, Color.WHITE, 0.18f)
-        val bottom = blend(base, Color.BLACK, 0.12f)
+        val off = 0xFF747F8B.toInt()
+        val on = if (Color.alpha(accent) == 0) 0xFF83DCE7.toInt() else accent
+        val base = ArgbEvaluator().evaluate(progress, off, on) as Int
+        val top = blend(base, Color.WHITE, 0.20f)
+        val bottom = blend(base, Color.BLACK, 0.13f)
 
         paint.alpha = drawableAlpha
         paint.style = Paint.Style.FILL
         paint.shader = LinearGradient(
             rect.left, rect.top, rect.right, rect.bottom,
-            top, bottom, Shader.TileMode.CLAMP
+            intArrayOf(top, base, bottom), floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.shader = null
 
-        val gloss = RectF(rect.left + density, rect.top + density, rect.right - density, rect.centerY())
-        paint.color = Color.argb((30 + 42 * progress).toInt(), 255, 255, 255)
+        // Frosted inner reflection, visible in both states but brighter when on.
+        val gloss = RectF(
+            rect.left + density, rect.top + density,
+            rect.right - density, rect.centerY() + density
+        )
+        paint.color = Color.argb((24 + 46 * progress).toInt(), 255, 255, 255)
         canvas.drawRoundRect(gloss, radius, radius, paint)
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
-        paint.color = Color.argb((75 + 100 * progress).toInt(), 235, 249, 255)
+        paint.color = Color.argb((72 + 112 * progress).toInt(), 238, 250, 255)
         canvas.drawRoundRect(
-            RectF(rect.left + density / 2, rect.top + density / 2, rect.right - density / 2, rect.bottom - density / 2),
+            RectF(rect.left + density / 2f, rect.top + density / 2f,
+                rect.right - density / 2f, rect.bottom - density / 2f),
             radius, radius, paint
         )
         paint.style = Paint.Style.FILL
 
-        if (checked && shimmer in -1f..1f) {
-            val center = rect.left + (shimmer + 1f) * 0.5f * rect.width()
-            val band = 8f * density
+        if (checked && shimmer in -0.35f..1.35f) {
+            val center = rect.left + shimmer * rect.width()
+            val band = 9f * density
             paint.shader = LinearGradient(
                 center - band, 0f, center + band, 0f,
-                intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF),
+                intArrayOf(0x00FFFFFF, 0x70FFFFFF, 0x00FFFFFF),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(rect, radius, radius, paint)
@@ -161,19 +169,23 @@ private class GlassSwitchTrackDrawable(
         )
     }
 
-    override fun onBoundsChange(bounds: Rect) {
-        super.onBoundsChange(bounds)
+    // No horizontal drawable padding: the native thumb can travel to both
+    // actual ends of the visible track instead of stopping short.
+    override fun getPadding(padding: Rect): Boolean {
+        padding.set(0, 0, 0, 0)
+        return false
     }
 
-    override fun onLevelChange(level: Int): Boolean = false
+    override fun getIntrinsicWidth(): Int = (58f * density).toInt()
+    override fun getIntrinsicHeight(): Int = (30f * density).toInt()
     override fun isStateful(): Boolean = true
-    override fun getIntrinsicWidth(): Int = (46f * density).toInt()
-    override fun getIntrinsicHeight(): Int = (24f * density).toInt()
 
-    override fun getPadding(padding: Rect): Boolean {
-        val horizontal = (4f * density).toInt()
-        padding.set(horizontal, 0, horizontal, 0)
-        return true
+    override fun jumpToCurrentState() {
+        animator?.cancel()
+        shimmerAnimator?.cancel()
+        progress = if (checked) 1f else 0f
+        shimmer = -1f
+        invalidateSelf()
     }
 
     override fun setAlpha(alpha: Int) {
@@ -181,10 +193,130 @@ private class GlassSwitchTrackDrawable(
         invalidateSelf()
     }
 
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        // The drawable uses its own animated glass palette.
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+private class GlassSwitchThumbDrawable(
+    private val density: Float,
+    private val accent: Int
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var progress = 0f
+    private var checked = false
+    private var shine = -1f
+    private var animator: ValueAnimator? = null
+    private var shineAnimator: ValueAnimator? = null
+    private var drawableAlpha = 255
+
+    override fun onStateChange(state: IntArray): Boolean {
+        val next = state.contains(android.R.attr.state_checked)
+        if (next == checked) return false
+        checked = next
+        animator?.cancel()
+        animator = ValueAnimator.ofFloat(progress, if (next) 1f else 0f).apply {
+            duration = 280L
+            interpolator = PathInterpolator(0.18f, 0.82f, 0.22f, 1f)
+            addUpdateListener {
+                progress = it.animatedValue as Float
+                invalidateSelf()
+            }
+            start()
+        }
+        shineAnimator?.cancel()
+        if (next) {
+            shineAnimator = ValueAnimator.ofFloat(-0.4f, 1.4f).apply {
+                duration = 620L
+                addUpdateListener {
+                    shine = it.animatedValue as Float
+                    invalidateSelf()
+                }
+                start()
+            }
+        } else {
+            shine = -1f
+        }
+        return true
     }
 
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        val rect = RectF(b.left + density, b.top + density, b.right - density, b.bottom - density)
+        val radius = rect.height() / 2f
+        val off = 0xFFE1E7ED.toInt()
+        val on = 0xFFF7FFFF.toInt()
+        val fill = ArgbEvaluator().evaluate(progress, off, on) as Int
+
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb((42 * drawableAlpha / 255f).toInt(), 0, 8, 18)
+        canvas.drawRoundRect(RectF(rect.left, rect.top + density, rect.right, rect.bottom + density),
+            radius, radius, paint)
+
+        paint.shader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(blend(fill, Color.WHITE, 0.18f), fill, blend(fill, accent, 0.08f + 0.13f * progress)),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
+        paint.alpha = drawableAlpha
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.shader = null
+
+        val highlight = RectF(rect.left + density, rect.top + density,
+            rect.right - density, rect.centerY() + density)
+        paint.color = Color.argb((82 + 28 * progress).toInt() * drawableAlpha / 255, 255, 255, 255)
+        canvas.drawRoundRect(highlight, radius, radius, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        paint.color = Color.argb((120 + 70 * progress).toInt() * drawableAlpha / 255, 255, 255, 255)
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.style = Paint.Style.FILL
+
+        if (checked && shine in -0.4f..1.4f) {
+            val center = rect.left + shine * rect.width()
+            val band = 7f * density
+            paint.shader = LinearGradient(center - band, 0f, center + band, 0f,
+                intArrayOf(0x00FFFFFF, 0xBFFFFFFF, 0x00FFFFFF),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.shader = null
+        }
+    }
+
+    private fun blend(from: Int, to: Int, amount: Float): Int {
+        val a = amount.coerceIn(0f, 1f)
+        return Color.rgb(
+            (Color.red(from) + (Color.red(to) - Color.red(from)) * a).toInt(),
+            (Color.green(from) + (Color.green(to) - Color.green(from)) * a).toInt(),
+            (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * a).toInt()
+        )
+    }
+
+    override fun getPadding(padding: Rect): Boolean {
+        padding.set(0, 0, 0, 0)
+        return false
+    }
+
+    override fun getIntrinsicWidth(): Int = (28f * density).toInt()
+    override fun getIntrinsicHeight(): Int = (28f * density).toInt()
+    override fun isStateful(): Boolean = true
+
+    override fun jumpToCurrentState() {
+        animator?.cancel()
+        shineAnimator?.cancel()
+        progress = if (checked) 1f else 0f
+        shine = -1f
+        invalidateSelf()
+    }
+
+    override fun setAlpha(alpha: Int) {
+        drawableAlpha = alpha.coerceIn(0, 255)
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
     @Deprecated("Deprecated in Android")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
