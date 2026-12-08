@@ -43,9 +43,12 @@ object ScheduleStore {
                     val start = item.optString("start", "")
                     val end = item.optString("end", "")
                     val cabinet = item.optString("cabinet", "")
+                    val weekType = item.optString("weekType", "all").takeIf { it in setOf("all", "numerator", "denominator") } ?: "all"
+                    val status = item.optString("status", "normal").takeIf { it in setOf("normal", "cancelled", "room_changed") } ?: "normal"
+                    val statusNote = item.optString("statusNote", "")
                     if (subject.isNotEmpty() &&
                         ((start.isBlank() && end.isBlank()) || (isValidTime(start) && isValidTime(end)))) {
-                        lessons.add(Lesson(subject, start, end, cabinet))
+                        lessons.add(Lesson(subject, start, end, cabinet, weekType, status, statusNote))
                     }
                 }
                 result[day] = lessons.sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start }).toMutableList()
@@ -71,7 +74,10 @@ object ScheduleStore {
                     .put("subject", lesson.subject)
                     .put("start", lesson.start)
                     .put("end", lesson.end)
-                    .put("cabinet", lesson.cabinet))
+                    .put("cabinet", lesson.cabinet)
+                    .put("weekType", lesson.weekType)
+                    .put("status", lesson.status)
+                    .put("statusNote", lesson.statusNote))
             }
             root.put(day.toString(), arr)
         }
