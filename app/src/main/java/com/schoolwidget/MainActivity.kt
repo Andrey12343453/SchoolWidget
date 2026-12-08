@@ -598,11 +598,11 @@ class MainActivity:Activity() {
    background=glassBackground(if(winterTheme) 0x6647B9D2 else 0x552B2B66,21f)
    elevation=dp(10).toFloat()
   }
-  sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
-  sample.addView(label("Твоё расписание · ${days.getOrElse(previewDay-1){ "сегодня" }}",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   val previewSchedule=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
   val previewDay=todayIndex()
   val previewLessons=previewSchedule[previewDay].orEmpty()
+  sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
+  sample.addView(label("Твоё расписание · ${days.getOrElse(previewDay-1){ "сегодня" }}",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   if(previewLessons.isEmpty()) {
    sample.addView(label("На этот день пока нет занятий",13f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
    sample.addView(label("Выбери другой день или добавь уроки",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
