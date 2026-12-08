@@ -771,16 +771,21 @@ class MainActivity:Activity() {
    try {
     // Copy the selected image into app-private storage. Gallery providers may
     // grant only temporary access, so keeping their URI breaks widget refreshes.
+    WidgetDebugLog.log(this,"Выбрано фото: scheme=${uri.scheme}, mime=${contentResolver.getType(uri) ?: "unknown"}")
     val imageFile=getFileStreamPath("widget_background_image")
     contentResolver.openInputStream(uri)?.use { input ->
      openFileOutput("widget_background_image",MODE_PRIVATE).use { output -> input.copyTo(output) }
     } ?: throw IllegalStateException("Галерея не передала изображение")
+    if(!imageFile.exists() || imageFile.length()==0L) throw IllegalStateException("Файл фото пустой")
     val savedUri=android.net.Uri.fromFile(imageFile).toString()
     getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit()
-     .putString("widget_background_uri",savedUri).apply()
+     .putString("widget_background_uri",savedUri).commit()
+    WidgetDebugLog.log(this,"Фото скопировано: exists=${imageFile.exists()}, bytes=${imageFile.length()}, uriScheme=file")
     ScheduleWidget.updateAll(this)
-    Toast.makeText(this,"Фото установлено на фон виджета",Toast.LENGTH_SHORT).show()
+    WidgetDebugLog.log(this,"Запрошено обновление всех виджетов после выбора фото")
+    Toast.makeText(this,"Фото сохранено. Если фон не изменился, отправь диагностические логи.",Toast.LENGTH_LONG).show()
    } catch(e:Exception) {
+    WidgetDebugLog.log(this,"ОШИБКА выбора/сохранения фото: ${e.javaClass.simpleName}: ${e.localizedMessage}")
     Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage ?: "ошибка доступа"}",Toast.LENGTH_LONG).show()
    }
   } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
@@ -1033,6 +1038,15 @@ class MainActivity:Activity() {
    Toast.makeText(this@MainActivity,"Фото убрано",Toast.LENGTH_SHORT).show()
   }}
   panel.addView(clearPhoto,LinearLayout.LayoutParams(-1,dp(42)))
+  val copyWidgetLogs=glassButton("Скопировать диагностические логи").apply{
+   setOnClickListener{
+    val logs=WidgetDebugLog.export(this@MainActivity)
+    val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("School Widget diagnostics",logs))
+    Toast.makeText(this@MainActivity,"Логи скопированы. Вставь их сюда сообщением.",Toast.LENGTH_LONG).show()
+   }
+  }
+  panel.addView(copyWidgetLogs,LinearLayout.LayoutParams(-1,dp(44)))
   val sidePanelSwitch=Switch(this).apply{text="Показывать блок «Сейчас / Дальше»";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_side_panel",true)}
   val dateSwitch=Switch(this).apply{text="Показывать дату и день недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_date",true)}
   val dotsSwitch=Switch(this).apply{text="Показывать точки недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_dots",true)}
