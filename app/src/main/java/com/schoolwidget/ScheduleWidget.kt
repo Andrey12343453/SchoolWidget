@@ -351,7 +351,7 @@ class ScheduleWidget : AppWidgetProvider() {
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
             WidgetTheme.apply(context, views, focusStyle, winterStyle, compactStyle, id)
-            if (focusStyle && !compactStyle && !keyguardStyle) {
+            if (!compactStyle && !keyguardStyle) {
                 val tasksRaw=context.getSharedPreferences("school_planner_v1",Context.MODE_PRIVATE).getString("tasks","[]") ?: "[]"
                 var pendingTask:org.json.JSONObject?=null
                 try {
