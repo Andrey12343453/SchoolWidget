@@ -769,12 +769,19 @@ class MainActivity:Activity() {
   if(requestCode==9401 && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    try {
-    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit().putString("widget_background_uri",uri.toString()).apply()
+    // Copy the selected image into app-private storage. Gallery providers may
+    // grant only temporary access, so keeping their URI breaks widget refreshes.
+    val imageFile=getFileStreamPath("widget_background_image")
+    contentResolver.openInputStream(uri)?.use { input ->
+     openFileOutput("widget_background_image",MODE_PRIVATE).use { output -> input.copyTo(output) }
+    } ?: throw IllegalStateException("Галерея не передала изображение")
+    val savedUri=android.net.Uri.fromFile(imageFile).toString()
+    getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit()
+     .putString("widget_background_uri",savedUri).apply()
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,"Фото установлено на фон виджета",Toast.LENGTH_SHORT).show()
    } catch(e:Exception) {
-    Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage}",Toast.LENGTH_LONG).show()
+    Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage ?: "ошибка доступа"}",Toast.LENGTH_LONG).show()
    }
   } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
