@@ -1237,9 +1237,10 @@ class MainActivity:Activity() {
   val names=arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
   val keys=arrayOf("amber","blue","purple","emerald","graphite")
   val colors=intArrayOf(0xFFD49A35.toInt(),0xFF3986D8.toInt(),0xFF8055D9.toInt(),0xFF269B78.toInt(),0xFF555565.toInt())
-  var selectedTheme=prefs.getString("widget_theme","amber") ?: "amber"
-  var selectedColor=prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
-  var customChosen=selectedTheme=="custom"
+  var widgetMaterialYou=prefs.getBoolean("widget_material_you",false)
+  var selectedTheme=if(widgetMaterialYou) "custom" else (prefs.getString("widget_theme","amber") ?: "amber")
+  var selectedColor=if(widgetMaterialYou) systemMaterialAccent() else prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
+  var customChosen=selectedTheme=="custom" || widgetMaterialYou
   if(!customChosen) selectedColor=colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
   var glassEnabled=prefs.getBoolean("widget_glass",true)
   var selectedTextSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
@@ -1276,8 +1277,13 @@ class MainActivity:Activity() {
   val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
   val wheel=ColorWheelView(this,selectedColor)
   val hex=EditText(this).apply{hint="#RRGGBB";setSingleLine();textSize=14f;setTextColor(Color.WHITE);setHintTextColor(0xFF777788.toInt());setPadding(dp(12),0,dp(12),0);inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS;rounded(this,0xFF242430.toInt(),12f)}
+  val widgetMaterialYouSwitch=Switch(this).apply {
+   text="Использовать цвет обоев Android"
+   setTextColor(Color.WHITE)
+   isChecked=widgetMaterialYou
+  }
   fun refreshPreview() {
-   val c=if(customChosen) selectedColor else colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
+   val c=if(widgetMaterialYou) systemMaterialAccent() else if(customChosen) selectedColor else colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
    preview.background=if(glassEnabled) LiquidGlassDrawable(Color.argb(175,Color.red(c),Color.green(c),Color.blue(c)),dp(radiusPreview).toFloat(),opacityPreview,c,selectedWidgetStyle=="winter")
     else android.graphics.drawable.GradientDrawable().apply{setColor(Color.argb(opacityPreview*255/100,Color.red(c),Color.green(c),Color.blue(c)));cornerRadius=dp(radiusPreview).toFloat()}
    previewHex.text=String.format("Цвет: #%06X  ·  %d%%  ·  %d dp",0xFFFFFF and c,opacityPreview,radiusPreview)
@@ -1288,19 +1294,31 @@ class MainActivity:Activity() {
    selectedWidgetStyle=when(checkedId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
    refreshPreview()
   }
+  widgetMaterialYouSwitch.setOnCheckedChangeListener { _, checked ->
+   widgetMaterialYou=checked
+   if(checked) {
+    selectedTheme="custom"
+    selectedColor=systemMaterialAccent()
+    customChosen=true
+    wheel.setSelectedColorFromOutside(selectedColor)
+   }
+   refreshPreview()
+  }
+  panel.addView(section("MATERIAL YOU · ЦВЕТ ОБОЕВ"))
+  panel.addView(widgetMaterialYouSwitch)
   names.forEachIndexed{index,name->
-   val chip=TextView(this).apply{text="●";textSize=20f;gravity=Gravity.CENTER;setTextColor(colors[index]);setPadding(dp(8),dp(6),dp(8),dp(6));contentDescription=name;setOnClickListener{selectedTheme=keys[index];selectedColor=colors[index];customChosen=false;wheel.setSelectedColorFromOutside(selectedColor);refreshPreview();for(i in 0 until swatches.childCount){swatches.getChildAt(i).alpha=if(i==index)1f else 0.55f}}}
+   val chip=TextView(this).apply{text="●";textSize=20f;gravity=Gravity.CENTER;setTextColor(colors[index]);setPadding(dp(8),dp(6),dp(8),dp(6));contentDescription=name;setOnClickListener{widgetMaterialYouSwitch.isChecked=false;selectedTheme=keys[index];selectedColor=colors[index];customChosen=false;wheel.setSelectedColorFromOutside(selectedColor);refreshPreview();for(i in 0 until swatches.childCount){swatches.getChildAt(i).alpha=if(i==index)1f else 0.55f}}}
    swatches.addView(chip,LinearLayout.LayoutParams(0,dp(46),1f))
    chip.alpha=if(selectedTheme==keys[index]&&!customChosen)1f else 0.55f
   }
   panel.addView(swatches)
   panel.addView(section("СВОЙ ЦВЕТ · ПОВЕРНИ КРУГ"))
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(220)))
-  wheel.onColorChanged={c->selectedColor=c;selectedTheme="custom";customChosen=true;refreshPreview()}
+  wheel.onColorChanged={c->widgetMaterialYouSwitch.isChecked=false;selectedColor=c;selectedTheme="custom";customChosen=true;refreshPreview()}
   val hexRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val hexApply=Button(this).apply{text="Применить";textSize=12f;setTextColor(Color.WHITE);setBackgroundColor(0xFF41417A.toInt());setOnClickListener{
    val raw=hex.text.toString().trim().removePrefix("#")
-   try { if(!raw.matches(Regex("[0-9A-Fa-f]{6}"))) throw IllegalArgumentException();selectedColor=Color.parseColor("#$raw");selectedTheme="custom";customChosen=true;refreshPreview();wheel.setSelectedColorFromOutside(selectedColor) } catch(_:Exception){Toast.makeText(this@MainActivity,"Введи цвет в формате #RRGGBB",Toast.LENGTH_SHORT).show()}
+   try { if(!raw.matches(Regex("[0-9A-Fa-f]{6}"))) throw IllegalArgumentException();widgetMaterialYouSwitch.isChecked=false;selectedColor=Color.parseColor("#$raw");selectedTheme="custom";customChosen=true;refreshPreview();wheel.setSelectedColorFromOutside(selectedColor) } catch(_:Exception){Toast.makeText(this@MainActivity,"Введи цвет в формате #RRGGBB",Toast.LENGTH_SHORT).show()}
   }}
   hexRow.addView(hex,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)});hexRow.addView(hexApply,LinearLayout.LayoutParams(-2,dp(46)))
   panel.addView(hexRow);refreshPreview()
@@ -1374,7 +1392,7 @@ class MainActivity:Activity() {
    dialog.window?.setLayout((resources.displayMetrics.widthPixels-dp(32)).coerceAtMost(dp(520)),android.view.WindowManager.LayoutParams.WRAP_CONTENT)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление виджета?").setMessage("Цвет, прозрачность, размер текста и элементы вернутся к исходным значениям. Расписание не изменится.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").remove("widget_corner_radius").apply()
+     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").remove("widget_corner_radius").remove("widget_material_you").apply()
      dialog.dismiss();ScheduleWidget.updateAll(this);Toast.makeText(this,"Оформление виджета сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -1382,7 +1400,7 @@ class MainActivity:Activity() {
    val editor=prefs.edit()
    editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
    if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
-   editor.putBoolean("instance_configured",targetId!=null).putInt("widget_opacity",widgetOpacity.progress).putInt("widget_corner_radius",widgetRadius.progress).putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
+   editor.putBoolean("instance_configured",targetId!=null).putBoolean("widget_material_you",widgetMaterialYouSwitch.isChecked).putInt("widget_opacity",widgetOpacity.progress).putInt("widget_corner_radius",widgetRadius.progress).putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
     .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putInt("widget_background_dim",photoOpacity.progress).putString("widget_style",when(widgetStyleGroup.checkedRadioButtonId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}).apply()
    ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
   }}

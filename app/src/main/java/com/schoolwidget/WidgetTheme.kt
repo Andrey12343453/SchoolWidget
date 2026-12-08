@@ -27,11 +27,20 @@ object WidgetTheme {
         "winter" to intArrayOf(R.drawable.widget_winter_bg_glass, R.drawable.widget_winter_panel_glass, R.drawable.widget_winter_icon_glass, R.drawable.widget_winter_bg_flat, R.drawable.widget_winter_panel_flat, R.drawable.widget_winter_icon_flat)
     )
 
+    private fun systemAccentColor(context: Context, prefs: android.content.SharedPreferences): Int {
+        val id=context.resources.getIdentifier("system_accent1_500","color","android")
+        return if(id!=0) try { context.resources.getColor(id,context.theme) }
+        catch(_:Exception) { prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255)) }
+        else prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
+    }
+
     fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false, winterStyle: Boolean = false, compactStyle: Boolean = false, widgetId: Int = -1) {
         val globalPrefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
         val instancePrefs = if(widgetId>=0) context.getSharedPreferences("school_widget_instance_$widgetId", Context.MODE_PRIVATE) else globalPrefs
         val prefs = if(instancePrefs.getBoolean("instance_configured",false)) instancePrefs else globalPrefs
-        val key = if (winterStyle) "winter" else (prefs.getString("widget_theme", "amber") ?: "amber")
+        val useMaterialYou = prefs.getBoolean("widget_material_you",false)
+        val key = if (winterStyle) "winter" else if(useMaterialYou) "custom" else (prefs.getString("widget_theme", "amber") ?: "amber")
+        val customColor = if(useMaterialYou) systemAccentColor(context,prefs) else prefs.getInt("widget_custom_color_value", Color.rgb(124,77,255))
         val glass = prefs.getBoolean("widget_glass", true)
         val resources = if (focusStyle) {
             focusThemes[key] ?: focusThemes.getValue("amber")
@@ -74,7 +83,7 @@ object WidgetTheme {
         }
 
         if (key == "custom") {
-            val color = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
+            val color = customColor
             val opacity = prefs.getInt("widget_opacity",85).coerceIn(0,100) / 100f
             val alpha = ((if (focusStyle) { if (glass) 226 else 255 } else { if (glass) 150 else 255 }) * opacity).toInt()
             val panelAlpha = ((if (focusStyle) { if (glass) 166 else 226 } else { if (glass) 105 else 220 }) * opacity).toInt()
@@ -130,7 +139,7 @@ object WidgetTheme {
                 "emerald" -> Color.rgb(126, 216, 139)
                 "graphite" -> Color.rgb(211, 220, 232)
                 "custom" -> {
-                    val chosen = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
+                    val chosen = customColor
                     Color.rgb(
                         (Color.red(chosen) * 0.55f + 255 * 0.45f).toInt(),
                         (Color.green(chosen) * 0.55f + 255 * 0.45f).toInt(),

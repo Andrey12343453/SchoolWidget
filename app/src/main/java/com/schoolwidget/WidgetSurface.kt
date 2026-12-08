@@ -18,8 +18,14 @@ object WidgetSurface {
     private const val WIDTH = 360
     private const val HEIGHT = 180
 
-    private fun colorFor(prefs: SharedPreferences, winterStyle: Boolean): Int {
+    private fun colorFor(context: Context, prefs: SharedPreferences, winterStyle: Boolean): Int {
         if(winterStyle) return Color.rgb(25, 82, 112)
+        if(prefs.getBoolean("widget_material_you",false)) {
+            val id=context.resources.getIdentifier("system_accent1_500","color","android")
+            if(id!=0) return try { context.resources.getColor(id,context.theme) } catch(_:Exception) {
+                prefs.getInt("widget_custom_color_value",Color.rgb(124,77,255))
+            }
+        }
         return when (prefs.getString("widget_theme", "amber") ?: "amber") {
             "amber" -> Color.rgb(143, 91, 24)
             "blue" -> Color.rgb(35, 105, 166)
@@ -50,7 +56,7 @@ object WidgetSurface {
         val path = roundedPath(width.toFloat(), height.toFloat(), radiusDp * density)
         canvas.save()
         canvas.clipPath(path)
-        val color = colorFor(prefs,winterStyle)
+        val color = colorFor(context,prefs,winterStyle)
         val opacity = prefs.getInt("widget_opacity", 85).coerceIn(0, 100)
         val glass = prefs.getBoolean("widget_glass", true)
         val alpha = ((if (glass) 186 else 246) * opacity / 100).coerceIn(0, 255)
