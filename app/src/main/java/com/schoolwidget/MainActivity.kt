@@ -2269,6 +2269,7 @@ private fun openSourceCode() {
   ScheduleStore.save(this,data.mapValues{it.value.toList()})
   LessonStartReminderScheduler.refresh(this)
   LessonEndReminderScheduler.refresh(this)
+  ScheduleWidget.updateAll(this)
  }
  private fun showLessonReminderDialog(){
   val prefs=getSharedPreferences("school_lesson_notifications",MODE_PRIVATE)
