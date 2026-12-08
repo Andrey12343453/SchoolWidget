@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
  android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg">
  <ImageView android:id="@+id/widget_background" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:visibility="gone" android:contentDescription="Фоновое фото виджета"/>
- <View android:id="@+id/widget_background_dim" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#66000000" android:visibility="gone"/>
+ <TextView android:id="@+id/widget_background_dim" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#66000000" android:visibility="gone" android:text="" android:includeFontPadding="false"/>
  <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_content"
     android:layout_width="match_parent"
