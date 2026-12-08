@@ -51,20 +51,6 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onActivityResult(requestCode:Int,resultCode:Int,dataIntent:Intent?) {
-  super.onActivityResult(requestCode,resultCode,dataIntent)
-  if(requestCode==9401 && resultCode==RESULT_OK) {
-   val uri=dataIntent?.data ?: return
-   try {
-    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit().putString("widget_background_uri",uri.toString()).apply()
-    ScheduleWidget.updateAll(this)
-    Toast.makeText(this,"Фото установлено на фон виджета",Toast.LENGTH_SHORT).show()
-   } catch(e:Exception) {
-    Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage}",Toast.LENGTH_LONG).show()
-   }
-  }
- }
  override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); LessonEndReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
  override fun onPause() { liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
@@ -780,7 +766,17 @@ class MainActivity:Activity() {
  @Deprecated("Deprecated in Android")
  override fun onActivityResult(requestCode:Int,resultCode:Int,dataIntent:Intent?) {
   super.onActivityResult(requestCode,resultCode,dataIntent)
-  if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
+  if(requestCode==9401 && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   try {
+    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit().putString("widget_background_uri",uri.toString()).apply()
+    ScheduleWidget.updateAll(this)
+    Toast.makeText(this,"Фото установлено на фон виджета",Toast.LENGTH_SHORT).show()
+   } catch(e:Exception) {
+    Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage}",Toast.LENGTH_LONG).show()
+   }
+  } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    importBackupFrom(uri)
   } else if((requestCode==OCR_SCHEDULE_REQUEST || requestCode==OCR_BELLS_REQUEST) && resultCode==RESULT_OK) {
