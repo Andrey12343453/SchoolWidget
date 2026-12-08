@@ -34,10 +34,21 @@ class ScheduleWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        super.onUpdate(context, manager, ids)
         WidgetClock.schedule(context)
         if (ids.isEmpty()) return
         val schedule = ScheduleStore.load(context)
-        ids.forEach { updateOne(context, manager, it, schedule) }
+        ids.forEach { updateSafely(context, manager, it, schedule) }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
+        updateSafely(context, manager, appWidgetId, ScheduleStore.load(context))
     }
 
     companion object {
@@ -60,7 +71,48 @@ class ScheduleWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             // Parse and sort the timetable once per refresh, not once per widget instance.
             val schedule = ScheduleStore.load(context)
-            ids.forEach { updateOne(context, manager, it, schedule) }
+            ids.forEach { updateSafely(context, manager, it, schedule) }
+        }
+
+        private fun updateSafely(
+            context: Context,
+            manager: AppWidgetManager,
+            id: Int,
+            schedule: Map<Int, List<Lesson>>
+        ) {
+            try {
+                updateOne(context, manager, id, schedule)
+            } catch (e: Exception) {
+                WidgetDebugLog.log(
+                    context,
+                    "ОШИБКА подготовки виджета #$id: ${e.javaClass.simpleName}: ${e.localizedMessage}"
+                )
+                showSafeFallback(context, manager, id)
+            }
+        }
+
+        private fun showSafeFallback(context: Context, manager: AppWidgetManager, id: Int) {
+            try {
+                val views = RemoteViews(context.packageName, R.layout.widget_schedule_initial)
+                views.setTextViewText(R.id.widget_title, "SCHOOL WIDGET")
+                views.setTextViewText(R.id.widget_next_subject, "Не удалось обновить виджет")
+                views.setTextViewText(R.id.widget_main_time, "Открой приложение")
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                val pendingIntent = PendingIntent.getActivity(
+                    context, id, openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+                manager.updateAppWidget(id, views)
+                WidgetDebugLog.log(context, "Виджет #$id: показан безопасный резервный экран")
+            } catch (fallbackError: Exception) {
+                WidgetDebugLog.log(
+                    context,
+                    "ОШИБКА резервного виджета #$id: ${fallbackError.javaClass.simpleName}: ${fallbackError.localizedMessage}"
+                )
+            }
         }
 
         private fun updateOne(
@@ -369,7 +421,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     val taskTitle=pendingTask.optString("title","Домашнее задание")
                     val subject=pendingTask.optString("subject","").trim()
                     views.setViewVisibility(R.id.widget_homework_row,android.view.View.VISIBLE)
-                    views.setBoolean(R.id.widget_homework_check,"setChecked",false)
+                    views.setTextViewText(R.id.widget_homework_check,"☐")
                     views.setTextViewText(R.id.widget_homework_title,if(subject.isBlank()) taskTitle else "$subject · $taskTitle")
                     val toggle=Intent(context,HomeworkWidgetReceiver::class.java).apply {
                         action="com.schoolwidget.ACTION_TOGGLE_HOMEWORK"
@@ -424,6 +476,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 WidgetDebugLog.log(context,"Виджет #$id: RemoteViews отправлен в Launcher")
             } catch (e: Exception) {
                 WidgetDebugLog.log(context,"ОШИБКА обновления виджета #$id: ${e.javaClass.simpleName}: ${e.localizedMessage}")
+                showSafeFallback(context, manager, id)
             }
         }
 
@@ -444,7 +497,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 // Keep the bitmap small enough for the AppWidget RemoteViews binder payload.
                 // Preserve enough detail for modern high-density phone launchers.
                 // RGB_565 keeps the RemoteViews bitmap payload within a practical size.
-                val maxSide = 320
+                val maxSide = 240
                 var sampleSize = 1
                 while (bounds.outWidth / sampleSize > maxSide * 2 ||
                     bounds.outHeight / sampleSize > maxSide * 2) {

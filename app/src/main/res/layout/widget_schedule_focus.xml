@@ -171,13 +171,16 @@
             android:orientation="horizontal"
             android:visibility="gone">
 
-            <CheckBox
+            <TextView
                 android:id="@+id/widget_homework_check"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
-                android:buttonTint="#FF8DE8F4"
-                android:padding="0dp"
-                android:focusable="false"
+                android:gravity="center"
+                android:text="☐"
+                android:textColor="#FF8DE8F4"
+                android:textSize="19sp"
+                android:includeFontPadding="false"
+                android:focusable="true"
                 android:clickable="true" />
 
             <TextView
