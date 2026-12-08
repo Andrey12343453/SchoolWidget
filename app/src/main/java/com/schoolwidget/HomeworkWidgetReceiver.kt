@@ -21,7 +21,14 @@ class HomeworkWidgetReceiver : BroadcastReceiver() {
                 if (task.optLong("id", -2L) == taskId) {
                     task.put("done", !task.optBoolean("done", false))
                     changed = true
-                    if (task.optBoolean("done", false)) StudyReminderScheduler.cancel(context, taskId)
+                    if (task.optBoolean("done", false)) {
+                        StudyReminderScheduler.cancel(context, taskId)
+                    } else {
+                        val reminderAt=task.optLong("reminderAt",0L)
+                        if(reminderAt>System.currentTimeMillis()) {
+                            StudyReminderScheduler.schedule(context,taskId,task.optString("title"),task.optString("subject"),reminderAt)
+                        }
+                    }
                     break
                 }
             }

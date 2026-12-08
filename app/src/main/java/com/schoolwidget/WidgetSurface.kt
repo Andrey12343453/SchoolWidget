@@ -15,8 +15,8 @@ import kotlin.math.max
 
 /** Small local surfaces keep RemoteViews payloads bounded while supporting per-widget glass and corners. */
 object WidgetSurface {
-    private const val WIDTH = 420
-    private const val HEIGHT = 220
+    private const val WIDTH = 360
+    private const val HEIGHT = 180
 
     private fun colorFor(prefs: SharedPreferences): Int {
         return when (prefs.getString("widget_theme", "amber") ?: "amber") {
@@ -42,8 +42,8 @@ object WidgetSurface {
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
         val requestedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210)
         val requestedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 105)
-        val width = max(WIDTH, (requestedWidth * density).toInt()).coerceAtMost(560)
-        val height = max(HEIGHT, (requestedHeight * density).toInt()).coerceAtMost(320)
+        val width = max(WIDTH, (requestedWidth * density).toInt()).coerceAtMost(400)
+        val height = max(HEIGHT, (requestedHeight * density).toInt()).coerceAtMost(220)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val path = roundedPath(width.toFloat(), height.toFloat(), radiusDp * density)
@@ -76,8 +76,8 @@ object WidgetSurface {
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
         val requestedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210)
         val requestedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 105)
-        val width = max(360, (requestedWidth * density).toInt()).coerceAtMost(500)
-        val height = max(190, (requestedHeight * density).toInt()).coerceAtMost(280)
+        val width = max(340, (requestedWidth * density).toInt()).coerceAtMost(400)
+        val height = max(170, (requestedHeight * density).toInt()).coerceAtMost(220)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val path = roundedPath(width.toFloat(), height.toFloat(), radiusDp * density)

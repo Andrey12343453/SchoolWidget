@@ -109,8 +109,18 @@ class ScheduleWidget : AppWidgetProvider() {
 
             // Show only the selected day's lessons. Tomorrow is not shown
             // after today's timetable has finished.
-            val allLessons = schedule[scheduleDay].orEmpty()
-            val lessons = allLessons.filter { it.start.isNotBlank() && it.end.isNotBlank() }.sortedBy { toMinutes(it.start) }
+            val activeWeekType = context.getSharedPreferences("school_study_mode", Context.MODE_PRIVATE)
+                .getString("week_type", "numerator")?.takeIf { it in setOf("all", "numerator", "denominator") } ?: "numerator"
+            val allLessons = schedule[scheduleDay].orEmpty().filter {
+                it.weekType == "all" || it.weekType == activeWeekType
+            }
+            val lessons = allLessons.filter {
+                it.status != "cancelled" && it.start.isNotBlank() && it.end.isNotBlank()
+            }.sortedBy { toMinutes(it.start) }
+            val cancelledUpcoming = allLessons.filter {
+                it.status == "cancelled" && it.start.isNotBlank() &&
+                    runCatching { toMinutes(it.start) > nowMinutes }.getOrDefault(false)
+            }.sortedBy { toMinutes(it.start) }
             for (lesson in lessons) {
                 val start = toMinutes(lesson.start)
                 val end = toMinutes(lesson.end)
@@ -200,6 +210,17 @@ class ScheduleWidget : AppWidgetProvider() {
             }
             if (showCommute) {
                 // Commute view replaces the finished-school rest state.
+            } else if (main == null && allLessons.isNotEmpty() && allLessons.all { it.status == "cancelled" }) {
+                views.setTextViewText(R.id.widget_title, "УРОКИ ОТМЕНЕНЫ")
+                views.setTextViewText(R.id.widget_icon, "❌")
+                views.setTextViewText(R.id.widget_next_subject, "Занятий по расписанию нет")
+                views.setTextViewText(R.id.widget_next_day, "Проверь изменения у учителя")
+                views.setTextViewText(R.id.widget_main_time, "—")
+                views.setTextViewText(R.id.widget_countdown, "На этот день все уроки отменены")
+                views.setTextViewText(R.id.widget_now_subject, "Уроки отменены")
+                views.setTextViewText(R.id.widget_now_time, "Свободное время")
+                views.setTextViewText(R.id.widget_later_subject, "Расписание")
+                views.setTextViewText(R.id.widget_later_time, "Проверь приложение")
             } else if (main == null && allLessons.isNotEmpty() && lessons.isEmpty()) {
                 views.setTextViewText(R.id.widget_title, "РАСПИСАНИЕ НАЙДЕНО")
                 views.setTextViewText(R.id.widget_icon, "✦")
@@ -242,7 +263,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 )
                 views.setTextViewText(R.id.widget_icon, iconFor(lesson.subject))
                 views.setTextViewText(R.id.widget_next_subject, cleanName(lesson.subject))
-                views.setTextViewText(R.id.widget_next_day, schoolType(lesson.subject))
+                views.setTextViewText(R.id.widget_next_day, if(lesson.status=="room_changed") "↗ КАБИНЕТ ИЗМЕНЁН" else schoolType(lesson.subject))
                 views.setTextViewText(R.id.widget_main_time, "${lesson.start} — ${lesson.end}")
 
                 val countdown = if (current != null) {
@@ -251,6 +272,12 @@ class ScheduleWidget : AppWidgetProvider() {
                     "ЧЕРЕЗ ${formatShortDuration((toMinutes(lesson.start) - nowMinutes).coerceAtLeast(0))}"
                 }
                 views.setTextViewText(R.id.widget_countdown, countdown)
+                if (cancelledUpcoming.isNotEmpty()) {
+                    val cancelled = cancelledUpcoming.first()
+                    val timeText = cancelled.start.takeIf { it.isNotBlank() } ?: ""
+                    views.setTextViewText(R.id.widget_next_day, "❌ Отменён: ${cleanName(cancelled.subject)}" + if(timeText.isBlank()) "" else " · $timeText")
+                    views.setTextColor(R.id.widget_next_day, Color.rgb(255, 142, 155))
+                }
 
                 views.setTextViewText(
                     R.id.widget_now_subject,
@@ -285,7 +312,14 @@ class ScheduleWidget : AppWidgetProvider() {
             if (shownProgress != null) views.setProgressBar(R.id.widget_lesson_progress, 100, shownProgress, false)
 
             val cabinet = main?.lesson?.cabinet.orEmpty()
-            views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "каб. $cabinet")
+            val cabinetText = main?.lesson?.let { lesson ->
+                when {
+                    lesson.status == "room_changed" && cabinet.isNotBlank() -> "↗ НОВЫЙ КАБ. $cabinet"
+                    cabinet.isNotBlank() -> "каб. $cabinet"
+                    else -> ""
+                }
+            }.orEmpty()
+            views.setTextViewText(R.id.widget_cabinet, cabinetText)
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
@@ -311,7 +345,7 @@ class ScheduleWidget : AppWidgetProvider() {
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
             WidgetTheme.apply(context, views, focusStyle, winterStyle, compactStyle, id)
-            if (focusStyle) {
+            if (focusStyle && !compactStyle) {
                 val tasksRaw=context.getSharedPreferences("school_planner_v1",Context.MODE_PRIVATE).getString("tasks","[]") ?: "[]"
                 var pendingTask:org.json.JSONObject?=null
                 try {
@@ -349,7 +383,8 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_date, if (showCommute) "ДОРОГА ДОМОЙ" else fullDayNames[scheduleDay])
                 views.setViewVisibility(R.id.widget_next_day, android.view.View.GONE)
                 val upcoming = if (current != null) future else future.drop(1)
-                val upcomingText = buildUpcomingText(upcoming.take(5))
+                val cancelledEntries = cancelledUpcoming.map { Entry(it, 0, scheduleDay) }
+                val upcomingText = buildUpcomingText((upcoming + cancelledEntries).sortedBy { toMinutes(it.lesson.start) }.take(5))
                 views.setTextViewText(
                     R.id.widget_upcoming_list,
                     if (showCommute) commuteDetails else if (upcoming.isEmpty()) "На сегодня больше нет занятий" else upcomingText
@@ -442,6 +477,15 @@ class ScheduleWidget : AppWidgetProvider() {
             entries.forEachIndexed { index, entry ->
                 val lesson = entry.lesson
                 if (index > 0) result.append("\n")
+                if (lesson.status == "cancelled") {
+                    val titleStart = result.length
+                    result.append("❌ ОТМЕНЁН · ")
+                    result.append(cleanName(lesson.subject))
+                    result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), titleStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    result.setSpan(ForegroundColorSpan(Color.rgb(255, 142, 155)), titleStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (lesson.statusNote.isNotBlank()) result.append(" · ${lesson.statusNote}")
+                    continue
+                }
                 result.append(iconFor(lesson.subject))
                 result.append(" ")
                 val titleStart = result.length
@@ -450,9 +494,13 @@ class ScheduleWidget : AppWidgetProvider() {
                 result.append("\n")
                 val detailStart = result.length
                 result.append(lesson.start)
-                lesson.cabinet.takeIf { it.isNotBlank() }?.let { result.append(" · каб. $it") }
+                lesson.cabinet.takeIf { it.isNotBlank() }?.let {
+                    result.append(if(lesson.status=="room_changed") " · новый каб. $it" else " · каб. $it")
+                }
+                if (lesson.status == "room_changed") result.append(" ↗")
                 result.setSpan(RelativeSizeSpan(0.82f), detailStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                result.setSpan(ForegroundColorSpan(Color.rgb(190, 211, 194)), detailStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                result.setSpan(ForegroundColorSpan(if(lesson.status=="room_changed") Color.rgb(255,204,120) else Color.rgb(190, 211, 194)), detailStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (lesson.statusNote.isNotBlank()) result.append("\n").append(lesson.statusNote)
             }
             return result
         }
