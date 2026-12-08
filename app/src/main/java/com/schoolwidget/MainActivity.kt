@@ -400,9 +400,9 @@ class MainActivity:Activity() {
   options.forEach { (caption,key) ->
    val active=if(key=="all") selectedWeekType=="all" else selectedWeekType==key
    val button=TextView(this).apply {
-    text=caption;gravity=Gravity.CENTER;maxLines=1;textSize=11f;setTextColor(Color.WHITE)
+    text=caption;gravity=Gravity.CENTER;maxLines=1;textSize=12f;includeFontPadding=true;minHeight=dp(42);setTextColor(Color.WHITE)
     background=if(active) glassBackground(uiAccent(),12f) else null
-    setPadding(dp(5),dp(8),dp(5),dp(8));isClickable=true;isFocusable=true
+    setPadding(dp(3),dp(2),dp(3),dp(2));isClickable=true;isFocusable=true
     setOnClickListener {
      if(selectedWeekType!=key) {
       selectedWeekType=key
@@ -601,9 +601,9 @@ class MainActivity:Activity() {
   page.addView(top,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
-  page.addView(buildWeekTypeSelector(),LinearLayout.LayoutParams(-1,dp(34)).apply{bottomMargin=dp(5)})
+  page.addView(buildWeekTypeSelector(),LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(6)})
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(1),0,dp(4))}
-  page.addView(dayBar,LinearLayout.LayoutParams(-1,dp(46)))
+  page.addView(dayBar,LinearLayout.LayoutParams(-1,dp(62)))
   info=label("",10f,uiAccent(),true).apply{setPadding(dp(4),dp(2),dp(4),dp(3))}
   page.addView(info,LinearLayout.LayoutParams(-1,dp(22)))
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
@@ -968,14 +968,14 @@ class MainActivity:Activity() {
     }
    }
    val stack=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
-   stack.addView(label(dayDateNumber(d).toString(),15f,if(selected) Color.WHITE else 0xFFE0E4EF.toInt(),true).apply { gravity=Gravity.CENTER })
-   stack.addView(label(name.lowercase(),9f,if(selected) 0xFFF2F4FF.toInt() else 0xFF9EA8BD.toInt(),selected).apply { gravity=Gravity.CENTER })
+   stack.addView(label(dayDateNumber(d).toString(),15f,if(selected) Color.WHITE else 0xFFE0E4EF.toInt(),true).apply{includeFontPadding=true}.apply { gravity=Gravity.CENTER })
+   stack.addView(label(name.lowercase(),9f,if(selected) 0xFFF2F4FF.toInt() else 0xFF9EA8BD.toInt(),selected).apply { gravity=Gravity.CENTER;includeFontPadding=true })
    if(winterTheme) circle.foreground=android.graphics.drawable.LayerDrawable(arrayOf(
     android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),null,null),
     WinterSnowCapDrawable(resources.displayMetrics.density,50f)
    ))
    circle.addView(stack,FrameLayout.LayoutParams(-1,-1))
-   dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(3)})
+   dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(54),1f).apply{marginEnd=dp(3)})
    if(selected && appAnimations) {
     circle.scaleX=0.72f;circle.scaleY=0.72f;circle.alpha=0.55f
     circle.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(25L)
