@@ -29,6 +29,8 @@ class MainActivity:Activity() {
  private lateinit var info:TextView
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
  private var appAccent=0xFF9B83FF.toInt()
+ private var appMaterialYou=false
+ private var editingWidgetId:Int?=null
  private var appGlassOpacity=42
  private var appGlassEnabled=true
  private var appBackground=0
@@ -127,6 +129,7 @@ class MainActivity:Activity() {
  private fun loadAppAppearance() {
   val p=getSharedPreferences("school_app_appearance",MODE_PRIVATE)
   appAccent=p.getInt("accent",0xFF9B83FF.toInt())
+  appMaterialYou=p.getBoolean("material_you",false)
   appGlassOpacity=p.getInt("glass",42).coerceIn(15,85)
   appGlassEnabled=p.getBoolean("app_glass_enabled",true)
   appBackground=p.getInt("background",0).coerceIn(0,2)
@@ -137,7 +140,14 @@ class MainActivity:Activity() {
   winterTheme=p.getBoolean("winter_theme",true)
   winterSnowfallEnabled=p.getBoolean("winter_snowfall",true)
  }
- private fun uiAccent()=if(winterTheme) 0xFF8DE8F4.toInt() else appAccent
+ private fun systemMaterialAccent():Int {
+  if(Build.VERSION.SDK_INT>=31) {
+   val id=resources.getIdentifier("system_accent1_500","color","android")
+   if(id!=0) return try { resources.getColor(id,theme) } catch(_:Exception) { appAccent }
+  }
+  return appAccent
+ }
+ private fun uiAccent()=if(winterTheme) 0xFF8DE8F4.toInt() else if(appMaterialYou) systemMaterialAccent() else appAccent
  private fun updateSystemBars() {
   val systemColor=if(winterTheme) 0xFF061523.toInt() else 0xFF101525.toInt()
   window.statusBarColor=systemColor
@@ -879,8 +889,8 @@ class MainActivity:Activity() {
     } ?: throw IllegalStateException("Галерея не передала изображение")
     if(!imageFile.exists() || imageFile.length()==0L) throw IllegalStateException("Файл фото пустой")
     val savedUri=android.net.Uri.fromFile(imageFile).toString()
-    getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit()
-     .putString("widget_background_uri",savedUri).commit()
+    (if(editingWidgetId!=null) getSharedPreferences("school_widget_instance_$editingWidgetId",MODE_PRIVATE) else getSharedPreferences("school_widget_prefs",MODE_PRIVATE)).edit()
+     .putString("widget_background_uri",savedUri).putBoolean("instance_configured",editingWidgetId!=null).commit()
     WidgetDebugLog.log(this,"Фото скопировано: exists=${imageFile.exists()}, bytes=${imageFile.length()}, uriScheme=file")
     ScheduleWidget.updateAll(this)
     WidgetDebugLog.log(this,"Запрошено обновление всех виджетов после выбора фото")
@@ -1051,8 +1061,38 @@ class MainActivity:Activity() {
   }.show()
  }
 
- private fun showWidgetSettings() {
-  val prefs=getSharedPreferences("school_widget_prefs", MODE_PRIVATE)
+ private fun showWidgetSettings(widgetId:Int?=null) {
+  val manager=AppWidgetManager.getInstance(this)
+  val installedIds=manager.getAppWidgetIds(ComponentName(this,ScheduleWidget::class.java))
+  if(widgetId==null && installedIds.size>1) {
+   val choices=arrayOf("Общие настройки по умолчанию")+installedIds.map{"Отдельный виджет #$it"}
+   AlertDialog.Builder(this).setTitle("Что настраиваем?").setItems(choices){_,which->
+    if(which==0) showWidgetSettings(-1) else showWidgetSettings(installedIds[which-1])
+   }.setNegativeButton("Отмена",null).show()
+   return
+  }
+  val targetId=when {
+   widgetId==-1 -> null
+   widgetId!=null -> widgetId
+   installedIds.size==1 -> installedIds[0]
+   else -> null
+  }
+  editingWidgetId=targetId
+  val globalPrefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
+  val prefs=if(targetId==null) globalPrefs else getSharedPreferences("school_widget_instance_$targetId",MODE_PRIVATE).also{instance->
+   if(!instance.getBoolean("instance_configured",false)) {
+    val editor=instance.edit()
+    globalPrefs.all.forEach{(key,value)->when(value){
+     is String->editor.putString(key,value)
+     is Boolean->editor.putBoolean(key,value)
+     is Int->editor.putInt(key,value)
+     is Long->editor.putLong(key,value)
+     is Float->editor.putFloat(key,value)
+     is Set<*>->editor.putStringSet(key,value.filterIsInstance<String>().toSet())
+    }}
+    editor.putBoolean("instance_configured",true).apply()
+   }
+  }
   val names=arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
   val keys=arrayOf("amber","blue","purple","emerald","graphite")
   val colors=intArrayOf(0xFFD49A35.toInt(),0xFF3986D8.toInt(),0xFF8055D9.toInt(),0xFF269B78.toInt(),0xFF555565.toInt())
@@ -1118,6 +1158,16 @@ class MainActivity:Activity() {
   hexRow.addView(hex,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)});hexRow.addView(hexApply,LinearLayout.LayoutParams(-2,dp(46)))
   panel.addView(hexRow);refreshPreview()
   panel.addView(section("ЭФФЕКТ ФОНА"))
+  val widgetOpacityValue=label("Прозрачность цвета: ${prefs.getInt("widget_opacity",85).coerceIn(30,100)}%",11f,0xFFB8B8C8.toInt())
+  val widgetOpacity=SeekBar(this).apply{
+   max=70;progress=prefs.getInt("widget_opacity",85).coerceIn(30,100)-30
+   setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+    override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){widgetOpacityValue.text="Прозрачность цвета: ${progress+30}%"}
+    override fun onStartTrackingTouch(seekBar:SeekBar?){}
+    override fun onStopTrackingTouch(seekBar:SeekBar?){}
+   })
+  }
+  panel.addView(widgetOpacityValue);panel.addView(widgetOpacity,LinearLayout.LayoutParams(-1,dp(34)))
   val glassRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(8),dp(8));rounded(this,0xFF1D1D28.toInt(),14f)}
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
   val glass=Switch(this).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
@@ -1164,7 +1214,7 @@ class MainActivity:Activity() {
    keepDialogButtonsInline(dialog,true)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление виджета?").setMessage("Цвет, прозрачность, размер текста и элементы вернутся к исходным значениям. Расписание не изменится.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").apply()
+     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").apply()
      dialog.dismiss();ScheduleWidget.updateAll(this);Toast.makeText(this,"Оформление виджета сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -1172,7 +1222,7 @@ class MainActivity:Activity() {
    val editor=prefs.edit()
    editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
    if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
-   editor.putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
+   editor.putBoolean("instance_configured",targetId!=null).putInt("widget_opacity",widgetOpacity.progress+30).putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
     .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putInt("widget_background_dim",photoOpacity.progress).putString("widget_style",when(widgetStyleGroup.checkedRadioButtonId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}).apply()
    ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
   }}
@@ -1199,6 +1249,15 @@ class MainActivity:Activity() {
   preview.addView(label("Предпросмотр стекла",18f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   preview.addView(label("Полупрозрачные карточки и мягкие блики",12f,0xFFD4D7E5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   panel.addView(heading("ПРЕДПРОСМОТР"));panel.addView(preview)
+  panel.addView(heading("MATERIAL YOU · ANDROID 12+"))
+  val materialYouSwitch=Switch(this).apply{
+   text="Использовать системные цвета телефона"
+   setTextColor(Color.WHITE)
+   isChecked=appMaterialYou
+  }
+  materialYouSwitch.setOnCheckedChangeListener { _, checked -> appMaterialYou=checked;refreshPreview() }
+  panel.addView(materialYouSwitch)
+  panel.addView(label("Акцент приложения будет подстраиваться под цветовую палитру Android. На старых версиях Android останется выбранный цвет.",11f,0xFFB7C0D3.toInt()))
   panel.addView(heading("АКЦЕНТНЫЙ ЦВЕТ"))
   val wheel=ColorWheelView(this,appAccent)
   val colors=intArrayOf(0xFF9B83FF.toInt(),0xFF53B7E8.toInt(),0xFF52C7A5.toInt(),0xFFFFB45E.toInt(),0xFFFF7896.toInt(),0xFFE6EAF5.toInt())
@@ -1263,8 +1322,8 @@ class MainActivity:Activity() {
    keepDialogButtonsInline(dialog,true)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=true;winterSnowfallEnabled=true
-     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).apply()
+     appAccent=0xFF9B83FF.toInt();appMaterialYou=false;appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=true;winterSnowfallEnabled=true
+     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).putBoolean("material_you",appMaterialYou).apply()
      dialog.dismiss();updateSystemBars();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -1274,6 +1333,7 @@ class MainActivity:Activity() {
    appCompact=compactSwitch.isChecked
    appGlassEnabled=appGlassSwitch.isChecked
    appAnimations=animationsSwitch.isChecked
+   appMaterialYou=materialYouSwitch.isChecked
    winterTheme=winterSwitch.isChecked
    winterSnowfallEnabled=snowfallSwitch.isChecked
    getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).apply()

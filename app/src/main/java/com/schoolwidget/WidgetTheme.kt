@@ -27,8 +27,10 @@ object WidgetTheme {
         "winter" to intArrayOf(R.drawable.widget_winter_bg_glass, R.drawable.widget_winter_panel_glass, R.drawable.widget_winter_icon_glass, R.drawable.widget_winter_bg_flat, R.drawable.widget_winter_panel_flat, R.drawable.widget_winter_icon_flat)
     )
 
-    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false, winterStyle: Boolean = false, compactStyle: Boolean = false) {
-        val prefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
+    fun apply(context: Context, views: RemoteViews, focusStyle: Boolean = false, winterStyle: Boolean = false, compactStyle: Boolean = false, widgetId: Int = -1) {
+        val globalPrefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
+        val instancePrefs = if(widgetId>=0) context.getSharedPreferences("school_widget_instance_$widgetId", Context.MODE_PRIVATE) else globalPrefs
+        val prefs = if(instancePrefs.getBoolean("instance_configured",false)) instancePrefs else globalPrefs
         val key = if (winterStyle) "winter" else (prefs.getString("widget_theme", "amber") ?: "amber")
         val glass = prefs.getBoolean("widget_glass", true)
         val resources = if (focusStyle) {
@@ -74,9 +76,10 @@ object WidgetTheme {
 
         if (key == "custom") {
             val color = prefs.getInt("widget_custom_color_value", Color.rgb(124, 77, 255))
-            val alpha = if (focusStyle) { if (glass) 226 else 255 } else { if (glass) 150 else 255 }
-            val panelAlpha = if (focusStyle) { if (glass) 166 else 226 } else { if (glass) 105 else 220 }
-            val iconAlpha = if (focusStyle) { if (glass) 164 else 235 } else { if (glass) 125 else 235 }
+            val opacity = prefs.getInt("widget_opacity",85).coerceIn(30,100) / 100f
+            val alpha = ((if (focusStyle) { if (glass) 226 else 255 } else { if (glass) 150 else 255 }) * opacity).toInt()
+            val panelAlpha = ((if (focusStyle) { if (glass) 166 else 226 } else { if (glass) 105 else 220 }) * opacity).toInt()
+            val iconAlpha = ((if (focusStyle) { if (glass) 164 else 235 } else { if (glass) 125 else 235 }) * opacity).toInt()
             val rootTint = ColorStateList.valueOf(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)))
             val panelTint = ColorStateList.valueOf(Color.argb(panelAlpha, Color.red(color), Color.green(color), Color.blue(color)))
             val iconTint = ColorStateList.valueOf(Color.argb(iconAlpha, Color.red(color), Color.green(color), Color.blue(color)))
