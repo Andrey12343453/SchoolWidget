@@ -471,6 +471,7 @@ class MainActivity:Activity() {
   lessonProgressBar?.progress=progress
   val morningMinutes=getSharedPreferences("school_commute_prefs",MODE_PRIVATE).getString("morning_minutes","")?.toIntOrNull()?.coerceIn(0,300) ?: 0
   morningTimerView?.text=when{
+   first==null && data[day].orEmpty().any{weekMatches(it) && it.status=="cancelled"} -> "❌  Сегодня все уроки отменены"
    first==null -> "☀  Утренний таймер · добавь время первого урока"
    current<timeToMinutes(first.start) -> {
     val lessonStart=timeToMinutes(first.start)
