@@ -99,6 +99,25 @@ class MainActivity:Activity() {
    .show()
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun keepDialogButtonsInline(dialog:AlertDialog,includeNeutral:Boolean=false) {
+  val positive=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+  val negative=dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+  val neutral=dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+  val parent=positive.parent as? android.widget.LinearLayout ?: return
+  parent.orientation=android.widget.LinearLayout.HORIZONTAL
+  val buttons=if(includeNeutral) listOf(neutral,negative,positive) else listOf(negative,positive)
+  buttons.filter { it.visibility==android.view.View.VISIBLE }.forEach { button ->
+   button.minWidth=0
+   button.textSize=11f
+   val params=button.layoutParams as? android.widget.LinearLayout.LayoutParams
+   if(params!=null) {
+    params.width=0
+    params.weight=1f
+    params.height=dp(48)
+    button.layoutParams=params
+   }
+  }
+ }
  private fun loadAppAppearance() {
   val p=getSharedPreferences("school_app_appearance",MODE_PRIVATE)
   appAccent=p.getInt("accent",0xFF9B83FF.toInt())
@@ -194,6 +213,13 @@ class MainActivity:Activity() {
   }
   shell.addView(snowfallView,FrameLayout.LayoutParams(-1,-1))
   setContentView(shell)
+  shell.setOnApplyWindowInsetsListener { _, insets ->
+   val topInset=if(Build.VERSION.SDK_INT>=30) insets.getInsets(android.view.WindowInsets.Type.systemBars()).top else insets.systemWindowInsetTop
+   val bottomInset=if(Build.VERSION.SDK_INT>=30) insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom else insets.systemWindowInsetBottom
+   root.setPadding(dp(16),dp(12)+topInset,dp(16),dp(12)+bottomInset)
+   insets
+  }
+  shell.requestApplyInsets()
   showTab(currentTab)
  }
  private fun showTab(tab:Int) {
@@ -236,7 +262,7 @@ class MainActivity:Activity() {
    page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f
   }
   bottomBar.removeAllViews()
-  val items=listOf("Расписание" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
+  val items=listOf("Уроки" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
   items.forEachIndexed { index,item ->
    val active=index==currentTab
    val nav=LinearLayout(this).apply {
@@ -500,13 +526,26 @@ class MainActivity:Activity() {
   val sample=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL
    setPadding(dp(17),dp(16),dp(17),dp(16))
-   background=glassBackground(appAccent,21f)
+   background=glassBackground(if(winterTheme) 0x6647B9D2 else 0x552B2B66,21f)
    elevation=dp(10).toFloat()
   }
   sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
-  sample.addView(label("Твоё расписание",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
-  sample.addView(label("Пока нет добавленных занятий",13f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
-  sample.addView(label("Добавь уроки — они появятся здесь",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  sample.addView(label("Твоё расписание · ${days.getOrElse(selectedDay-1){ "сегодня" }}",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  val previewLessons=data[selectedDay].orEmpty()
+  if(previewLessons.isEmpty()) {
+   sample.addView(label("На этот день пока нет занятий",13f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+   sample.addView(label("Выбери другой день или добавь уроки",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
+  } else {
+   previewLessons.take(5).forEachIndexed { index, lesson ->
+    val details=buildString {
+     append(lesson.subject)
+     if(lesson.start.isNotBlank() || lesson.end.isNotBlank()) append("  ·  ").append(lesson.start).append("–").append(lesson.end)
+     if(lesson.cabinet.isNotBlank()) append("  ·  каб. ").append(lesson.cabinet)
+    }
+    sample.addView(label("${index+1}. $details",12f,0xFFF0F1FA.toInt(),index==0),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(if(index==0)8 else 5)})
+   }
+   if(previewLessons.size>5) sample.addView(label("И ещё ${previewLessons.size-5} занятий…",10f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  }
   preview.addView(sample,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   val addToHome=glassButton("＋  Добавить на рабочий экран",true).apply{setOnClickListener{addWidgetToHomeScreen()}}
@@ -569,6 +608,29 @@ class MainActivity:Activity() {
   val busRide=field("ПОЕЗДКА НА АВТОБУСЕ, МИН","bus_ride_minutes","Например, 18")
   val busFinalWalk=field("ОТ ОСТАНОВКИ ДО ДОМА, МИН","bus_final_walk_minutes","Например, 4")
   val otherMinutes=field("ВРЕМЯ В ПУТИ НА ДРУГОМ ТРАНСПОРТЕ, МИН","other_minutes","Например, 12")
+  fun showField(input:EditText,visible:Boolean) {
+   (input.parent as? android.view.View)?.visibility=if(visible) android.view.View.VISIBLE else android.view.View.GONE
+  }
+  fun updateTransportFields(mode:String) {
+   val walking=mode=="Пешком"
+   val bus=mode=="Автобус"
+   showField(toSchool,bus)
+   showField(toHome,bus)
+   showField(busNumber,bus)
+   showField(walkHome,walking)
+   showField(busWalk,bus)
+   showField(busWait,bus)
+   showField(busRide,bus)
+   showField(busFinalWalk,bus)
+   showField(otherMinutes,mode=="Другой транспорт")
+  }
+  transport.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) {
+    updateTransportFields(transportOptions.getOrElse(position){"Пешком"})
+   }
+  }
+  updateTransportFields(transport.selectedItem?.toString() ?: "Пешком")
   val auto=Switch(this).apply{
    text="Автоматически показывать дорогу после последнего урока"
    setTextColor(Color.WHITE)
@@ -1060,6 +1122,7 @@ class MainActivity:Activity() {
   val scroll=ScrollView(this).apply{isFillViewport=false;addView(panel)}
   val dialog=AlertDialog.Builder(this).setTitle("Настройка виджета").setView(scroll).setNeutralButton("По умолчанию",null).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create()
   dialog.setOnShowListener{
+   keepDialogButtonsInline(dialog,true)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление виджета?").setMessage("Цвет, прозрачность, размер текста и элементы вернутся к исходным значениям. Расписание не изменится.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
      prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").apply()
@@ -1158,6 +1221,7 @@ class MainActivity:Activity() {
   val scroll=ScrollView(this).apply{addView(panel)}
   val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNeutralButton("По умолчанию",null).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
   dialog.setOnShowListener{
+   keepDialogButtonsInline(dialog,true)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
      appAccent=0xFF9B83FF.toInt();appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=true;winterSnowfallEnabled=true
