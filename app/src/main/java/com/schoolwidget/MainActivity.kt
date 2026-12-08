@@ -45,6 +45,7 @@ class MainActivity:Activity() {
  private var liquidBackdropView:LiquidBackdropView?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
+ private var selectedWeekType="numerator"
  private var currentTab=0
  private var morningTimerView:TextView?=null
  private var lessonProgressBar:ProgressBar?=null
@@ -52,7 +53,21 @@ class MainActivity:Activity() {
  private val morningTimerTick=object:Runnable { override fun run(){ updateMorningTimer(); morningTimerHandler.postDelayed(this,1000L) } }
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
- override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); collegeMode=getSharedPreferences("school_study_mode",MODE_PRIVATE).getBoolean("college_mode",false); data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); updateSystemBars(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
+ override fun onCreate(savedInstanceState:Bundle?) {
+  super.onCreate(savedInstanceState)
+  val studyPrefs=getSharedPreferences("school_study_mode",MODE_PRIVATE)
+  collegeMode=studyPrefs.getBoolean("college_mode",false)
+  selectedWeekType=studyPrefs.getString("week_type","numerator")?.takeIf{it=="numerator"||it=="denominator"} ?: "numerator"
+  data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
+  selectedDay=todayIndex()
+  loadAppAppearance()
+  restoreLegacyWidgetGlassOnce()
+  updateSystemBars()
+  buildUi()
+  render()
+  requestClockPermissionIfNeeded()
+  SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() }
+ }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
@@ -365,10 +380,46 @@ class MainActivity:Activity() {
   val day=Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
   return if(day==Calendar.SUNDAY) 7 else day-1
  }
+ private fun weekMatches(lesson:Lesson):Boolean =
+  lesson.weekType=="all" || lesson.weekType==selectedWeekType
+
+ private fun lessonsForDay(day:Int, includeCancelled:Boolean=true):List<Lesson> =
+  data[day].orEmpty().filter { weekMatches(it) && (includeCancelled || it.status!="cancelled") }
+
+ private fun buildWeekTypeSelector():android.view.View {
+  val row=LinearLayout(this).apply {
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER
+   background=glassBackground(0x22FFFFFF,15f)
+   setPadding(dp(4),dp(4),dp(4),dp(4))
+  }
+  val options=listOf("Все" to "all","Числитель" to "numerator","Знаменатель" to "denominator")
+  options.forEach { (caption,key) ->
+   val active=if(key=="all") selectedWeekType=="all" else selectedWeekType==key
+   val button=TextView(this).apply {
+    text=caption;gravity=Gravity.CENTER;maxLines=1;textSize=11f;setTextColor(Color.WHITE)
+    background=if(active) glassBackground(uiAccent(),12f) else null
+    setPadding(dp(5),dp(8),dp(5),dp(8));isClickable=true;isFocusable=true
+    setOnClickListener {
+     if(selectedWeekType!=key) {
+      selectedWeekType=key
+      getSharedPreferences("school_study_mode",MODE_PRIVATE).edit().putString("week_type",key).apply()
+      LessonStartReminderScheduler.refresh(this@MainActivity)
+      LessonEndReminderScheduler.refresh(this@MainActivity)
+      ScheduleWidget.updateAll(this@MainActivity)
+      showTab(currentTab)
+     }
+    }
+   }
+   row.addView(button,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(2);marginEnd=dp(2)})
+  }
+  return row
+ }
+
  private fun buildTodayCenterCard():android.view.View {
   val now=Calendar.getInstance()
   val day=todayIndex()
-  val lessons=data[day].orEmpty()
+  val lessons=lessonsForDay(day,false)
   val currentMinutes=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
   val nextLesson=lessons.firstOrNull { lesson ->
    if(lesson.start.isBlank()) false else {
@@ -407,7 +458,7 @@ class MainActivity:Activity() {
  private fun updateMorningTimer(){
   val now=Calendar.getInstance()
   val day=todayIndex()
-  val lessons=data[day].orEmpty().filter{valid(it.start)&&valid(it.end)}.sortedBy{it.start}
+  val lessons=lessonsForDay(day,false).filter{valid(it.start)&&valid(it.end)}.sortedBy{it.start}
   val current=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
   val first=lessons.firstOrNull()
   val active=lessons.firstOrNull{current>=timeToMinutes(it.start)&&current<timeToMinutes(it.end)}
@@ -476,7 +527,8 @@ class MainActivity:Activity() {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   page.addView(pageHeader(if(collegeMode) "COLLEGE WIDGET  •  ПЛАН НА НЕДЕЛЮ" else "SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ",if(collegeMode) "Расписание колледжа" else "Моё расписание",if(collegeMode) "Отдельное расписание на каждую неделю" else "Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
-  page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+  page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+  page.addView(buildWeekTypeSelector(),LinearLayout.LayoutParams(-1,dp(40)).apply{bottomMargin=dp(8)})
   // Planner shortcut removed to keep the schedule page compact.
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
   page.addView(dayBar)
@@ -535,9 +587,10 @@ class MainActivity:Activity() {
   val scroll=ScrollView(this).apply{clipToPadding=false}
   val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   val names=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
-  val counts=(1..7).map{data[it].orEmpty().size}
+  val weekLessons=(1..7).associateWith{day->lessonsForDay(day,false)}
+  val counts=(1..7).map{weekLessons[it].orEmpty().size}
   val total=counts.sum()
-  val totalMinutes=(1..7).sumOf{day->data[day].orEmpty().sumOf{lesson->
+  val totalMinutes=(1..7).sumOf{day->weekLessons[day].orEmpty().sumOf{lesson->
    if(lesson.start.isBlank() || lesson.end.isBlank()) 0 else {
     val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
     val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
@@ -600,7 +653,7 @@ class MainActivity:Activity() {
   }
   val previewSchedule=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
   val previewDay=todayIndex()
-  val previewLessons=previewSchedule[previewDay].orEmpty()
+  val previewLessons=previewSchedule[previewDay].orEmpty().filter{weekMatches(it)}
   sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
   sample.addView(label("Твоё расписание · ${days.getOrElse(previewDay-1){ "сегодня" }}",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   if(previewLessons.isEmpty()) {
@@ -844,8 +897,13 @@ class MainActivity:Activity() {
    }
   }
   list.removeAllViews()
-  val lessons=data[selectedDay]?:mutableListOf()
-  info.text=if(lessons.isEmpty())"ПОКА НЕТ ЗАНЯТИЙ НА ЭТОТ ДЕНЬ" else "ЗАНЯТИЯ · ${lessons.size}"
+  val rawLessons=data[selectedDay]?:mutableListOf()
+  val lessons=rawLessons.mapIndexed{index,lesson->index to lesson}.filter{weekMatches(it.second)}
+  info.text=when {
+   lessons.isNotEmpty()->"ЗАНЯТИЯ · ${lessons.size}"
+   rawLessons.isNotEmpty()->"НЕТ ЗАНЯТИЙ ДЛЯ ВЫБРАННОЙ НЕДЕЛИ"
+   else->"ПОКА НЕТ ЗАНЯТИЙ НА ЭТОТ ДЕНЬ"
+  }
   animateEntrance(info,0,220)
   if(lessons.isEmpty()){
    val empty=LinearLayout(this).apply{
@@ -856,12 +914,14 @@ class MainActivity:Activity() {
     if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,20f)
    }
    empty.addView(label("✦",28f,0xFFB8A9FF.toInt(),true).apply{gravity=Gravity.CENTER})
-   empty.addView(label("Свободный день",17f,Color.WHITE,true).apply{gravity=Gravity.CENTER})
-   empty.addView(label("Можно немного передохнуть",13f,0xFFB5B9C9.toInt()).apply{gravity=Gravity.CENTER})
+   empty.addView(label(if(rawLessons.isNotEmpty()) "На этой неделе свободно" else "Свободный день",17f,Color.WHITE,true).apply{gravity=Gravity.CENTER})
+   empty.addView(label(if(rawLessons.isNotEmpty()) "Переключи числитель / знаменатель или добавь занятия" else "Можно немного передохнуть",13f,0xFFB5B9C9.toInt()).apply{gravity=Gravity.CENTER})
    list.addView(empty,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
    animateEntrance(empty,0,300)
   }
-  lessons.forEachIndexed{idx,l->
+  lessons.forEachIndexed{idx,pair->
+   val originalIndex=pair.first
+   val l=pair.second
    val row=LinearLayout(this).apply{
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER_VERTICAL
@@ -875,13 +935,16 @@ class MainActivity:Activity() {
     append(l.subject)
     if(l.start.isNotBlank() && l.end.isNotBlank()) append("  ·  ${l.start}–${l.end}")
     else append("  ·  время не указано")
-    if(l.cabinet.isNotBlank()) append("  ·  каб. ${l.cabinet}")
+    if(l.status=="cancelled") append("  ·  ❌ ОТМЕНЁН")
+    else if(l.cabinet.isNotBlank()) append(if(l.status=="room_changed") "  ·  ↗ новый каб. ${l.cabinet}" else "  ·  каб. ${l.cabinet}")
+    if(l.weekType!="all") append(if(l.weekType=="numerator") "  ·  числитель" else "  ·  знаменатель")
+    if(l.statusNote.isNotBlank()) append("  ·  ${l.statusNote}")
    }
    row.addView(label(lessonText,14f,Color.WHITE,idx==0).apply {
     maxLines=1
     ellipsize=android.text.TextUtils.TruncateAt.END
    },LinearLayout.LayoutParams(0,-2,1f))
-   row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(idx)}
+   row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(originalIndex)}
    row.setOnTouchListener { view,event ->
     when(event.action) {
      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.988f).scaleY(0.988f).translationY(dp(1).toFloat()).setDuration(85).start()
@@ -891,7 +954,7 @@ class MainActivity:Activity() {
    }
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
     setPadding(dp(12),dp(8),dp(8),dp(8))
-    setOnClickListener{data[selectedDay]?.removeAt(idx);persist();render()}
+    setOnClickListener{data[selectedDay]?.removeAt(originalIndex);persist();render()}
    }
    row.addView(del)
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
