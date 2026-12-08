@@ -57,7 +57,7 @@ class MainActivity:Activity() {
   super.onCreate(savedInstanceState)
   val studyPrefs=getSharedPreferences("school_study_mode",MODE_PRIVATE)
   collegeMode=studyPrefs.getBoolean("college_mode",false)
-  selectedWeekType=studyPrefs.getString("week_type","numerator")?.takeIf{it=="numerator"||it=="denominator"} ?: "numerator"
+  selectedWeekType=studyPrefs.getString("week_type","numerator")?.takeIf{it=="all"||it=="numerator"||it=="denominator"} ?: "numerator"
   data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
   selectedDay=todayIndex()
   loadAppAppearance()
@@ -381,7 +381,7 @@ class MainActivity:Activity() {
   return if(day==Calendar.SUNDAY) 7 else day-1
  }
  private fun weekMatches(lesson:Lesson):Boolean =
-  lesson.weekType=="all" || lesson.weekType==selectedWeekType
+  selectedWeekType=="all" || lesson.weekType=="all" || lesson.weekType==selectedWeekType
 
  private fun lessonsForDay(day:Int, includeCancelled:Boolean=true):List<Lesson> =
   data[day].orEmpty().filter { weekMatches(it) && (includeCancelled || it.status!="cancelled") }
@@ -420,6 +420,7 @@ class MainActivity:Activity() {
   val now=Calendar.getInstance()
   val day=todayIndex()
   val lessons=lessonsForDay(day,false)
+  val cancelledCount=data[day].orEmpty().count{weekMatches(it) && it.status=="cancelled"}
   val currentMinutes=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
   val nextLesson=lessons.firstOrNull { lesson ->
    if(lesson.start.isBlank()) false else {
@@ -439,6 +440,7 @@ class MainActivity:Activity() {
   card.addView(label("ТВОЙ ШКОЛЬНЫЙ ДЕНЬ",10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
   card.addView(label(date,17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   val status=when {
+   lessons.isEmpty() && cancelledCount>0 -> "Сегодня все уроки отменены"
    lessons.isEmpty() -> "Сегодня занятий нет — свободный день"
    nextLesson!=null -> "Следующий урок: ${nextLesson.subject} · ${nextLesson.start}"
    else -> "На сегодня все уроки завершены"
@@ -664,7 +666,9 @@ class MainActivity:Activity() {
     val details=buildString {
      append(lesson.subject)
      if(lesson.start.isNotBlank() || lesson.end.isNotBlank()) append("  ·  ").append(lesson.start).append("–").append(lesson.end)
-     if(lesson.cabinet.isNotBlank()) append("  ·  каб. ").append(lesson.cabinet)
+     if(lesson.status=="cancelled") append("  ·  ❌ ОТМЕНЁН")
+     else if(lesson.cabinet.isNotBlank()) append(if(lesson.status=="room_changed") "  ·  ↗ новый каб. " else "  ·  каб. ").append(lesson.cabinet)
+     if(lesson.statusNote.isNotBlank()) append("  ·  ").append(lesson.statusNote)
     }
     sample.addView(label("${index+1}. $details",12f,0xFFF0F1FA.toInt(),index==0),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(if(index==0)8 else 5)})
    }
@@ -1191,7 +1195,7 @@ class MainActivity:Activity() {
     val created=Lesson(n,s,e,room,listOf("all","numerator","denominator")[week.selectedItemPosition],
      listOf("normal","cancelled","room_changed")[status.selectedItemPosition],note.text.toString().trim())
     data.getOrPut(selectedDay){mutableListOf()}.add(created)
-    data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start})
+    data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList()
     persist();render();dialog.dismiss()
    }
   }

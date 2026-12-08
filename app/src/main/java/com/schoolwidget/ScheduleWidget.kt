@@ -112,7 +112,7 @@ class ScheduleWidget : AppWidgetProvider() {
             val activeWeekType = context.getSharedPreferences("school_study_mode", Context.MODE_PRIVATE)
                 .getString("week_type", "numerator")?.takeIf { it in setOf("all", "numerator", "denominator") } ?: "numerator"
             val allLessons = schedule[scheduleDay].orEmpty().filter {
-                it.weekType == "all" || it.weekType == activeWeekType
+                activeWeekType == "all" || it.weekType == "all" || it.weekType == activeWeekType
             }
             val lessons = allLessons.filter {
                 it.status != "cancelled" && it.start.isNotBlank() && it.end.isNotBlank()
@@ -367,6 +367,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_homework_title,if(subject.isBlank()) taskTitle else "$subject · $taskTitle")
                     val toggle=Intent(context,HomeworkWidgetReceiver::class.java).apply {
                         action="com.schoolwidget.ACTION_TOGGLE_HOMEWORK"
+                        data=android.net.Uri.parse("schoolwidget://homework-widget/$id/$taskId")
                         putExtra("task_id",taskId)
                     }
                     val togglePending=PendingIntent.getBroadcast(
@@ -484,7 +485,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), titleStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     result.setSpan(ForegroundColorSpan(Color.rgb(255, 142, 155)), titleStart, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     if (lesson.statusNote.isNotBlank()) result.append(" · ${lesson.statusNote}")
-                    continue
+                    return@forEachIndexed
                 }
                 result.append(iconFor(lesson.subject))
                 result.append(" ")

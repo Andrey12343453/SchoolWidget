@@ -67,7 +67,7 @@ object LessonStartReminderScheduler {
             val activeWeekType=context.getSharedPreferences("school_study_mode",Context.MODE_PRIVATE)
                 .getString("week_type","numerator") ?: "numerator"
             schedule[day].orEmpty().forEachIndexed { index, lesson ->
-                if (lesson.status=="cancelled" || (lesson.weekType!="all" && lesson.weekType!=activeWeekType)) return@forEachIndexed
+                if (lesson.status=="cancelled" || (activeWeekType!="all" && lesson.weekType!="all" && lesson.weekType!=activeWeekType)) return@forEachIndexed
                 if (lesson.start.isBlank()) return@forEachIndexed
                 val parts = lesson.start.split(":")
                 if (parts.size != 2) return@forEachIndexed
