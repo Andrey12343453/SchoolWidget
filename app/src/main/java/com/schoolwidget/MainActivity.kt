@@ -114,14 +114,22 @@ class MainActivity:Activity() {
   val parent=positive.parent as? android.widget.LinearLayout ?: return
   parent.orientation=android.widget.LinearLayout.HORIZONTAL
   val buttons=if(includeNeutral) listOf(neutral,negative,positive) else listOf(negative,positive)
+  parent.gravity=Gravity.CENTER
+  parent.setPadding(dp(4),0,dp(4),0)
   buttons.filter { it.visibility==android.view.View.VISIBLE }.forEach { button ->
    button.minWidth=0
-   button.textSize=11f
+   button.maxLines=1
+   button.ellipsize=android.text.TextUtils.TruncateAt.END
+   button.isAllCaps=false
+   button.textSize=10.5f
+   button.setPadding(dp(2),dp(4),dp(2),dp(4))
    val params=button.layoutParams as? android.widget.LinearLayout.LayoutParams
    if(params!=null) {
     params.width=0
     params.weight=1f
     params.height=dp(48)
+    params.marginStart=dp(2)
+    params.marginEnd=dp(2)
     button.layoutParams=params
    }
   }
@@ -230,9 +238,13 @@ class MainActivity:Activity() {
   shell.addView(snowfallView,FrameLayout.LayoutParams(-1,-1))
   setContentView(shell)
   shell.setOnApplyWindowInsetsListener { _, insets ->
-   val topInset=if(Build.VERSION.SDK_INT>=30) insets.getInsets(android.view.WindowInsets.Type.systemBars()).top else insets.systemWindowInsetTop
-   val bottomInset=if(Build.VERSION.SDK_INT>=30) insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom else insets.systemWindowInsetBottom
-   root.setPadding(dp(16),dp(12)+topInset,dp(16),dp(12)+bottomInset)
+   val safe = if(Build.VERSION.SDK_INT>=30) insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()) else null
+   val cutout = if(Build.VERSION.SDK_INT>=28) insets.displayCutout else null
+   val leftInset = safe?.left ?: maxOf(insets.systemWindowInsetLeft, cutout?.safeInsetLeft ?: 0)
+   val topInset = safe?.top ?: maxOf(insets.systemWindowInsetTop, cutout?.safeInsetTop ?: 0)
+   val rightInset = safe?.right ?: maxOf(insets.systemWindowInsetRight, cutout?.safeInsetRight ?: 0)
+   val bottomInset = safe?.bottom ?: maxOf(insets.systemWindowInsetBottom, cutout?.safeInsetBottom ?: 0)
+   root.setPadding(dp(16)+leftInset,dp(12)+topInset,dp(16)+rightInset,dp(12)+bottomInset)
    insets
   }
   shell.requestApplyInsets()
@@ -401,11 +413,19 @@ class MainActivity:Activity() {
   val active=lessons.firstOrNull{current>=timeToMinutes(it.start)&&current<timeToMinutes(it.end)}
   val progress=active?.let{val start=timeToMinutes(it.start);val end=timeToMinutes(it.end);(((current-start).toFloat()/(end-start).coerceAtLeast(1))*100f).toInt().coerceIn(0,100)} ?: 0
   lessonProgressBar?.progress=progress
+  val morningMinutes=getSharedPreferences("school_commute_prefs",MODE_PRIVATE).getString("morning_minutes","")?.toIntOrNull()?.coerceIn(0,300) ?: 0
   morningTimerView?.text=when{
    first==null -> "☀  Утренний таймер · добавь время первого урока"
    current<timeToMinutes(first.start) -> {
-    val secondsLeft=(timeToMinutes(first.start)-current)*60-now.get(Calendar.SECOND)
-    "☀  До первого урока  %02d:%02d:%02d".format(Locale.US,secondsLeft/3600,(secondsLeft%3600)/60,secondsLeft%60)
+    val lessonStart=timeToMinutes(first.start)
+    val leaveAt=(lessonStart-morningMinutes).coerceAtLeast(0)
+    val secondsToLesson=(lessonStart-current)*60-now.get(Calendar.SECOND)
+    val timeLeft="%02d:%02d:%02d".format(Locale.US,secondsToLesson/3600,(secondsToLesson%3600)/60,secondsToLesson%60)
+    if(morningMinutes>0) {
+     val leaveText="%02d:%02d".format(Locale.US,leaveAt/60,leaveAt%60)
+     if(current<leaveAt) "☀  Выйти из дома до $leaveText · через %02d:%02d".format(Locale.US,(leaveAt-current)/60,(leaveAt-current)%60)
+     else "☀  Пора выходить · до урока $timeLeft"
+    } else "☀  До первого урока  $timeLeft"
    }
    active!=null -> "✦  Сейчас идёт: ${active.subject}"
    else -> "☀  Учебный день уже начался"
@@ -579,8 +599,10 @@ class MainActivity:Activity() {
    elevation=dp(10).toFloat()
   }
   sample.addView(label("●  SCHOOL WIDGET",10f,Color.WHITE,true))
-  sample.addView(label("Твоё расписание · ${days.getOrElse(selectedDay-1){ "сегодня" }}",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
-  val previewLessons=data[selectedDay].orEmpty()
+  sample.addView(label("Твоё расписание · ${days.getOrElse(previewDay-1){ "сегодня" }}",17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  val previewSchedule=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
+  val previewDay=todayIndex()
+  val previewLessons=previewSchedule[previewDay].orEmpty()
   if(previewLessons.isEmpty()) {
    sample.addView(label("На этот день пока нет занятий",13f,0xFFE9E9F5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
    sample.addView(label("Выбери другой день или добавь уроки",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
@@ -650,6 +672,7 @@ class MainActivity:Activity() {
    background=glassBackground(0x33FFFFFF,14f)
   }
   content.addView(transport,LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(12)})
+  val morningMinutes=field("ВРЕМЯ ДО ШКОЛЫ УТРОМ, МИН","morning_minutes","Например, 25")
   val busNumber=field("НОМЕР АВТОБУСА (НЕОБЯЗАТЕЛЬНО)","bus_number","Например, 12 — можно оставить пустым")
   val walkHome=field("СКОЛЬКО МИНУТ ИДТИ ДОМОЙ ПЕШКОМ","walk_home_minutes","Например, 15")
   val busWalk=field("ПЕШКОМ ДО ОСТАНОВКИ, МИН","bus_walk_minutes","Например, 5")
@@ -697,6 +720,7 @@ class MainActivity:Activity() {
      .putString("stop_to_school",toSchool.text.toString().trim())
      .putString("stop_to_home",toHome.text.toString().trim())
      .putString("travel_mode",transport.selectedItem?.toString() ?: "Пешком")
+     .putString("morning_minutes",morningMinutes.text.toString().trim())
      .putString("bus_number",busNumber.text.toString().trim())
      .putString("walk_home_minutes",walkHome.text.toString().trim())
      .putString("bus_walk_minutes",busWalk.text.toString().trim())
@@ -886,14 +910,16 @@ class MainActivity:Activity() {
     // Copy the selected image into app-private storage. Gallery providers may
     // grant only temporary access, so keeping their URI breaks widget refreshes.
     WidgetDebugLog.log(this,"Выбрано фото: scheme=${uri.scheme}, mime=${contentResolver.getType(uri) ?: "unknown"}")
-    val imageFile=getFileStreamPath("widget_background_image")
+    val targetWidgetId=editingWidgetId
+    val imageName=targetWidgetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
+    val imageFile=getFileStreamPath(imageName)
     contentResolver.openInputStream(uri)?.use { input ->
-     openFileOutput("widget_background_image",MODE_PRIVATE).use { output -> input.copyTo(output) }
+     openFileOutput(imageName,MODE_PRIVATE).use { output -> input.copyTo(output) }
     } ?: throw IllegalStateException("Галерея не передала изображение")
     if(!imageFile.exists() || imageFile.length()==0L) throw IllegalStateException("Файл фото пустой")
     val savedUri=android.net.Uri.fromFile(imageFile).toString()
-    (if(editingWidgetId!=null) getSharedPreferences("school_widget_instance_$editingWidgetId",MODE_PRIVATE) else getSharedPreferences("school_widget_prefs",MODE_PRIVATE)).edit()
-     .putString("widget_background_uri",savedUri).putBoolean("instance_configured",editingWidgetId!=null).commit()
+    (if(targetWidgetId!=null) getSharedPreferences("school_widget_instance_$targetWidgetId",MODE_PRIVATE) else getSharedPreferences("school_widget_prefs",MODE_PRIVATE)).edit()
+     .putString("widget_background_uri",savedUri).putBoolean("instance_configured",targetWidgetId!=null).commit()
     WidgetDebugLog.log(this,"Фото скопировано: exists=${imageFile.exists()}, bytes=${imageFile.length()}, uriScheme=file")
     ScheduleWidget.updateAll(this)
     WidgetDebugLog.log(this,"Запрошено обновление всех виджетов после выбора фото")
@@ -1106,6 +1132,8 @@ class MainActivity:Activity() {
   var glassEnabled=prefs.getBoolean("widget_glass",true)
   var selectedTextSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
   var selectedWidgetStyle=prefs.getString("widget_style","classic") ?: "classic"
+  var opacityPreview=prefs.getInt("widget_opacity",85).coerceIn(0,100)
+  var radiusPreview=prefs.getInt("widget_corner_radius",22).coerceIn(0,40)
   fun rounded(view:android.view.View,color:Int,radius:Float=18f) {
    val d=android.graphics.drawable.GradientDrawable();d.setColor(color);d.cornerRadius=dp(radius.toInt()).toFloat();view.background=d
   }
@@ -1129,7 +1157,7 @@ class MainActivity:Activity() {
    })
   }
   panel.addView(widgetStyleGroup)
-  panel.addView(label("Выбор применится ко всем уже добавленным виджетам на главном экране.",11f,0xFFB8B8C8.toInt()))
+  panel.addView(label(if(targetId==null) "Общие настройки по умолчанию для новых и ещё не настроенных виджетов." else "Эти параметры относятся только к выбранному виджету. Остальные виджеты не изменятся.",11f,0xFFB8B8C8.toInt()))
   val previewHex=label("",11f,0xFFB8B8C8.toInt()).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,0)}
   panel.addView(previewHex)
   panel.addView(section("ГОТОВЫЕ ЦВЕТА"))
@@ -1138,9 +1166,9 @@ class MainActivity:Activity() {
   val hex=EditText(this).apply{hint="#RRGGBB";setSingleLine();textSize=14f;setTextColor(Color.WHITE);setHintTextColor(0xFF777788.toInt());setPadding(dp(12),0,dp(12),0);inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS;rounded(this,0xFF242430.toInt(),12f)}
   fun refreshPreview() {
    val c=if(customChosen) selectedColor else colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
-   val bg=if(glassEnabled) Color.argb(190,Color.red(c),Color.green(c),Color.blue(c)) else c
-   rounded(preview,bg,22f)
-   previewHex.text=String.format("Цвет: #%06X",0xFFFFFF and c)
+   preview.background=if(glassEnabled) LiquidGlassDrawable(Color.argb(175,Color.red(c),Color.green(c),Color.blue(c)),dp(radiusPreview).toFloat(),opacityPreview,c,selectedWidgetStyle=="winter")
+    else android.graphics.drawable.GradientDrawable().apply{setColor(Color.argb(opacityPreview*255/100,Color.red(c),Color.green(c),Color.blue(c)));cornerRadius=dp(radiusPreview).toFloat()}
+   previewHex.text=String.format("Цвет: #%06X  ·  %d%%  ·  %d dp",0xFFFFFF and c,opacityPreview,radiusPreview)
    if(hex.hasFocus().not()) hex.setText(String.format("#%06X",0xFFFFFF and selectedColor))
    preview.alpha=1f
   }
@@ -1161,16 +1189,26 @@ class MainActivity:Activity() {
   hexRow.addView(hex,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)});hexRow.addView(hexApply,LinearLayout.LayoutParams(-2,dp(46)))
   panel.addView(hexRow);refreshPreview()
   panel.addView(section("ЭФФЕКТ ФОНА"))
-  val widgetOpacityValue=label("Прозрачность цвета: ${prefs.getInt("widget_opacity",85).coerceIn(30,100)}%",11f,0xFFB8B8C8.toInt())
+  val widgetOpacityValue=label("Непрозрачность фона: $opacityPreview%",11f,0xFFB8B8C8.toInt())
   val widgetOpacity=SeekBar(this).apply{
-   max=70;progress=prefs.getInt("widget_opacity",85).coerceIn(30,100)-30
+   max=100;progress=opacityPreview
    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-    override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){widgetOpacityValue.text="Прозрачность цвета: ${progress+30}%"}
+    override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){opacityPreview=progress;widgetOpacityValue.text="Непрозрачность фона: $progress%";refreshPreview()}
     override fun onStartTrackingTouch(seekBar:SeekBar?){}
     override fun onStopTrackingTouch(seekBar:SeekBar?){}
    })
   }
   panel.addView(widgetOpacityValue);panel.addView(widgetOpacity,LinearLayout.LayoutParams(-1,dp(34)))
+  val widgetRadiusValue=label("Скругление углов: $radiusPreview dp",11f,0xFFB8B8C8.toInt())
+  val widgetRadius=SeekBar(this).apply{
+   max=40;progress=radiusPreview
+   setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+    override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){radiusPreview=progress;widgetRadiusValue.text="Скругление углов: $progress dp";refreshPreview()}
+    override fun onStartTrackingTouch(seekBar:SeekBar?){}
+    override fun onStopTrackingTouch(seekBar:SeekBar?){}
+   })
+  }
+  panel.addView(widgetRadiusValue);panel.addView(widgetRadius,LinearLayout.LayoutParams(-1,dp(34)))
   val glassRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(8),dp(8));rounded(this,0xFF1D1D28.toInt(),14f)}
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
   val glass=Switch(this).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
@@ -1187,6 +1225,8 @@ class MainActivity:Activity() {
   panel.addView(label("Затемнение фото — чтобы расписание оставалось читаемым",11f,0xFFB8B8C8.toInt()))
   panel.addView(photoOpacity,LinearLayout.LayoutParams(-1,dp(38)))
   val clearPhoto=glassButton("Убрать фото").apply{setOnClickListener{
+   val imageName=targetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
+   getFileStreamPath(imageName).delete()
    prefs.edit().remove("widget_background_uri").apply()
    ScheduleWidget.updateAll(this@MainActivity)
    Toast.makeText(this@MainActivity,"Фото убрано",Toast.LENGTH_SHORT).show()
@@ -1215,9 +1255,10 @@ class MainActivity:Activity() {
   val dialog=AlertDialog.Builder(this).setTitle("Настройка виджета").setView(scroll).setNeutralButton("По умолчанию",null).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create()
   dialog.setOnShowListener{
    keepDialogButtonsInline(dialog,true)
+   dialog.window?.setLayout((resources.displayMetrics.widthPixels-dp(32)).coerceAtMost(dp(520)),android.view.WindowManager.LayoutParams.WRAP_CONTENT)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление виджета?").setMessage("Цвет, прозрачность, размер текста и элементы вернутся к исходным значениям. Расписание не изменится.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").apply()
+     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").remove("widget_corner_radius").apply()
      dialog.dismiss();ScheduleWidget.updateAll(this);Toast.makeText(this,"Оформление виджета сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -1225,7 +1266,7 @@ class MainActivity:Activity() {
    val editor=prefs.edit()
    editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
    if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
-   editor.putBoolean("instance_configured",targetId!=null).putInt("widget_opacity",widgetOpacity.progress+30).putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
+   editor.putBoolean("instance_configured",targetId!=null).putInt("widget_opacity",widgetOpacity.progress).putInt("widget_corner_radius",widgetRadius.progress).putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
     .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putInt("widget_background_dim",photoOpacity.progress).putString("widget_style",when(widgetStyleGroup.checkedRadioButtonId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}).apply()
    ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
   }}
@@ -1323,6 +1364,7 @@ class MainActivity:Activity() {
   val dialog=AlertDialog.Builder(this).setTitle("Оформление приложения").setView(scroll).setNeutralButton("По умолчанию",null).setNegativeButton("Отмена",null).setPositiveButton("Применить",null).create()
   dialog.setOnShowListener{
    keepDialogButtonsInline(dialog,true)
+   dialog.window?.setLayout((resources.displayMetrics.widthPixels-dp(32)).coerceAtMost(dp(520)),android.view.WindowManager.LayoutParams.WRAP_CONTENT)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
      appAccent=0xFF9B83FF.toInt();appMaterialYou=false;appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=true;winterSnowfallEnabled=true
