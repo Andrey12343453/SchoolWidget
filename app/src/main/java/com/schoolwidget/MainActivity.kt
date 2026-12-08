@@ -49,6 +49,9 @@ class MainActivity:Activity() {
  private var currentTab=0
  private var morningTimerView:TextView?=null
  private var lessonProgressBar:ProgressBar?=null
+ private var commuteProgressCard:android.view.View?=null
+ private var commuteProgressLabel:TextView?=null
+ private var commuteProgressBar:ProgressBar?=null
  private val morningTimerHandler=Handler(Looper.getMainLooper())
  private val morningTimerTick=object:Runnable { override fun run(){ updateMorningTimer(); morningTimerHandler.postDelayed(this,1000L) } }
  private lateinit var pageHost:FrameLayout
@@ -483,6 +486,68 @@ class MainActivity:Activity() {
    active!=null -> "✦  Сейчас идёт: ${active.subject}"
    else -> "☀  Учебный день уже начался"
   }
+  updateCommuteProgress()
+ }
+ private fun updateCommuteProgress(){
+  val label=commuteProgressLabel ?: return
+  val bar=commuteProgressBar ?: return
+  val card=commuteProgressCard ?: return
+  val prefs=getSharedPreferences("school_commute_prefs",MODE_PRIVATE)
+  if(!prefs.getBoolean("auto_after_last_lesson",true)){
+   card.visibility=android.view.View.GONE
+   return
+  }
+  val day=todayIndex()
+  val lessons=lessonsForDay(day,false).filter{valid(it.start)&&valid(it.end)}
+  val lastEnd=lessons.maxOfOrNull{timeToMinutes(it.end)}
+  if(lastEnd==null){
+   card.visibility=android.view.View.VISIBLE
+   label.text="Добавь время последнего урока, чтобы видеть прогресс"
+   bar.progress=0
+   return
+  }
+  val mode=prefs.getString("travel_mode","Пешком") ?: "Пешком"
+  fun minutes(key:String,fallback:Int):Int =
+   prefs.getString(key,null)?.toIntOrNull()?.coerceIn(0,300) ?: fallback
+  val total=when(mode){
+   "Автобус"->minutes("bus_walk_minutes",5)+minutes("bus_wait_minutes",7)+minutes("bus_ride_minutes",18)+minutes("bus_final_walk_minutes",4)
+   "Другой транспорт"->minutes("other_minutes",12)
+   else->minutes("walk_home_minutes",15)
+  }.coerceAtLeast(1)
+  val now=Calendar.getInstance()
+  val nowMinutes=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
+  val elapsed=nowMinutes-lastEnd
+  if(elapsed<0 || elapsed>=total){
+   card.visibility=android.view.View.GONE
+   return
+  }
+  val percent=(elapsed*100/total).coerceIn(0,100)
+  val arrival=Calendar.getInstance().apply{
+   set(Calendar.HOUR_OF_DAY,((lastEnd+total)/60)%24)
+   set(Calendar.MINUTE,(lastEnd+total)%60)
+   set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+  }
+  val stage=when(mode){
+   "Автобус"->{
+    val walk=minutes("bus_walk_minutes",5)
+    val wait=minutes("bus_wait_minutes",7)
+    val ride=minutes("bus_ride_minutes",18)
+    val finalWalk=minutes("bus_final_walk_minutes",4)
+    when{
+     elapsed<walk -> "Пешком до остановки"
+     elapsed<walk+wait -> "Ожидание автобуса"
+     elapsed<walk+wait+ride -> "На автобусе"
+     elapsed<walk+wait+ride+finalWalk -> "Последний участок пешком"
+     else -> "Почти дома"
+    }
+   }
+   "Другой транспорт"->"В пути домой"
+   else->"Идёшь домой"
+  }
+  val arrivalText=SimpleDateFormat("HH:mm",Locale.US).format(arrival.time)
+  label.text="$stage · $percent% · прибытие около $arrivalText"
+  bar.progress=percent
+  card.visibility=android.view.View.VISIBLE
  }
  private fun timeToMinutes(value:String):Int{
   val p=value.split(":")
@@ -794,7 +859,19 @@ class MainActivity:Activity() {
   val note=glassCard(18f).apply{setPadding(dp(14),dp(13),dp(14),dp(13))}
   note.addView(label("ЧТО БУДЕТ ДАЛЬШЕ",10f,0xFFC9BEFF.toInt(),true))
   note.addView(label("После последнего урока виджет автоматически переключится на дорогу домой. Время в пути укажи самостоятельно: пока приложение не рассчитывает пробки и движение транспорта в реальном времени.",12f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
-  content.addView(note)
+  content.addView(note,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val routeCard=glassCard(20f).apply{setPadding(dp(15),dp(13),dp(15),dp(13))}
+  routeCard.addView(label("ПРОГРЕСС ДОРОГИ",10f,0xFFC9BEFF.toInt(),true))
+  commuteProgressLabel=label("После последнего урока здесь появится расчёт пути",12f,Color.WHITE,true)
+  routeCard.addView(commuteProgressLabel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  commuteProgressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+   max=100;progress=0
+   if(Build.VERSION.SDK_INT>=21){progressTintList=android.content.res.ColorStateList.valueOf(uiAccent());progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0x55FFFFFF)}
+  }
+  routeCard.addView(commuteProgressBar,LinearLayout.LayoutParams(-1,dp(6)).apply{topMargin=dp(9)})
+  commuteProgressCard=routeCard
+  content.addView(routeCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  updateCommuteProgress()
   scroll.addView(content)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   return page
@@ -1062,10 +1139,12 @@ class MainActivity:Activity() {
 
  private fun showWeeklySummary() {
   val names=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
-  val counts=(1..7).map{data[it].orEmpty().size}
+  val visibleLessons=(1..7).associateWith{day->lessonsForDay(day,false)}
+  val counts=(1..7).map{visibleLessons[it].orEmpty().size}
+  val cancelledCounts=(1..7).map{day->data[day].orEmpty().count{weekMatches(it)&&it.status=="cancelled"}}
   val total=counts.sum()
   val totalMinutes=(1..7).sumOf{day->
-   data[day].orEmpty().sumOf{lesson->
+   visibleLessons[day].orEmpty().sumOf{lesson->
     if(lesson.start.isBlank() || lesson.end.isBlank()) 0 else {
      val start=lesson.start.split(":").let{it[0].toInt()*60+it[1].toInt()}
      val end=lesson.end.split(":").let{it[0].toInt()*60+it[1].toInt()}
@@ -1087,6 +1166,8 @@ class MainActivity:Activity() {
    addView(label("📚  $total занятий за неделю",17f,Color.WHITE,true))
    addView(label("⏱  $hours ч $minutes мин учебного времени",13f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
    addView(label("🔥  Самые загруженные дни: $busiestNames",12f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+   val cancelledTotal=cancelledCounts.sum()
+   if(cancelledTotal>0) addView(label("❌  Отменённых уроков: $cancelledTotal",11f,0xFFFF9EAA.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
   }
   panel.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
   panel.addView(label("РАСПРЕДЕЛЕНИЕ ПО ДНЯМ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(2),0,0,dp(8))})
@@ -1114,7 +1195,8 @@ class MainActivity:Activity() {
     }
    }
    row.addView(track,LinearLayout.LayoutParams(0,dp(18),1f).apply{marginStart=dp(8);marginEnd=dp(8)})
-   row.addView(label(counts[index].toString(),12f,0xFFD0D5E4.toInt(),true),LinearLayout.LayoutParams(dp(18),-2))
+   val countLabel=if(cancelledCounts[index]>0) "${counts[index]} · -${cancelledCounts[index]}" else counts[index].toString()
+   row.addView(label(countLabel,11f,if(cancelledCounts[index]>0) 0xFFFF9EAA.toInt() else 0xFFD0D5E4.toInt(),true),LinearLayout.LayoutParams(dp(34),-2))
    panel.addView(row,LinearLayout.LayoutParams(-1,dp(30)))
   }
   val freeText=if(freeDays.isEmpty()) "Свободных дней нет" else "Свободные дни: "+freeDays.joinToString(", ")
