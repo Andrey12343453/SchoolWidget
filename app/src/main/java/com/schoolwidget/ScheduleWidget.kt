@@ -253,6 +253,18 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "каб. $cabinet")
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
+            val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
+            if (!backgroundUri.isNullOrBlank()) {
+                views.setImageViewUri(R.id.widget_background, android.net.Uri.parse(backgroundUri))
+                views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
+                val dim = widgetPrefs.getInt("widget_background_dim", 42).coerceIn(0, 75)
+                views.setInt(R.id.widget_background_dim, "setBackgroundColor", Color.argb(dim * 255 / 100, 0, 0, 0))
+                views.setViewVisibility(R.id.widget_background_dim, android.view.View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+            }
+
             // Apply the user's selected widget theme after choosing the layout.
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
@@ -280,11 +292,12 @@ class ScheduleWidget : AppWidgetProvider() {
             }
             views.setTextViewText(R.id.widget_day_dots, dots)
 
-            val openIntent = Intent(context, MainActivity::class.java)
+            val openIntent = Intent(context, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) }
             val pendingIntent = PendingIntent.getActivity(
                 context, 0, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_title, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_next_subject, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_main_time, pendingIntent)

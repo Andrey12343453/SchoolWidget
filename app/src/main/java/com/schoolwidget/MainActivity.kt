@@ -51,6 +51,20 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
+ override fun onActivityResult(requestCode:Int,resultCode:Int,dataIntent:Intent?) {
+  super.onActivityResult(requestCode,resultCode,dataIntent)
+  if(requestCode==9401 && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   try {
+    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit().putString("widget_background_uri",uri.toString()).apply()
+    ScheduleWidget.updateAll(this)
+    Toast.makeText(this,"Фото установлено на фон виджета",Toast.LENGTH_SHORT).show()
+   } catch(e:Exception) {
+    Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage}",Toast.LENGTH_LONG).show()
+   }
+  }
+ }
  override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
  override fun onPause() { liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
@@ -999,6 +1013,23 @@ class MainActivity:Activity() {
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
   val glass=Switch(this).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
   glassRow.addView(glassText,LinearLayout.LayoutParams(0,-2,1f));glassRow.addView(glass);panel.addView(glassRow)
+  val photoButton=glassButton(if(prefs.getString("widget_background_uri",null).isNullOrBlank()) "▧  Выбрать фото из галереи" else "▧  Изменить фото фона",true).apply{
+   setOnClickListener {
+    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
+    startActivityForResult(pick,9401)
+   }
+  }
+  panel.addView(section("СВОЁ ФОТО НА ФОНЕ"))
+  panel.addView(photoButton,LinearLayout.LayoutParams(-1,dp(46)))
+  val photoOpacity=SeekBar(this).apply{max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)}
+  panel.addView(label("Затемнение фото — чтобы расписание оставалось читаемым",11f,0xFFB8B8C8.toInt()))
+  panel.addView(photoOpacity,LinearLayout.LayoutParams(-1,dp(38)))
+  val clearPhoto=glassButton("Убрать фото").apply{setOnClickListener{
+   prefs.edit().remove("widget_background_uri").apply()
+   ScheduleWidget.updateAll(this@MainActivity)
+   Toast.makeText(this@MainActivity,"Фото убрано",Toast.LENGTH_SHORT).show()
+  }}
+  panel.addView(clearPhoto,LinearLayout.LayoutParams(-1,dp(42)))
   val sidePanelSwitch=Switch(this).apply{text="Показывать блок «Сейчас / Дальше»";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_side_panel",true)}
   val dateSwitch=Switch(this).apply{text="Показывать дату и день недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_date",true)}
   val dotsSwitch=Switch(this).apply{text="Показывать точки недели";setTextColor(Color.WHITE);isChecked=prefs.getBoolean("widget_show_dots",true)}
@@ -1014,7 +1045,7 @@ class MainActivity:Activity() {
   dialog.setOnShowListener{
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление виджета?").setMessage("Цвет, прозрачность, размер текста и элементы вернутся к исходным значениям. Расписание не изменится.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").apply()
+     prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").apply()
      dialog.dismiss();ScheduleWidget.updateAll(this);Toast.makeText(this,"Оформление виджета сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -1023,7 +1054,7 @@ class MainActivity:Activity() {
    editor.putString("widget_theme",if(customChosen) "custom" else selectedTheme)
    if(customChosen) editor.putInt("widget_custom_color_value",selectedColor).putString("widget_custom_color",String.format("#%06X",0xFFFFFF and selectedColor))
    editor.putBoolean("widget_glass",glassEnabled).putInt("widget_text_size",(sizeGroup.checkedRadioButtonId-3000).coerceIn(0,2))
-    .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putString("widget_style",when(widgetStyleGroup.checkedRadioButtonId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}).apply()
+    .putBoolean("widget_show_side_panel",sidePanelSwitch.isChecked).putBoolean("widget_show_date",dateSwitch.isChecked).putBoolean("widget_show_dots",dotsSwitch.isChecked).putInt("widget_background_dim",photoOpacity.progress).putString("widget_style",when(widgetStyleGroup.checkedRadioButtonId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}).apply()
    ScheduleWidget.updateAll(this);Toast.makeText(this,"Настройки виджета сохранены",Toast.LENGTH_SHORT).show();dialog.dismiss()
   }}
   dialog.show()
@@ -1801,11 +1832,21 @@ private fun openSourceCode() {
    setSelection(if(prefs.getInt("minutes",2)==1) 0 else 1)
   }
   panel.addView(delay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
+  val endEnabled=Switch(this).apply{text="Напоминать об окончании уроков";isChecked=prefs.getBoolean("end_enabled",false);setTextColor(Color.WHITE)}
+  panel.addView(endEnabled,LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
+  panel.addView(label("ЗА СКОЛЬКО МИНУТ ДО КОНЦА",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+  val endDelay=Spinner(this).apply{
+   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("За 1 минуту","За 2 минуты"))
+   setSelection(if(prefs.getInt("end_minutes",2)==1) 0 else 1)
+  }
+  panel.addView(endDelay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
   AlertDialog.Builder(this).setTitle("Напоминания об уроках").setView(panel)
    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
-    prefs.edit().putBoolean("enabled",enabled.isChecked).putInt("minutes",if(delay.selectedItemPosition==0)1 else 2).apply()
+    prefs.edit().putBoolean("enabled",enabled.isChecked).putInt("minutes",if(delay.selectedItemPosition==0)1 else 2)
+     .putBoolean("end_enabled",endEnabled.isChecked).putInt("end_minutes",if(endDelay.selectedItemPosition==0)1 else 2).apply()
     LessonStartReminderScheduler.refresh(this)
-    Toast.makeText(this,if(enabled.isChecked) "Напоминания включены" else "Напоминания выключены",Toast.LENGTH_SHORT).show()
+    LessonEndReminderScheduler.refresh(this)
+    Toast.makeText(this,"Настройки напоминаний сохранены",Toast.LENGTH_SHORT).show()
    }.show()
  }
  private fun collegeWeekKey(offset:Int=collegeWeekOffset):String {
