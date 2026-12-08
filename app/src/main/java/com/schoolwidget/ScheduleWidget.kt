@@ -73,10 +73,16 @@ class ScheduleWidget : AppWidgetProvider() {
             val instanceWidgetPrefs = context.getSharedPreferences("school_widget_instance_$id", Context.MODE_PRIVATE)
             val widgetPrefs = if(instanceWidgetPrefs.getBoolean("instance_configured",false)) instanceWidgetPrefs else globalWidgetPrefs
             val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
+            val hostCategory = manager.getAppWidgetOptions(id).getInt(
+                AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
+                AppWidgetManager.WIDGET_CATEGORY_HOME_SCREEN
+            )
+            val keyguardStyle = hostCategory == AppWidgetManager.WIDGET_CATEGORY_KEYGUARD
             val compactStyle = widgetStyle == "compact"
-            val focusStyle = widgetStyle == "focus" || widgetStyle == "winter" || compactStyle
+            val focusStyle = keyguardStyle || widgetStyle == "focus" || widgetStyle == "winter" || compactStyle
             val winterStyle = widgetStyle == "winter"
             val layout = when {
+                keyguardStyle -> R.layout.widget_schedule_lock
                 compactStyle -> R.layout.widget_schedule_compact
                 focusStyle -> R.layout.widget_schedule_focus
                 else -> R.layout.widget_schedule
@@ -345,7 +351,7 @@ class ScheduleWidget : AppWidgetProvider() {
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
             WidgetTheme.apply(context, views, focusStyle, winterStyle, compactStyle, id)
-            if (focusStyle && !compactStyle) {
+            if (focusStyle && !compactStyle && !keyguardStyle) {
                 val tasksRaw=context.getSharedPreferences("school_planner_v1",Context.MODE_PRIVATE).getString("tasks","[]") ?: "[]"
                 var pendingTask:org.json.JSONObject?=null
                 try {
@@ -388,7 +394,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 val upcomingText = buildUpcomingText((upcoming + cancelledEntries).sortedBy { toMinutes(it.lesson.start) }.take(5))
                 views.setTextViewText(
                     R.id.widget_upcoming_list,
-                    if (showCommute) commuteDetails else if (upcoming.isEmpty()) "На сегодня больше нет занятий" else upcomingText
+                    if (showCommute) commuteDetails else if (upcomingText.isEmpty()) "На сегодня больше нет занятий" else upcomingText
                 )
                 views.setViewVisibility(R.id.widget_countdown, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_day_dots, android.view.View.GONE)

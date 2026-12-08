@@ -6,5 +6,6 @@
     android:minResizeHeight="70dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_schedule"
+    android:initialKeyguardLayout="@layout/widget_schedule_lock"
     android:resizeMode="horizontal|vertical"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen|keyguard" />
