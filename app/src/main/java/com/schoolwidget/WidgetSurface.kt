@@ -65,7 +65,7 @@ object WidgetSurface {
         }
         canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),shine)
         canvas.restore()
-        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = max(1f,density); color = Color.argb(112,255,255,255) }
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = max(1f,density); setColor(Color.argb(112,255,255,255)) }
         canvas.drawPath(path,rim)
         return bitmap
     }
