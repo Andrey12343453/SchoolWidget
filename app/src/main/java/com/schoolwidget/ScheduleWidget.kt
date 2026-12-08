@@ -402,12 +402,18 @@ object WidgetClock {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val nextMinute = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
-            // Android batches inexact repeating alarms, which can make the clock lag.
-            alarm.setInexactRepeating(AlarmManager.RTC, nextMinute, INTERVAL, pending)
-        } else {
-            // Non-wakeup exact alarm: updates every minute while the device is awake.
-            alarm.setExact(AlarmManager.RTC, nextMinute, pending)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
+                // Exact-alarm access is optional. This fallback may be delayed by Android,
+                // but still wakes the device when the system allows an idle alarm.
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+            } else {
+                // Wake the device for the widget refresh so the displayed lesson state
+                // does not remain stale while the phone is asleep.
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+            }
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
         }
     }
 
