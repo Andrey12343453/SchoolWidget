@@ -330,7 +330,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
             val radiusDp = widgetPrefs.getInt("widget_corner_radius",22).coerceIn(0,40)
-            views.setImageViewBitmap(R.id.widget_surface, WidgetSurface.create(context, widgetPrefs, id, radiusDp))
+            views.setImageViewBitmap(R.id.widget_surface, WidgetSurface.create(context, widgetPrefs, id, radiusDp, winterStyle))
             val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
                 WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
                 decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))

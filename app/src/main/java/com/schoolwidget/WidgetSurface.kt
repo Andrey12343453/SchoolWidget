@@ -18,7 +18,8 @@ object WidgetSurface {
     private const val WIDTH = 360
     private const val HEIGHT = 180
 
-    private fun colorFor(prefs: SharedPreferences): Int {
+    private fun colorFor(prefs: SharedPreferences, winterStyle: Boolean): Int {
+        if(winterStyle) return Color.rgb(25, 82, 112)
         return when (prefs.getString("widget_theme", "amber") ?: "amber") {
             "amber" -> Color.rgb(143, 91, 24)
             "blue" -> Color.rgb(35, 105, 166)
@@ -37,7 +38,7 @@ object WidgetSurface {
             addRoundRect(RectF(0f, 0f, width, height), r, r, Path.Direction.CW)
         }
 
-    fun create(context: Context, prefs: SharedPreferences, widgetId: Int, radiusDp: Int): Bitmap {
+    fun create(context: Context, prefs: SharedPreferences, widgetId: Int, radiusDp: Int, winterStyle: Boolean = false): Bitmap {
         val density = context.resources.displayMetrics.density
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
         val requestedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210)
@@ -49,7 +50,7 @@ object WidgetSurface {
         val path = roundedPath(width.toFloat(), height.toFloat(), radiusDp * density)
         canvas.save()
         canvas.clipPath(path)
-        val color = colorFor(prefs)
+        val color = colorFor(prefs,winterStyle)
         val opacity = prefs.getInt("widget_opacity", 85).coerceIn(0, 100)
         val glass = prefs.getBoolean("widget_glass", true)
         val alpha = ((if (glass) 186 else 246) * opacity / 100).coerceIn(0, 255)

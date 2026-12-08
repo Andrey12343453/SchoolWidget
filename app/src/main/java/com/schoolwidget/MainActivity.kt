@@ -1284,6 +1284,10 @@ class MainActivity:Activity() {
    if(hex.hasFocus().not()) hex.setText(String.format("#%06X",0xFFFFFF and selectedColor))
    preview.alpha=1f
   }
+  widgetStyleGroup.setOnCheckedChangeListener { _, checkedId ->
+   selectedWidgetStyle=when(checkedId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
+   refreshPreview()
+  }
   names.forEachIndexed{index,name->
    val chip=TextView(this).apply{text="●";textSize=20f;gravity=Gravity.CENTER;setTextColor(colors[index]);setPadding(dp(8),dp(6),dp(8),dp(6));contentDescription=name;setOnClickListener{selectedTheme=keys[index];selectedColor=colors[index];customChosen=false;wheel.setSelectedColorFromOutside(selectedColor);refreshPreview();for(i in 0 until swatches.childCount){swatches.getChildAt(i).alpha=if(i==index)1f else 0.55f}}}
    swatches.addView(chip,LinearLayout.LayoutParams(0,dp(46),1f))
