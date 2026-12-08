@@ -470,5 +470,6 @@ class PlannerActivity : Activity() {
                 .put("reminderMinutes", task.reminderMinutes).put("reminderAt", task.reminderAt))
         }
         getSharedPreferences("school_planner_v1", MODE_PRIVATE).edit().putString("tasks", array.toString()).apply()
+        ScheduleWidget.updateAll(this)
     }
 }

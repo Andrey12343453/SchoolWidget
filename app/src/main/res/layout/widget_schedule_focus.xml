@@ -162,6 +162,37 @@
             android:letterSpacing="0.07"
             android:maxLines="1" />
 
+        <LinearLayout
+            android:id="@+id/widget_homework_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <CheckBox
+                android:id="@+id/widget_homework_check"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:buttonTint="#FF8DE8F4"
+                android:padding="0dp"
+                android:focusable="false"
+                android:clickable="true" />
+
+            <TextView
+                android:id="@+id/widget_homework_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Домашнее задание"
+                android:textColor="#FFFFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:maxLines="2"
+                android:ellipsize="end" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/widget_upcoming_list"
             android:layout_width="match_parent"
@@ -171,7 +202,7 @@
             android:textColor="#FFF4FFF6"
             android:textSize="11sp"
             android:lineSpacingExtra="2dp"
-            android:maxLines="11"
+            android:maxLines="8"
             android:ellipsize="end" />
 
         <TextView

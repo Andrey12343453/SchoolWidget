@@ -145,6 +145,25 @@ class ScheduleWidget : AppWidgetProvider() {
             val showCommute = commutePrefs.getBoolean("auto_after_last_lesson", true) &&
                 !beforeMorningSwitch && lessons.isNotEmpty() && current == null &&
                 future.isEmpty() && nowMinutes >= lastLessonEnd && nowMinutes < arrivalMinute
+            val routeElapsed=(nowMinutes-lastLessonEnd).coerceIn(0,totalMinutes.coerceAtLeast(0))
+            val routeProgress=if(showCommute && totalMinutes>0) (routeElapsed*100/totalMinutes).coerceIn(0,100) else null
+            val routeStage=when(mode) {
+                "Автобус" -> {
+                    val walk=minutes("bus_walk_minutes",5)
+                    val wait=minutes("bus_wait_minutes",7)
+                    val ride=minutes("bus_ride_minutes",18)
+                    val finalWalk=minutes("bus_final_walk_minutes",4)
+                    when {
+                        routeElapsed<walk -> "Пешком до остановки"
+                        routeElapsed<walk+wait -> "Ожидание автобуса"
+                        routeElapsed<walk+wait+ride -> "Поездка на автобусе"
+                        routeElapsed<walk+wait+ride+finalWalk -> "Последний участок пешком"
+                        else -> "Почти дома"
+                    }
+                }
+                "Другой транспорт" -> "В пути домой"
+                else -> "Идёшь домой"
+            }
             var commuteDetails = ""
             if (showCommute) {
                 val arrival = Calendar.getInstance().apply {
@@ -165,6 +184,8 @@ class ScheduleWidget : AppWidgetProvider() {
                     if (mode == "Автобус" && stop.isNotBlank()) append("\nОстановка: $stop")
                     if (home.isNotBlank()) append("\nДом: $home")
                     append("\nВремя в пути: $totalMinutes мин")
+                    append("\n$routeStage")
+                    routeProgress?.let { append("\nМаршрут пройден: $it%") }
                 }
                 views.setTextViewText(R.id.widget_title, "ДОРОГА ДОМОЙ")
                 views.setTextViewText(R.id.widget_icon, icon)
@@ -258,9 +279,10 @@ class ScheduleWidget : AppWidgetProvider() {
                 val end = toMinutes(lesson.end)
                 (((nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 100)
             }
+            val shownProgress=activeProgress ?: routeProgress
             views.setViewVisibility(R.id.widget_lesson_progress,
-                if (activeProgress == null) android.view.View.GONE else android.view.View.VISIBLE)
-            if (activeProgress != null) views.setProgressBar(R.id.widget_lesson_progress, 100, activeProgress, false)
+                if (shownProgress == null) android.view.View.GONE else android.view.View.VISIBLE)
+            if (shownProgress != null) views.setProgressBar(R.id.widget_lesson_progress, 100, shownProgress, false)
 
             val cabinet = main?.lesson?.cabinet.orEmpty()
             views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "каб. $cabinet")
@@ -289,6 +311,40 @@ class ScheduleWidget : AppWidgetProvider() {
             // Focus layout must not force emerald backgrounds or override visibility
             // preferences configured in the widget customization screen.
             WidgetTheme.apply(context, views, focusStyle, winterStyle, compactStyle, id)
+            if (focusStyle) {
+                val tasksRaw=context.getSharedPreferences("school_planner_v1",Context.MODE_PRIVATE).getString("tasks","[]") ?: "[]"
+                var pendingTask:org.json.JSONObject?=null
+                try {
+                    val tasks=org.json.JSONArray(tasksRaw)
+                    for(index in 0 until tasks.length()) {
+                        val candidate=tasks.optJSONObject(index) ?: continue
+                        if(!candidate.optBoolean("done",false) && candidate.optString("title").isNotBlank()) {
+                            pendingTask=candidate
+                            break
+                        }
+                    }
+                } catch (_:Exception) {}
+                if(pendingTask!=null) {
+                    val taskId=pendingTask.optLong("id",-1L)
+                    val taskTitle=pendingTask.optString("title","Домашнее задание")
+                    val subject=pendingTask.optString("subject","").trim()
+                    views.setViewVisibility(R.id.widget_homework_row,android.view.View.VISIBLE)
+                    views.setBoolean(R.id.widget_homework_check,"setChecked",false)
+                    views.setTextViewText(R.id.widget_homework_title,if(subject.isBlank()) taskTitle else "$subject · $taskTitle")
+                    val toggle=Intent(context,HomeworkWidgetReceiver::class.java).apply {
+                        action="com.schoolwidget.ACTION_TOGGLE_HOMEWORK"
+                        putExtra("task_id",taskId)
+                    }
+                    val togglePending=PendingIntent.getBroadcast(
+                        context,(taskId.hashCode() xor id),
+                        toggle,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_homework_check,togglePending)
+                } else {
+                    views.setViewVisibility(R.id.widget_homework_row,android.view.View.GONE)
+                }
+            }
+
             if (focusStyle) {
                 views.setTextViewText(R.id.widget_date, if (showCommute) "ДОРОГА ДОМОЙ" else fullDayNames[scheduleDay])
                 views.setViewVisibility(R.id.widget_next_day, android.view.View.GONE)
@@ -474,7 +530,8 @@ class ScheduleWidget : AppWidgetProvider() {
 /** Keeps the launcher widget synchronized with the phone's local clock. */
 object WidgetClock {
     private const val ACTION_MINUTE_TICK = "com.schoolwidget.ACTION_MINUTE_TICK"
-    private const val INTERVAL = 60_000L
+    // Widgets update inexactly every 15 minutes while idle; unlocking refreshes them immediately.
+    private const val INTERVAL = 15 * 60_000L
 
     fun schedule(context: Context) {
         // Do not keep a minute-by-minute alarm running when no widget is installed.
@@ -491,19 +548,15 @@ object WidgetClock {
             context, 7102, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val nextMinute = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
+        val nextUpdate = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
-                // Exact-alarm access is optional. This fallback may be delayed by Android,
-                // but still wakes the device when the system allows an idle alarm.
-                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
             } else {
-                // Wake the device for the widget refresh so the displayed lesson state
-                // does not remain stale while the phone is asleep.
-                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+                alarm.set(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
             }
         } catch (_: SecurityException) {
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+            alarm.set(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
         }
     }
 
@@ -527,6 +580,7 @@ class ClockUpdateReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_TIME_CHANGED ||
             intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
             intent.action == Intent.ACTION_DATE_CHANGED ||
+            intent.action == Intent.ACTION_USER_PRESENT ||
             intent.action == Intent.ACTION_BOOT_COMPLETED
         ) {
             ScheduleWidget.updateAll(context)
