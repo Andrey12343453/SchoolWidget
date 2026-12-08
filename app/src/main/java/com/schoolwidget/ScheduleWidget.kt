@@ -75,9 +75,9 @@ class ScheduleWidget : AppWidgetProvider() {
             val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
             val hostCategory = manager.getAppWidgetOptions(id).getInt(
                 AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
-                AppWidgetManager.WIDGET_CATEGORY_HOME_SCREEN
+                1 // WIDGET_CATEGORY_HOME_SCREEN
             )
-            val keyguardStyle = hostCategory == AppWidgetManager.WIDGET_CATEGORY_KEYGUARD
+            val keyguardStyle = hostCategory == 2 // WIDGET_CATEGORY_KEYGUARD
             val compactStyle = widgetStyle == "compact"
             val focusStyle = keyguardStyle || widgetStyle == "focus" || widgetStyle == "winter" || compactStyle
             val winterStyle = widgetStyle == "winter"
