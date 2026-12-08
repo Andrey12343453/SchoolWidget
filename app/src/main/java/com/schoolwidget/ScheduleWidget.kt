@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.content.ComponentName
 import android.content.BroadcastReceiver
@@ -254,8 +256,14 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
 
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
-            if (!backgroundUri.isNullOrBlank()) {
-                views.setImageViewUri(R.id.widget_background, android.net.Uri.parse(backgroundUri))
+            val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
+                decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
+            } else null
+            if (backgroundBitmap != null) {
+                // Send a bounded bitmap in RemoteViews instead of a content URI.
+                // Some launchers (including Samsung One UI) cannot reliably open
+                // document-provider URIs while inflating an App Widget.
+                views.setImageViewBitmap(R.id.widget_background, backgroundBitmap)
                 views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
                 val dim = widgetPrefs.getInt("widget_background_dim", 42).coerceIn(0, 75)
                 views.setInt(R.id.widget_background_dim, "setBackgroundColor", Color.argb(dim * 255 / 100, 0, 0, 0))
@@ -302,6 +310,44 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_next_subject, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_main_time, pendingIntent)
             manager.updateAppWidget(id, views)
+        }
+
+        private fun decodeWidgetBackground(context: Context, uri: android.net.Uri): Bitmap? {
+            return try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    ?: return null
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+                // Keep the bitmap small enough for the AppWidget RemoteViews binder payload.
+                val maxSide = 400
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > maxSide * 2 ||
+                    bounds.outHeight / sampleSize > maxSide * 2) {
+                    sampleSize *= 2
+                }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                val decoded = context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                } ?: return null
+
+                val scale = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
+                if (scale >= 1f) decoded else {
+                    val resized = Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * scale).toInt().coerceAtLeast(1),
+                        (decoded.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                    if (resized !== decoded) decoded.recycle()
+                    resized
+                }
+            } catch (_: Exception) {
+                null
+            }
         }
 
         private fun buildUpcomingText(entries: List<Entry>): CharSequence {
