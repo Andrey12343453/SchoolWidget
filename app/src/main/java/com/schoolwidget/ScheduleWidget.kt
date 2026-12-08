@@ -251,6 +251,15 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
+            val activeProgress = current?.lesson?.let { lesson ->
+                val start = toMinutes(lesson.start)
+                val end = toMinutes(lesson.end)
+                (((nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 100)
+            }
+            views.setViewVisibility(R.id.widget_lesson_progress,
+                if (activeProgress == null) android.view.View.GONE else android.view.View.VISIBLE)
+            if (activeProgress != null) views.setProgressBar(R.id.widget_lesson_progress, 100, activeProgress, false)
+
             val cabinet = main?.lesson?.cabinet.orEmpty()
             views.setTextViewText(R.id.widget_cabinet, if (cabinet.isBlank()) "" else "каб. $cabinet")
             views.setViewVisibility(R.id.widget_cabinet, if (cabinet.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)

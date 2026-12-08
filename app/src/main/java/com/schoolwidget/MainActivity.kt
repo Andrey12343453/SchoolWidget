@@ -11,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.provider.Settings
 import androidx.exifinterface.media.ExifInterface
@@ -42,6 +44,10 @@ class MainActivity:Activity() {
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
+ private var morningTimerView:TextView?=null
+ private var lessonProgressBar:ProgressBar?=null
+ private val morningTimerHandler=Handler(Looper.getMainLooper())
+ private val morningTimerTick=object:Runnable { override fun run(){ updateMorningTimer(); morningTimerHandler.postDelayed(this,1000L) } }
  private lateinit var pageHost:FrameLayout
  private lateinit var bottomBar:LinearLayout
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); collegeMode=getSharedPreferences("school_study_mode",MODE_PRIVATE).getBoolean("college_mode",false); data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this); selectedDay=todayIndex(); loadAppAppearance(); restoreLegacyWidgetGlassOnce(); updateSystemBars(); buildUi(); render(); requestClockPermissionIfNeeded(); SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() } }
@@ -51,8 +57,8 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); LessonEndReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
- override fun onPause() { liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
+ override fun onResume() { super.onResume(); morningTimerHandler.removeCallbacks(morningTimerTick); morningTimerHandler.post(morningTimerTick); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); LessonEndReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onPause() { morningTimerHandler.removeCallbacks(morningTimerTick); liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
   if(prefs.getBoolean("github_star_prompt_shown",false)) return
@@ -365,7 +371,39 @@ class MainActivity:Activity() {
    else -> "На сегодня все уроки завершены"
   }
   card.addView(label("${lessons.size} занятий  ·  $status",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+  card.addView(label("ПРОГРЕСС УРОКА",9f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+  lessonProgressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+   max=100;progress=0
+   if(Build.VERSION.SDK_INT>=21){progressTintList=android.content.res.ColorStateList.valueOf(if(winterTheme) 0xFF8DE8F4.toInt() else appAccent);progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0x55FFFFFF)}
+  }
+  card.addView(lessonProgressBar,LinearLayout.LayoutParams(-1,dp(5)).apply{topMargin=dp(5)})
+  morningTimerView=label("",15f,Color.WHITE,true).apply{setPadding(dp(10),dp(8),dp(10),dp(8));background=glassBackground(0x33FFFFFF,13f)}
+  card.addView(morningTimerView,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
+  updateMorningTimer()
   return card
+ }
+ private fun updateMorningTimer(){
+  val now=Calendar.getInstance()
+  val day=todayIndex()
+  val lessons=data[day].orEmpty().filter{valid(it.start)&&valid(it.end)}.sortedBy{it.start}
+  val current=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
+  val first=lessons.firstOrNull()
+  val active=lessons.firstOrNull{current>=timeToMinutes(it.start)&&current<timeToMinutes(it.end)}
+  val progress=active?.let{val start=timeToMinutes(it.start);val end=timeToMinutes(it.end);(((current-start).toFloat()/(end-start).coerceAtLeast(1))*100f).toInt().coerceIn(0,100)} ?: 0
+  lessonProgressBar?.progress=progress
+  morningTimerView?.text=when{
+   first==null -> "☀  Утренний таймер · добавь время первого урока"
+   current<timeToMinutes(first.start) -> {
+    val secondsLeft=(timeToMinutes(first.start)-current)*60-now.get(Calendar.SECOND)
+    "☀  До первого урока  %02d:%02d:%02d".format(Locale.US,secondsLeft/3600,(secondsLeft%3600)/60,secondsLeft%60)
+   }
+   active!=null -> "✦  Сейчас идёт: ${active.subject}"
+   else -> "☀  Учебный день уже начался"
+  }
+ }
+ private fun timeToMinutes(value:String):Int{
+  val p=value.split(":")
+  return (p.getOrNull(0)?.toIntOrNull()?:0)*60+(p.getOrNull(1)?.toIntOrNull()?:0)
  }
  private fun buildPlannerShortcutCard():android.view.View {
   val card=LinearLayout(this).apply {
@@ -424,6 +462,7 @@ class MainActivity:Activity() {
   ocrActions.addView(glassButton("📷 Фото: предметы + звонки",true).apply{setOnClickListener{chooseOcrImage(OCR_SCHEDULE_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
   ocrActions.addView(glassButton("🔔 Фото: звонки + предметы").apply{setOnClickListener{chooseOcrImage(OCR_BELLS_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f))
   page.addView(ocrActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+  page.addView(glassButton("🔔  Шаблоны звонков").apply{setOnClickListener{showBellTemplatesDialog()}},LinearLayout.LayoutParams(-1,dp(43)).apply{bottomMargin=dp(9)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
   scroll.addView(list)
@@ -1966,6 +2005,32 @@ private fun openSourceCode() {
     data=previous.mapValues{it.value.map{lesson->lesson.copy()}.toMutableList()}.toMutableMap()
     persist();showTab(0)
    }.show()
+ }
+ private fun showBellTemplatesDialog(){
+  val templates=listOf(
+   "Стандартный · 45 мин урок / 10 мин перемена · с 08:30" to Pair(8*60+30,Pair(45,10)),
+   "Сокращённый · 40 мин / 10 мин · с 08:30" to Pair(8*60+30,Pair(40,10)),
+   "Плотный · 45 мин / 5 мин · с 08:30" to Pair(8*60+30,Pair(45,5)),
+   "Субботний · 40 мин / 5 мин · с 09:00" to Pair(9*60,Pair(40,5))
+  )
+  AlertDialog.Builder(this).setTitle("Шаблоны звонков")
+   .setMessage("Шаблон заменит время всех занятий на выбранном дне: ${days[selectedDay-1]}. Предметы и кабинеты сохранятся.")
+   .setItems(templates.map{it.first}.toTypedArray()){_,which->
+    val lessons=data[selectedDay].orEmpty()
+    if(lessons.isEmpty()){
+     Toast.makeText(this,"Сначала добавь занятия на выбранный день",Toast.LENGTH_SHORT).show()
+     return@setItems
+    }
+    val template=templates[which].second
+    val duration=template.second.first;val pause=template.second.second
+    var cursor=template.first
+    data[selectedDay]=lessons.map{lesson->
+     val from=cursor;val to=cursor+duration;cursor=to+pause
+     lesson.copy(start="%02d:%02d".format(Locale.US,from/60,from%60),end="%02d:%02d".format(Locale.US,to/60,to%60))
+    }.toMutableList()
+    persist();render()
+    Toast.makeText(this,"Шаблон применён к ${days[selectedDay-1]}",Toast.LENGTH_LONG).show()
+   }.setNegativeButton("Отмена",null).show()
  }
  private fun editCollegeBells() {
   val prefs=getSharedPreferences("school_college_bells",MODE_PRIVATE)
