@@ -65,7 +65,7 @@ class MainActivity:Activity() {
    }
   }
  }
- override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onResume() { super.onResume(); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); LessonEndReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
  override fun onPause() { liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
@@ -1820,6 +1820,7 @@ private fun openSourceCode() {
   if(collegeMode) CollegeScheduleStore.save(this,collegeWeekKey(),data.mapValues{it.value.toList()})
   ScheduleStore.save(this,data.mapValues{it.value.toList()})
   LessonStartReminderScheduler.refresh(this)
+  LessonEndReminderScheduler.refresh(this)
  }
  private fun showLessonReminderDialog(){
   val prefs=getSharedPreferences("school_lesson_notifications",MODE_PRIVATE)
