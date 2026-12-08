@@ -433,30 +433,29 @@ class MainActivity:Activity() {
   }
   val date=SimpleDateFormat("EEEE, d MMMM",Locale("ru")).format(now.time)
    .replaceFirstChar { if(it.isLowerCase()) it.titlecase(Locale("ru")) else it.toString() }
-  val card=glassCard(21f).apply {
-   setPadding(dp(15),dp(13),dp(15),dp(13))
+  val card=glassCard(17f).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(11),dp(7),dp(11),dp(7))
    background=android.graphics.drawable.GradientDrawable(
     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
     if(winterTheme) intArrayOf(0xFF17445A.toInt(),0xFF10283F.toInt()) else intArrayOf(0xFF29264A.toInt(),0xFF1B243B.toInt())
-   ).apply { cornerRadius=dp(21).toFloat(); setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0) }
+   ).apply { cornerRadius=dp(17).toFloat(); setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0) }
   }
-  card.addView(label("ТВОЙ ШКОЛЬНЫЙ ДЕНЬ",10f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
-  card.addView(label(date,17f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4)})
   val status=when {
-   lessons.isEmpty() && cancelledCount>0 -> "Сегодня все уроки отменены"
-   lessons.isEmpty() -> "Сегодня занятий нет — свободный день"
-   nextLesson!=null -> "Следующий урок: ${nextLesson.subject} · ${nextLesson.start}"
-   else -> "На сегодня все уроки завершены"
+   lessons.isEmpty() && cancelledCount>0 -> "Все уроки отменены"
+   lessons.isEmpty() -> "Занятий сегодня нет"
+   nextLesson!=null -> "Далее: ${nextLesson.subject} · ${nextLesson.start}"
+   else -> "Все уроки завершены"
   }
-  card.addView(label("${lessons.size} занятий  ·  $status",11f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
-  card.addView(label("ПРОГРЕСС УРОКА",9f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+  card.addView(label("$date  ·  ${lessons.size} занятий",13f,Color.WHITE,true))
+  card.addView(label(status,10f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
   lessonProgressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
    max=100;progress=0
    if(Build.VERSION.SDK_INT>=21){progressTintList=android.content.res.ColorStateList.valueOf(if(winterTheme) 0xFF8DE8F4.toInt() else appAccent);progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0x55FFFFFF)}
   }
-  card.addView(lessonProgressBar,LinearLayout.LayoutParams(-1,dp(5)).apply{topMargin=dp(5)})
-  morningTimerView=label("",15f,Color.WHITE,true).apply{setPadding(dp(10),dp(8),dp(10),dp(8));background=glassBackground(0x33FFFFFF,13f)}
-  card.addView(morningTimerView,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
+  card.addView(lessonProgressBar,LinearLayout.LayoutParams(-1,dp(3)).apply{topMargin=dp(4)})
+  morningTimerView=label("",10f,Color.WHITE,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(dp(6),dp(3),dp(6),dp(3))}
+  card.addView(morningTimerView,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2)})
   updateMorningTimer()
   return card
  }
@@ -593,33 +592,40 @@ class MainActivity:Activity() {
  }
  private fun buildSchedulePage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-  page.addView(pageHeader(if(collegeMode) "COLLEGE WIDGET  •  ПЛАН НА НЕДЕЛЮ" else "SCHOOL WIDGET  •  ПЛАН НА НЕДЕЛЮ",if(collegeMode) "Расписание колледжа" else "Моё расписание",if(collegeMode) "Отдельное расписание на каждую неделю" else "Все занятия на одной странице"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
-  if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
-  page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
-  page.addView(buildWeekTypeSelector(),LinearLayout.LayoutParams(-1,dp(40)).apply{bottomMargin=dp(8)})
-  // Planner shortcut removed to keep the schedule page compact.
-  dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(2),0,dp(8))}
-  page.addView(dayBar)
-  info=label("",11f,uiAccent(),true).apply{setPadding(dp(4),dp(5),dp(4),dp(8))}
-  page.addView(info)
+  val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),dp(1),dp(2),dp(5))}
+  val title=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  title.addView(label(if(collegeMode) "РАСПИСАНИЕ КОЛЛЕДЖА" else "SCHOOL WIDGET  •  УРОКИ",9f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
+  title.addView(label(if(collegeMode) "Моё расписание" else "Мои уроки",21f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
+  top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
+  top.addView(glassButton("⋯").apply{minWidth=dp(42);setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(dp(46),dp(38)))
+  page.addView(top,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
+  if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
+  page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+  page.addView(buildWeekTypeSelector(),LinearLayout.LayoutParams(-1,dp(34)).apply{bottomMargin=dp(5)})
+  dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(1),0,dp(4))}
+  page.addView(dayBar,LinearLayout.LayoutParams(-1,dp(46)))
+  info=label("",10f,uiAccent(),true).apply{setPadding(dp(4),dp(2),dp(4),dp(3))}
+  page.addView(info,LinearLayout.LayoutParams(-1,dp(22)))
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  val add=glassButton(if(collegeMode) "+ Добавить пару" else "+ Добавить",true).apply{setOnClickListener{if(collegeMode) addCollegePair() else addLesson()}}
-  val copy=glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}}
-  actions.addView(add,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
-  actions.addView(copy,LinearLayout.LayoutParams(0,dp(48),1f))
-  page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
-  val ocrActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  ocrActions.addView(glassButton("📷 Фото: предметы + звонки",true).apply{setOnClickListener{chooseOcrImage(OCR_SCHEDULE_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(5)})
-  ocrActions.addView(glassButton("🔔 Фото: звонки + предметы").apply{setOnClickListener{chooseOcrImage(OCR_BELLS_REQUEST)}},LinearLayout.LayoutParams(0,dp(46),1f))
-  page.addView(ocrActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
-  page.addView(glassButton("🔔  Шаблоны звонков").apply{setOnClickListener{showBellTemplatesDialog()}},LinearLayout.LayoutParams(-1,dp(43)).apply{bottomMargin=dp(9)})
+  actions.addView(glassButton("+ Урок",true).apply{setOnClickListener{if(collegeMode) addCollegePair() else addLesson()}},LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(5)})
+  actions.addView(glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}},LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(5)})
+  actions.addView(glassButton("Ещё").apply{setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(0,dp(40),0.72f))
+  page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
-  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(8))}
+  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8))}
   scroll.addView(list)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  page.addView(label("Удерживай пустое место на главном экране → Виджеты → School Widget.",11f,0xFF9EA6BC.toInt()).apply{setPadding(dp(4),dp(8),dp(4),0)})
   render()
   return page
+ }
+ private fun showScheduleToolsDialog(){
+  val options=arrayOf("Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки")
+  AlertDialog.Builder(this).setTitle("Инструменты расписания")
+   .setItems(options){_,which->when(which){
+    0->showBellTemplatesDialog()
+    1->chooseOcrImage(OCR_SCHEDULE_REQUEST)
+    2->chooseOcrImage(OCR_BELLS_REQUEST)
+   }}.setNegativeButton("Закрыть",null).show()
  }
  private fun addWidgetToHomeScreen() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -969,7 +975,7 @@ class MainActivity:Activity() {
     WinterSnowCapDrawable(resources.displayMetrics.density,50f)
    ))
    circle.addView(stack,FrameLayout.LayoutParams(-1,-1))
-   dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(49),1f).apply{marginEnd=dp(3)})
+   dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(3)})
    if(selected && appAnimations) {
     circle.scaleX=0.72f;circle.scaleY=0.72f;circle.alpha=0.55f
     circle.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(25L)
@@ -1007,12 +1013,12 @@ class MainActivity:Activity() {
    val row=LinearLayout(this).apply{
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER_VERTICAL
-    setPadding(dp(14),dp(if(appCompact)10 else 14),dp(10),dp(if(appCompact)10 else 14))
+    setPadding(dp(9),dp(if(appCompact)6 else 8),dp(6),dp(if(appCompact)6 else 8))
     background=glassBackground(0x35FFFFFF,19f)
     if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,19f)
    }
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
-   row.addView(accent,LinearLayout.LayoutParams(dp(4),dp(38)).apply{marginEnd=dp(12)})
+   row.addView(accent,LinearLayout.LayoutParams(dp(3),dp(30)).apply{marginEnd=dp(8)})
    val lessonText=buildString {
     append(l.subject)
     if(l.start.isNotBlank() && l.end.isNotBlank()) append("  ·  ${l.start}–${l.end}")
@@ -1022,7 +1028,7 @@ class MainActivity:Activity() {
     if(l.weekType!="all") append(if(l.weekType=="numerator") "  ·  числитель" else "  ·  знаменатель")
     if(l.statusNote.isNotBlank()) append("  ·  ${l.statusNote}")
    }
-   row.addView(label(lessonText,14f,Color.WHITE,idx==0).apply {
+   row.addView(label(lessonText,13f,Color.WHITE,idx==0).apply {
     maxLines=1
     ellipsize=android.text.TextUtils.TruncateAt.END
    },LinearLayout.LayoutParams(0,-2,1f))
