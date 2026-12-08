@@ -278,7 +278,7 @@ private class GlassSwitchThumbDrawable(
             val center = rect.left + shine * rect.width()
             val band = 7f * density
             paint.shader = LinearGradient(center - band, 0f, center + band, 0f,
-                intArrayOf(0x00FFFFFF, 0xBFFFFFFF, 0x00FFFFFF),
+                intArrayOf(0x00FFFFFF, 0xBFFFFFFF.toInt(), 0x00FFFFFF),
                 null, Shader.TileMode.CLAMP)
             canvas.drawRoundRect(rect, radius, radius, paint)
             paint.shader = null
