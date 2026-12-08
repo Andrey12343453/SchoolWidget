@@ -1363,9 +1363,10 @@ class MainActivity:Activity() {
    text="Использовать цвет обоев Android"
    setTextColor(Color.WHITE)
    isChecked=widgetMaterialYou
+   isEnabled=selectedWidgetStyle!="winter"
   }
   fun refreshPreview() {
-   val c=if(widgetMaterialYou) systemMaterialAccent() else if(customChosen) selectedColor else colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
+   val c=if(selectedWidgetStyle=="winter") 0xFF8DE8F4.toInt() else if(widgetMaterialYou) systemMaterialAccent() else if(customChosen) selectedColor else colors[keys.indexOf(selectedTheme).coerceAtLeast(0)]
    preview.background=if(glassEnabled) LiquidGlassDrawable(Color.argb(175,Color.red(c),Color.green(c),Color.blue(c)),dp(radiusPreview).toFloat(),opacityPreview,c,selectedWidgetStyle=="winter")
     else android.graphics.drawable.GradientDrawable().apply{setColor(Color.argb(opacityPreview*255/100,Color.red(c),Color.green(c),Color.blue(c)));cornerRadius=dp(radiusPreview).toFloat()}
    previewHex.text=String.format("Цвет: #%06X  ·  %d%%  ·  %d dp",0xFFFFFF and c,opacityPreview,radiusPreview)
@@ -1374,6 +1375,8 @@ class MainActivity:Activity() {
   }
   widgetStyleGroup.setOnCheckedChangeListener { _, checkedId ->
    selectedWidgetStyle=when(checkedId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
+   if(selectedWidgetStyle=="winter" && widgetMaterialYouSwitch.isChecked) widgetMaterialYouSwitch.isChecked=false
+   widgetMaterialYouSwitch.isEnabled=selectedWidgetStyle!="winter"
    refreshPreview()
   }
   widgetMaterialYouSwitch.setOnCheckedChangeListener { _, checked ->
