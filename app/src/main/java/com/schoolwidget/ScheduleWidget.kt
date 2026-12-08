@@ -444,7 +444,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 // Keep the bitmap small enough for the AppWidget RemoteViews binder payload.
                 // Preserve enough detail for modern high-density phone launchers.
                 // RGB_565 keeps the RemoteViews bitmap payload within a practical size.
-                val maxSide = 700
+                val maxSide = 320
                 var sampleSize = 1
                 while (bounds.outWidth / sampleSize > maxSide * 2 ||
                     bounds.outHeight / sampleSize > maxSide * 2) {
