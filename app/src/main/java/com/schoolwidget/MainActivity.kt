@@ -161,7 +161,8 @@ class MainActivity:Activity() {
   appBackground=p.getInt("background",0).coerceIn(0,2)
   appCompact=p.getBoolean("compact",false)
   appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
-  appTextScale=p.getFloat("text_scale",1.0f).coerceIn(0.9f,1.2f)
+  appTextScale=((p.all["text_scale"] as? Number)?.toFloat() ?: 1.0f).coerceIn(0.9f,1.2f)
+  if(p.all["text_scale"] !is Float) p.edit().putFloat("text_scale",appTextScale).apply()
   appAnimations=p.getBoolean("animations",true)
   winterTheme=p.getBoolean("winter_theme",true)
   winterSnowfallEnabled=p.getBoolean("winter_snowfall",true)
@@ -2212,13 +2213,14 @@ private fun openSourceCode() {
     while(keys.hasNext()) {
      val key=keys.next()
      val value=values.get(key)
-     when(value) {
-      is Boolean -> editor.putBoolean(key,value)
-      is Int -> editor.putInt(key,value)
-      is Long -> editor.putLong(key,value)
-      is Number -> editor.putFloat(key,value.toFloat())
-      is String -> editor.putString(key,value)
-      org.json.JSONObject.NULL -> editor.remove(key)
+     when {
+      key=="text_scale" && value is Number -> editor.putFloat(key,value.toFloat())
+      value is Boolean -> editor.putBoolean(key,value)
+      value is Int -> editor.putInt(key,value)
+      value is Long -> editor.putLong(key,value)
+      value is Number -> editor.putFloat(key,value.toFloat())
+      value is String -> editor.putString(key,value)
+      value===org.json.JSONObject.NULL -> editor.remove(key)
      }
     }
     editor.apply()
