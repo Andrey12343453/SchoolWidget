@@ -613,7 +613,7 @@ class MainActivity:Activity() {
   actions.addView(glassButton("Ещё").apply{setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(0,dp(40),0.72f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
-  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8))}
+  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8));layoutTransition=android.animation.LayoutTransition().apply{setDuration(220L)}}
   scroll.addView(list)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   render()
@@ -1035,12 +1035,37 @@ class MainActivity:Activity() {
     maxLines=1
     ellipsize=android.text.TextUtils.TruncateAt.END
    },LinearLayout.LayoutParams(0,-2,1f))
+   row.tag=originalIndex
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(originalIndex)}
-   row.setOnTouchListener { view,event ->
+   row.setOnLongClickListener { view ->
+    val clip=android.content.ClipData.newPlainText("lesson_index",originalIndex.toString())
+    val shadow=android.view.View.DragShadowBuilder(view)
+    if(android.os.Build.VERSION.SDK_INT>=24) view.startDragAndDrop(clip,shadow,view,0) else @Suppress("DEPRECATION") view.startDrag(clip,shadow,view,0)
+    view.animate().scaleX(1.035f).scaleY(1.035f).alpha(0.82f).setDuration(140).start()
+    true
+   }
+   row.setOnDragListener { target,event ->
     when(event.action) {
-     android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.988f).scaleY(0.988f).translationY(dp(1).toFloat()).setDuration(85).start()
-     android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.15f)).start()
+     android.view.DragEvent.ACTION_DRAG_STARTED -> true
+     android.view.DragEvent.ACTION_DRAG_ENTERED -> { target.animate().scaleX(1.018f).scaleY(1.018f).setDuration(110).start(); true }
+     android.view.DragEvent.ACTION_DRAG_EXITED -> { target.animate().scaleX(1f).scaleY(1f).setDuration(110).start(); true }
+     android.view.DragEvent.ACTION_DROP -> {
+      val from=event.clipData.getItemAt(0).text.toString().toIntOrNull()
+      val to=target.tag as? Int
+      val items=data[selectedDay]
+      if(from!=null&&to!=null&&items!=null&&from in items.indices&&to in items.indices&&from!=to) {
+       val moved=items.removeAt(from);items.add(to,moved);persist();render()
+       Toast.makeText(this,"Порядок уроков изменён",Toast.LENGTH_SHORT).show()
+      }
+      true
+     }
+     android.view.DragEvent.ACTION_DRAG_ENDED -> { target.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(160).start(); true }
+     else -> true
     }
+   }
+   row.setOnTouchListener { view,event ->
+    if(event.action==android.view.MotionEvent.ACTION_DOWN) view.animate().scaleX(0.988f).scaleY(0.988f).setDuration(85).start()
+    if(event.action==android.view.MotionEvent.ACTION_UP||event.action==android.view.MotionEvent.ACTION_CANCEL) view.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator(1.12f)).start()
     false
    }
    val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
