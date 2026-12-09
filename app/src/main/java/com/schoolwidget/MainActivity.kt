@@ -45,7 +45,6 @@ class MainActivity:Activity() {
  private var liquidBackdropView:LiquidBackdropView?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
- private var selectedWeekType="numerator"
  private var currentTab=0
  private var morningTimerView:TextView?=null
  private var lessonProgressBar:ProgressBar?=null
@@ -60,7 +59,6 @@ class MainActivity:Activity() {
   super.onCreate(savedInstanceState)
   val studyPrefs=getSharedPreferences("school_study_mode",MODE_PRIVATE)
   collegeMode=studyPrefs.getBoolean("college_mode",false)
-  selectedWeekType=studyPrefs.getString("week_type","numerator")?.takeIf{it=="all"||it=="numerator"||it=="denominator"} ?: "numerator"
   data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
   selectedDay=todayIndex()
   loadAppAppearance()
@@ -384,41 +382,10 @@ class MainActivity:Activity() {
   val day=Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
   return if(day==Calendar.SUNDAY) 7 else day-1
  }
- private fun weekMatches(lesson:Lesson):Boolean =
-  selectedWeekType=="all" || lesson.weekType=="all" || lesson.weekType==selectedWeekType
+ private fun weekMatches(lesson:Lesson):Boolean = true
 
  private fun lessonsForDay(day:Int, includeCancelled:Boolean=true):List<Lesson> =
   data[day].orEmpty().filter { weekMatches(it) && (includeCancelled || it.status!="cancelled") }
-
- private fun buildWeekTypeSelector():android.view.View {
-  val row=LinearLayout(this).apply {
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER
-   background=glassBackground(0x22FFFFFF,15f)
-   setPadding(dp(4),dp(4),dp(4),dp(4))
-  }
-  val options=listOf("Все" to "all","Числитель" to "numerator","Знаменатель" to "denominator")
-  options.forEach { (caption,key) ->
-   val active=if(key=="all") selectedWeekType=="all" else selectedWeekType==key
-   val button=TextView(this).apply {
-    text=caption;gravity=Gravity.CENTER;maxLines=1;textSize=12f;includeFontPadding=true;minHeight=dp(42);setTextColor(Color.WHITE)
-    background=if(active) glassBackground(uiAccent(),12f) else null
-    setPadding(dp(3),dp(2),dp(3),dp(2));isClickable=true;isFocusable=true
-    setOnClickListener {
-     if(selectedWeekType!=key) {
-      selectedWeekType=key
-      getSharedPreferences("school_study_mode",MODE_PRIVATE).edit().putString("week_type",key).apply()
-      LessonStartReminderScheduler.refresh(this@MainActivity)
-      LessonEndReminderScheduler.refresh(this@MainActivity)
-      ScheduleWidget.updateAll(this@MainActivity)
-      showTab(currentTab)
-     }
-    }
-   }
-   row.addView(button,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(2);marginEnd=dp(2)})
-  }
-  return row
- }
 
  private fun buildTodayCenterCard():android.view.View {
   val now=Calendar.getInstance()
@@ -602,7 +569,6 @@ class MainActivity:Activity() {
   page.addView(top,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
-  page.addView(buildWeekTypeSelector(),LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(6)})
   dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(1),0,dp(4))}
   page.addView(dayBar,LinearLayout.LayoutParams(-1,dp(62)))
   info=label("",10f,uiAccent(),true).apply{setPadding(dp(4),dp(2),dp(4),dp(3))}
