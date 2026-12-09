@@ -33,13 +33,14 @@
                 android:maxLines="1"
                 android:ellipsize="end" />
 
-            <TextView
+            <TextClock
                 android:id="@+id/widget_date"
                 android:visibility="visible"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="ПОНЕДЕЛЬНИК"
+                android:format12Hour="EEE · d MMM · h:mm a"
+                android:format24Hour="EEE · d MMM · HH:mm"
                 android:textColor="#E8FFF1D8"
                 android:textSize="11sp"
                 android:maxLines="1"
