@@ -261,14 +261,14 @@ class PlannerActivity : Activity() {
                 dateButton.text = SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(cal.time)
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
         }
-        val priority = Spinner(this).apply {
-            adapter = ArrayAdapter(this@PlannerActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Высокий приоритет", "Обычный приоритет", "Низкий приоритет"))
-            setSelection(existing?.priority ?: 1)
+        val priority = GlassComboBox(this).apply {
+            setChoices(listOf("Высокий приоритет", "Обычный приоритет", "Низкий приоритет"), existing?.priority ?: 1)
+            contentDescription = "Приоритет задания"
         }
         val reminderOptions = listOf("Без напоминания", "Через 1 минуту", "Через 3 минуты", "Через 5 минут", "Через 10 минут")
-        val reminder = Spinner(this).apply {
-            adapter = ArrayAdapter(this@PlannerActivity, android.R.layout.simple_spinner_dropdown_item, reminderOptions)
-            setSelection(when (existing?.reminderMinutes) { 1 -> 1; 3 -> 2; 5 -> 3; 10 -> 4; else -> 0 })
+        val reminder = GlassComboBox(this).apply {
+            setChoices(reminderOptions, when (existing?.reminderMinutes) { 1 -> 1; 3 -> 2; 5 -> 3; 10 -> 4; else -> 0 })
+            contentDescription = "Время напоминания"
         }
         panel.addView(title)
         panel.addView(subject)
@@ -281,15 +281,14 @@ class PlannerActivity : Activity() {
             .setPositiveButton("Сохранить", null)
             .apply { if (existing != null) setNeutralButton("Удалить", null) }.create()
         dialog.setOnShowListener {
-            if (android.os.Build.VERSION.SDK_INT >= 31) dialog.window?.setBackgroundBlurRadius(dp(28))
-            dialog.window?.setDimAmount(0.28f)
+            GlisseDialogStyle.apply(dialog, blurDp = 28)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = title.text.toString().trim()
                 if (name.isBlank()) { title.error = "Введи задание"; return@setOnClickListener }
-                val minutes = listOf(0, 1, 3, 5, 10)[reminder.selectedItemPosition]
+                val minutes = listOf(0, 1, 3, 5, 10)[reminder.selectedIndex]
                 val reminderAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
                 val task = if (existing == null) {
-                    Task(System.currentTimeMillis(), name, subject.text.toString().trim(), dueAt, priority.selectedItemPosition, false, minutes, reminderAt).also { tasks.add(it) }
+                    Task(System.currentTimeMillis(), name, subject.text.toString().trim(), dueAt, priority.selectedIndex, false, minutes, reminderAt).also { tasks.add(it) }
                 } else {
                     existing.title = name
                     existing.subject = subject.text.toString().trim()
