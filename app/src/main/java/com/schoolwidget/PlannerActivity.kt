@@ -40,8 +40,8 @@ class PlannerActivity : Activity() {
     private var selectedDate = Calendar.getInstance()
     private lateinit var list: LinearLayout
     private lateinit var progressLabel: TextView
-    private lateinit var progressFill: View
-    private lateinit var filterRow: LinearLayout
+    private lateinit var progressFill: GlassProgressView
+    private lateinit var filterRow: GlassSegmentedControl
     private var focusTimer: CountDownTimer? = null
     private var focusRemaining = 25 * 60 * 1000L
     private var focusRunning = false
@@ -133,15 +133,12 @@ class PlannerActivity : Activity() {
         summary.addView(text("ПРОГРЕСС ЗАДАНИЙ", 10f, 0xFFC9C0FF.toInt(), true))
         progressLabel = text("", 13f, white, true)
         summary.addView(progressLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
-        val track = FrameLayout(this).apply { background = glass(9, 24) }
-        progressFill = View(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0xFF9D8BFF.toInt(), 0xFF59C7E8.toInt())
-            ).apply { cornerRadius = dp(8).toFloat() }
+        progressFill = GlassProgressView(this).apply {
+            accentColor = accent
+            setProgress(0f, animate = false)
+            contentDescription = "Прогресс выполнения домашних заданий"
         }
-        track.addView(progressFill, FrameLayout.LayoutParams(0, dp(8), Gravity.START or Gravity.CENTER_VERTICAL))
-        summary.addView(track, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(8) })
+        summary.addView(progressFill, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(8) })
         root.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         val focus = card(15)
@@ -156,9 +153,11 @@ class PlannerActivity : Activity() {
         focus.addView(text("25 минут концентрации · затем небольшой перерыв", 11f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         root.addView(focus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
-        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        filterRow = filters
-        root.addView(filters, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
+        filterRow = GlassSegmentedControl(this).apply {
+            setItems(listOf("Все", "Активные", "Готово"), filter)
+            onSelectionChanged = { selected -> filter = selected; renderTasks() }
+        }
+        root.addView(filterRow, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
 
         val scroll = ScrollView(this).apply { clipToPadding = false }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(12)) }
@@ -192,20 +191,7 @@ class PlannerActivity : Activity() {
     }
 
     private fun renderFilters() {
-        filterRow.removeAllViews()
-        listOf("Все", "Активные", "Готово").forEachIndexed { index, name ->
-            val item = TextView(this).apply {
-                text = name
-                gravity = Gravity.CENTER
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                background = if (filter == index) glass(14, 75) else glass(14, 22)
-                setOnClickListener { filter = index; renderFilters(); renderTasks() }
-            }
-            filterRow.addView(item, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                marginStart = dp(3); marginEnd = dp(3)
-            })
-        }
+        filterRow.select(filter, notify = false)
     }
 
     private fun renderTasks() {
@@ -216,11 +202,8 @@ class PlannerActivity : Activity() {
         }.sortedWith(compareBy<Task> { it.done }.thenBy { it.dueAt }.thenBy { it.priority })
         val completed = tasks.count { it.done }
         progressLabel.text = "$completed из ${tasks.size} выполнено"
-        progressFill.post {
-            val parent = progressFill.parent as? View ?: return@post
-            val fraction = if (tasks.isEmpty()) 0f else completed.toFloat() / tasks.size
-            progressFill.layoutParams = FrameLayout.LayoutParams((parent.width * fraction).toInt(), dp(8), Gravity.START or Gravity.CENTER_VERTICAL)
-        }
+        val fraction = if (tasks.isEmpty()) 0f else completed.toFloat() / tasks.size
+        progressFill.setProgress(fraction)
         if (visible.isEmpty()) {
             val empty = card(24).apply { gravity = Gravity.CENTER }
             empty.addView(text(if (filter == 2) "Пока нет выполненных заданий" else "Здесь пока пусто", 16f, white, true).apply { gravity = Gravity.CENTER })
