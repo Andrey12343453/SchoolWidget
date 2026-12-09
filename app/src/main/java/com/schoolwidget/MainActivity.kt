@@ -620,14 +620,16 @@ class MainActivity:Activity() {
   return page
  }
  private fun showScheduleToolsDialog(){
-  val options=arrayOf("Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки")
+  val options=arrayOf("Звонки школы · настроить","Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки")
   AlertDialog.Builder(this).setTitle("Инструменты расписания")
    .setItems(options){_,which->when(which){
-    0->showBellTemplatesDialog()
-    1->chooseOcrImage(OCR_SCHEDULE_REQUEST)
-    2->chooseOcrImage(OCR_BELLS_REQUEST)
+    0->showSchoolBellSettings()
+    1->showBellTemplatesDialog()
+    2->chooseOcrImage(OCR_SCHEDULE_REQUEST)
+    3->chooseOcrImage(OCR_BELLS_REQUEST)
    }}.setNegativeButton("Закрыть",null).show()
  }
+
  private fun addWidgetToHomeScreen() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
    AlertDialog.Builder(this)
@@ -2341,6 +2343,41 @@ private fun openSourceCode() {
    .setNegativeButton("Отмена",null).setPositiveButton("Скопировать"){_,_->
     data=previous.mapValues{it.value.map{lesson->lesson.copy()}.toMutableList()}.toMutableMap()
     persist();showTab(0)
+   }.show()
+ }
+ private fun schoolBellPrefs()=getSharedPreferences("school_bell_settings",MODE_PRIVATE)
+ private fun schoolBellTime(index:Int):Pair<String,String> {
+  val prefs=schoolBellPrefs()
+  val startText=prefs.getString("first_start","08:30") ?: "08:30"
+  val parts=startText.split(":")
+  val first=(parts.getOrNull(0)?.toIntOrNull() ?: 8)*60+(parts.getOrNull(1)?.toIntOrNull() ?: 30)
+  val duration=prefs.getInt("lesson_duration",45).coerceIn(20,120)
+  val pause=prefs.getInt("break_duration",10).coerceIn(0,60)
+  val from=first+index*(duration+pause);val to=from+duration
+  fun fmt(v:Int)="%02d:%02d".format(Locale.US,(v/60)%24,v%60)
+  return fmt(from) to fmt(to)
+ }
+ private fun showSchoolBellSettings(){
+  val prefs=schoolBellPrefs()
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(4))}
+  fun field(title:String,value:String,hint:String):EditText {
+   panel.addView(label(title,11f,0xFFC9BEFF.toInt(),true))
+   return EditText(this).apply {
+    setText(value);this.hint=hint;setSingleLine();setTextColor(Color.WHITE);setHintTextColor(0xFF8993AA.toInt())
+    background=glassBackground(0x33FFFFFF,13f);setPadding(dp(12),dp(8),dp(12),dp(8))
+    panel.addView(this,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4);bottomMargin=dp(10)})
+   }
+  }
+  panel.addView(label("Задай звонки один раз — время уроков будет рассчитываться автоматически.",12f,0xFFB8C0D4.toInt()))
+  val first=field("НАЧАЛО ПЕРВОГО УРОКА",prefs.getString("first_start","08:30") ?: "08:30","08:30")
+  val duration=field("ДЛИТЕЛЬНОСТЬ УРОКА, МИНУТ",prefs.getInt("lesson_duration",45).toString(),"45")
+  val pause=field("ДЛИТЕЛЬНОСТЬ ПЕРЕМЕНЫ, МИНУТ",prefs.getInt("break_duration",10).toString(),"10")
+  AlertDialog.Builder(this).setTitle("Звонки школы").setView(ScrollView(this).apply{addView(panel)})
+   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
+    val start=first.text.toString().trim();val d=duration.text.toString().toIntOrNull();val p=pause.text.toString().toIntOrNull()
+    if(!valid(start)||d==null||d !in 20..120||p==null||p !in 0..60){Toast.makeText(this,"Проверь время и длительность уроков/перемен",Toast.LENGTH_LONG).show();return@setPositiveButton}
+    prefs.edit().putString("first_start",start).putInt("lesson_duration",d).putInt("break_duration",p).putBoolean("configured",true).apply()
+    Toast.makeText(this,"Звонки сохранены. Новые уроки можно добавлять без времени.",Toast.LENGTH_LONG).show()
    }.show()
  }
  private fun showBellTemplatesDialog(){
