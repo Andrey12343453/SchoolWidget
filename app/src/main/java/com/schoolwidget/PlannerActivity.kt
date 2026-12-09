@@ -293,7 +293,7 @@ class PlannerActivity : Activity() {
                     existing.title = name
                     existing.subject = subject.text.toString().trim()
                     existing.dueAt = dueAt
-                    existing.priority = priority.selectedItemPosition
+                    existing.priority = priority.selectedIndex
                     existing.reminderMinutes = minutes
                     existing.reminderAt = reminderAt
                     existing
