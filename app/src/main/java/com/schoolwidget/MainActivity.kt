@@ -200,12 +200,14 @@ class MainActivity:Activity() {
   background=glassBackground(0x26FFFFFF,radius)
   elevation=dp(10).toFloat()
   clipToPadding=false
-  // Winter snowfall stays in the background layer; glass surfaces remain clean.
+  if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
  private fun glassButton(textValue:String,accent:Boolean=false)=Button(this).apply {
   text=textValue;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE)
   val base=glassBackground(if(accent) uiAccent() else if(winterTheme) 0x554D91A8 else 0x443B4560,17f)
-  background=base
+  background=if(winterTheme) android.graphics.drawable.LayerDrawable(
+   arrayOf(base,WinterSnowCapDrawable(resources.displayMetrics.density,17f))
+  ) else base
   foreground=android.graphics.drawable.RippleDrawable(
    android.content.res.ColorStateList.valueOf(0x44FFFFFF),null,null)
   stateListAnimator=null;elevation=dp(5).toFloat()
@@ -241,7 +243,7 @@ class MainActivity:Activity() {
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
   root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
-  // Keep the navigation surface clean; snowfall is rendered independently.
+  if(winterTheme) bottomBar.foreground=WinterSnowCapDrawable(resources.displayMetrics.density,25f)
   val shell=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   liquidBackdropView=LiquidBackdropView(this,appBackgroundColors(),uiAccent()).apply {
    setActive(appAnimations)
@@ -314,7 +316,7 @@ class MainActivity:Activity() {
     orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
     background=if(active) glassBackground(uiAccent(),17f) else null
-    // Selected navigation item uses the same glass material as other controls.
+    if(active && winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,17f)
     setPadding(dp(3),dp(5),dp(3),dp(4))
     isClickable=true
     isFocusable=true
@@ -969,7 +971,10 @@ class MainActivity:Activity() {
    val stack=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
    stack.addView(label(dayDateNumber(d).toString(),15f,if(selected) Color.WHITE else 0xFFE0E4EF.toInt(),true).apply{includeFontPadding=true}.apply { gravity=Gravity.CENTER })
    stack.addView(label(name.lowercase(),9f,if(selected) 0xFFF2F4FF.toInt() else 0xFF9EA8BD.toInt(),selected).apply { gravity=Gravity.CENTER;includeFontPadding=true })
-   circle.foreground=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),null,null)
+   if(winterTheme) circle.foreground=android.graphics.drawable.LayerDrawable(arrayOf(
+    android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),null,null),
+    WinterSnowCapDrawable(resources.displayMetrics.density,50f)
+   ))
    circle.addView(stack,FrameLayout.LayoutParams(-1,-1))
    dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(54),1f).apply{marginEnd=dp(3)})
    if(selected && appAnimations) {
@@ -995,7 +1000,7 @@ class MainActivity:Activity() {
     gravity=Gravity.CENTER
     setPadding(dp(18),dp(28),dp(18),dp(28))
     background=glassBackground(0x22FFFFFF,20f)
-    // Snow is kept as a separate ambient effect.
+    if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,20f)
    }
    empty.addView(label("✦",28f,0xFFB8A9FF.toInt(),true).apply{gravity=Gravity.CENTER})
    empty.addView(label(if(rawLessons.isNotEmpty()) "На этой неделе свободно" else "Свободный день",17f,Color.WHITE,true).apply{gravity=Gravity.CENTER})
@@ -1011,7 +1016,7 @@ class MainActivity:Activity() {
     gravity=Gravity.CENTER_VERTICAL
     setPadding(dp(9),dp(if(appCompact)6 else 8),dp(6),dp(if(appCompact)6 else 8))
     background=glassBackground(0x35FFFFFF,19f)
-    // Avoid a decorative snow cap over the lesson glass.
+    if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,19f)
    }
    val accent=android.view.View(this).apply{background=glassBackground(if(idx==0)appAccent else 0xFF65708D.toInt(),4f)}
    row.addView(accent,LinearLayout.LayoutParams(dp(3),dp(30)).apply{marginEnd=dp(8)})
