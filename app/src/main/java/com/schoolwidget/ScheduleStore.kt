@@ -51,7 +51,7 @@ object ScheduleStore {
                         lessons.add(Lesson(subject, start, end, cabinet, weekType, status, statusNote))
                     }
                 }
-                result[day] = lessons.sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start }).toMutableList()
+                result[day] = lessons
             }
             result
         } catch (_: Exception) {
@@ -69,7 +69,7 @@ object ScheduleStore {
         val root = JSONObject()
         for (day in 1..7) {
             val arr = JSONArray()
-            (data[day] ?: emptyList()).sortedWith(compareBy<Lesson> { it.start.isBlank() }.thenBy { it.start }).forEach { lesson ->
+            (data[day] ?: emptyList()).forEach { lesson ->
                 arr.put(JSONObject()
                     .put("subject", lesson.subject)
                     .put("start", lesson.start)
