@@ -44,9 +44,11 @@ class PlannerActivity : Activity() {
     private lateinit var filterRow: GlassSegmentedControl
     private var focusTimer: CountDownTimer? = null
     private var focusRemaining = 25 * 60 * 1000L
+    private var focusDurationMinutes = 25
     private var focusRunning = false
     private lateinit var focusTime: TextView
     private lateinit var focusButton: Button
+    private lateinit var focusStepper: GlassStepper
     private var ambientGlow: AmbientGlowView? = null
 
     private val bg = 0xFF0A1020.toInt()
@@ -150,7 +152,22 @@ class PlannerActivity : Activity() {
         focusButton.setOnClickListener { toggleFocus() }
         focusRow.addView(focusButton, LinearLayout.LayoutParams(dp(112), dp(44)))
         focus.addView(focusRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        focus.addView(text("25 минут концентрации · затем небольшой перерыв", 11f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        val durationRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        durationRow.addView(text("Длительность", 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+        focusStepper = GlassStepper(this).apply {
+            minValue = 5; maxValue = 60; step = 5; setValue(focusDurationMinutes)
+            onValueChanged = { minutes ->
+                if (!focusRunning) {
+                    focusDurationMinutes = minutes
+                    focusRemaining = minutes * 60_000L
+                    focusTime.text = String.format(Locale.ROOT, "%02d:00", minutes)
+                    focusButton.text = "Начать"
+                }
+            }
+        }
+        durationRow.addView(focusStepper, LinearLayout.LayoutParams(dp(132), dp(40)))
+        focus.addView(durationRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+        focus.addView(text("Выбери время концентрации · затем небольшой перерыв", 11f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         root.addView(focus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         filterRow = GlassSegmentedControl(this).apply {
@@ -415,10 +432,12 @@ class PlannerActivity : Activity() {
     private fun toggleFocus() {
         if (focusRunning) {
             focusTimer?.cancel(); focusRunning = false; focusButton.text = "Продолжить"
+            focusStepper.isEnabled = true
             return
         }
-        if (focusRemaining <= 0L) focusRemaining = 25 * 60 * 1000L
+        if (focusRemaining <= 0L) focusRemaining = focusDurationMinutes * 60 * 1000L
         focusRunning = true
+        focusStepper.isEnabled = false
         focusButton.text = "Пауза"
         focusTimer = object : CountDownTimer(focusRemaining, 1000L) {
             override fun onTick(millis: Long) {
@@ -427,6 +446,7 @@ class PlannerActivity : Activity() {
             }
             override fun onFinish() {
                 focusRemaining = 0L; focusRunning = false
+                focusStepper.isEnabled = true
                 focusTime.text = "00:00"; focusButton.text = "Начать заново"
                 Toast.makeText(this@PlannerActivity, "Фокус-сессия завершена. Время на перерыв!", Toast.LENGTH_LONG).show()
             }
