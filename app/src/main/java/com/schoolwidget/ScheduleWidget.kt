@@ -159,8 +159,11 @@ class ScheduleWidget : AppWidgetProvider() {
             } else actualToday
             val nowMinutes = if (beforeMorningSwitch) 24 * 60
                 else now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-            val dateTime = SimpleDateFormat("d MMM · HH:mm", Locale("ru", "RU")).format(now.time)
-            views.setTextViewText(R.id.widget_date, "${dayNames[actualToday].uppercase()} · $dateTime")
+            // The classic widget uses TextClock so the displayed time keeps ticking
+            // in the launcher even while this app process is asleep.
+            if (focusStyle) {
+                views.setTextViewText(R.id.widget_date, fullDayNames[scheduleDay])
+            }
 
             var current: Entry? = null
             val future = mutableListOf<Entry>()
@@ -638,8 +641,10 @@ class ScheduleWidget : AppWidgetProvider() {
 /** Keeps the launcher widget synchronized with the phone's local clock. */
 object WidgetClock {
     private const val ACTION_MINUTE_TICK = "com.schoolwidget.ACTION_MINUTE_TICK"
-    // Widgets update inexactly every 15 minutes while idle; unlocking refreshes them immediately.
-    private const val INTERVAL = 15 * 60_000L
+    // Request a refresh every minute for countdowns and lesson transitions.
+    // Android may defer these alarms during deep idle; TextClock keeps the actual
+    // clock display live independently in the launcher.
+    private const val INTERVAL = 60_000L
 
     fun schedule(context: Context) {
         // Do not keep a minute-by-minute alarm running when no widget is installed.
