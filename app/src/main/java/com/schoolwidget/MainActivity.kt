@@ -1111,36 +1111,34 @@ class MainActivity:Activity() {
   val lesson=data[selectedDay]?.getOrNull(index) ?: return
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
   val subject=EditText(this).apply{hint="Название занятия";setSingleLine();setText(lesson.subject)}
+  val useBells=CheckBox(this).apply {
+   text="Автоматически по звонкам школы";setTextColor(Color.WHITE)
+   isChecked=schoolBellPrefs().getBoolean("configured",false) && lesson.start.isNotBlank()
+  }
   val start=EditText(this).apply{hint="Начало ЧЧ:ММ";setSingleLine();setText(lesson.start)}
   val end=EditText(this).apply{hint="Конец ЧЧ:ММ";setSingleLine();setText(lesson.end)}
+  fun syncTimeFields(){start.visibility=if(useBells.isChecked) android.view.View.GONE else android.view.View.VISIBLE;end.visibility=start.visibility}
+  useBells.setOnCheckedChangeListener{_,_->syncTimeFields()};syncTimeFields()
   val cabinet=EditText(this).apply{hint="Кабинет (необязательно)";setSingleLine();setText(lesson.cabinet)}
-  val week=Spinner(this).apply{
-   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Все недели","Числитель","Знаменатель"))
-   setSelection(listOf("all","numerator","denominator").indexOf(lesson.weekType).coerceAtLeast(0))
-  }
-  val status=Spinner(this).apply{
-   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Обычный урок","Отменён","Кабинет изменён"))
-   setSelection(listOf("normal","cancelled","room_changed").indexOf(lesson.status).coerceAtLeast(0))
-  }
+  val week=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Все недели","Числитель","Знаменатель"));setSelection(listOf("all","numerator","denominator").indexOf(lesson.weekType).coerceAtLeast(0))}
+  val status=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Обычный урок","Отменён","Кабинет изменён"));setSelection(listOf("normal","cancelled","room_changed").indexOf(lesson.status).coerceAtLeast(0))}
   val note=EditText(this).apply{hint="Комментарий / причина (необязательно)";setSingleLine();setText(lesson.statusNote)}
-  panel.addView(subject);panel.addView(start);panel.addView(end);panel.addView(cabinet)
+  panel.addView(subject);panel.addView(useBells);panel.addView(start);panel.addView(end);panel.addView(cabinet)
   panel.addView(label("НЕДЕЛЯ",10f,0xFFC9BEFF.toInt(),true));panel.addView(week,LinearLayout.LayoutParams(-1,dp(46)))
-  panel.addView(label("СТАТУС УРОКА",10f,0xFFC9BEFF.toInt(),true));panel.addView(status,LinearLayout.LayoutParams(-1,dp(46)))
-  panel.addView(note)
+  panel.addView(label("СТАТУС УРОКА",10f,0xFFC9BEFF.toInt(),true));panel.addView(status,LinearLayout.LayoutParams(-1,dp(46)));panel.addView(note)
   val dialog=AlertDialog.Builder(this).setTitle("Изменить занятие").setView(ScrollView(this).apply{addView(panel)})
    .setNegativeButton("Отмена",null).setNeutralButton("Удалить",null).setPositiveButton("Сохранить",null).create()
   dialog.setOnShowListener{
    keepDialogButtonsInline(dialog,true)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{data[selectedDay]?.removeAt(index);persist();render();dialog.dismiss()}
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-    val n=subject.text.toString().trim();val st=start.text.toString().trim();val en=end.text.toString().trim();val room=cabinet.text.toString().trim()
-    val noTime=st.isBlank()&&en.isBlank()
-    val hasTime=valid(st)&&valid(en)&&st<en
+    val n=subject.text.toString().trim();val room=cabinet.text.toString().trim()
+    val times=if(useBells.isChecked) schoolBellTime(index) else start.text.toString().trim() to end.text.toString().trim()
+    val noTime=times.first.isBlank()&&times.second.isBlank()
+    val hasTime=valid(times.first)&&valid(times.second)&&times.first<times.second
     if(n.isBlank()){subject.error="Введи название урока";return@setOnClickListener}
-    if(!noTime&&!hasTime){Toast.makeText(this,"Укажи оба времени в формате ЧЧ:ММ или оставь оба поля пустыми",Toast.LENGTH_LONG).show();return@setOnClickListener}
-    data[selectedDay]?.set(index,Lesson(n,st,en,room,listOf("all","numerator","denominator")[week.selectedItemPosition],
-     listOf("normal","cancelled","room_changed")[status.selectedItemPosition],note.text.toString().trim()))
-    data[selectedDay]=data[selectedDay].orEmpty().sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList()
+    if(!noTime&&!hasTime){Toast.makeText(this,"Укажи корректное время или включи звонки школы",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    data[selectedDay]?.set(index,Lesson(n,times.first,times.second,room,listOf("all","numerator","denominator")[week.selectedItemPosition],listOf("normal","cancelled","room_changed")[status.selectedItemPosition],note.text.toString().trim()))
     persist();render();dialog.dismiss()
    }
   }
@@ -1258,36 +1256,31 @@ class MainActivity:Activity() {
  private fun addLesson() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
   val subject=EditText(this).apply{hint="Название урока";setSingleLine()}
-  val start=EditText(this).apply{hint="Начало, например 08:30";setSingleLine();setText("08:30")}
-  val end=EditText(this).apply{hint="Конец, например 09:15";setSingleLine();setText("09:15")}
+  val useBells=CheckBox(this).apply{text="Автоматически по звонкам школы";setTextColor(Color.WHITE);isChecked=schoolBellPrefs().getBoolean("configured",false)}
+  val start=EditText(this).apply{hint="Начало, например 08:30";setSingleLine()}
+  val end=EditText(this).apply{hint="Конец, например 09:15";setSingleLine()}
+  fun syncTimeFields(){start.visibility=if(useBells.isChecked) android.view.View.GONE else android.view.View.VISIBLE;end.visibility=start.visibility}
+  useBells.setOnCheckedChangeListener{_,_->syncTimeFields()};syncTimeFields()
   val cabinet=EditText(this).apply{hint="Кабинет (необязательно)";setSingleLine()}
-  val week=Spinner(this).apply{
-   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Все недели","Числитель","Знаменатель"))
-   setSelection(listOf("all","numerator","denominator").indexOf(selectedWeekType).coerceAtLeast(0))
-  }
-  val status=Spinner(this).apply{
-   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Обычный урок","Отменён","Кабинет изменён"))
-  }
+  val week=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Все недели","Числитель","Знаменатель"));setSelection(listOf("all","numerator","denominator").indexOf(selectedWeekType).coerceAtLeast(0))}
+  val status=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Обычный урок","Отменён","Кабинет изменён"))}
   val note=EditText(this).apply{hint="Комментарий / причина (необязательно)";setSingleLine()}
-  panel.addView(subject);panel.addView(start);panel.addView(end);panel.addView(cabinet)
-  panel.addView(label("НЕДЕЛЯ",10f,0xFFC9BEFF.toInt(),true))
-  panel.addView(week,LinearLayout.LayoutParams(-1,dp(46)))
-  panel.addView(label("СТАТУС УРОКА",10f,0xFFC9BEFF.toInt(),true))
-  panel.addView(status,LinearLayout.LayoutParams(-1,dp(46)))
-  panel.addView(note)
+  panel.addView(subject);panel.addView(useBells);panel.addView(start);panel.addView(end);panel.addView(cabinet)
+  panel.addView(label("НЕДЕЛЯ",10f,0xFFC9BEFF.toInt(),true));panel.addView(week,LinearLayout.LayoutParams(-1,dp(46)))
+  panel.addView(label("СТАТУС УРОКА",10f,0xFFC9BEFF.toInt(),true));panel.addView(status,LinearLayout.LayoutParams(-1,dp(46)));panel.addView(note)
   val dialog=AlertDialog.Builder(this).setTitle("Новый урок").setView(ScrollView(this).apply{addView(panel)})
    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create()
   dialog.setOnShowListener{
    keepDialogButtonsInline(dialog)
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-    val n=subject.text.toString().trim();val s=start.text.toString().trim();val e=end.text.toString().trim();val room=cabinet.text.toString().trim()
-    val noTime=s.isBlank()&&e.isBlank();val hasTime=valid(s)&&valid(e)&&s<e
+    val n=subject.text.toString().trim();val room=cabinet.text.toString().trim()
+    val position=data[selectedDay].orEmpty().size
+    val times=if(useBells.isChecked) schoolBellTime(position) else start.text.toString().trim() to end.text.toString().trim()
+    val noTime=times.first.isBlank()&&times.second.isBlank();val hasTime=valid(times.first)&&valid(times.second)&&times.first<times.second
     if(n.isBlank()){subject.error="Введи название урока";return@setOnClickListener}
-    if(!noTime&&!hasTime){Toast.makeText(this,"Укажи оба времени или оставь оба поля пустыми",Toast.LENGTH_LONG).show();return@setOnClickListener}
-    val created=Lesson(n,s,e,room,listOf("all","numerator","denominator")[week.selectedItemPosition],
-     listOf("normal","cancelled","room_changed")[status.selectedItemPosition],note.text.toString().trim())
+    if(!noTime&&!hasTime){Toast.makeText(this,"Укажи оба времени или включи звонки школы",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    val created=Lesson(n,times.first,times.second,room,listOf("all","numerator","denominator")[week.selectedItemPosition],listOf("normal","cancelled","room_changed")[status.selectedItemPosition],note.text.toString().trim())
     data.getOrPut(selectedDay){mutableListOf()}.add(created)
-    data[selectedDay]=data[selectedDay]!!.sortedWith(compareBy<Lesson>{it.start.isBlank()}.thenBy{it.start}).toMutableList()
     persist();render();dialog.dismiss()
    }
   }
