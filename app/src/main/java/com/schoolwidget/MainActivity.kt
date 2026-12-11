@@ -307,7 +307,7 @@ class MainActivity:Activity() {
    page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f
   }
   bottomBar.removeAllViews()
-  val items=listOf("Уроки" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
+  val items=listOf("Уроки" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖","Журнал" to "✧")
   items.forEachIndexed { index,item ->
    val active=index==currentTab
    val nav=LinearLayout(this).apply {
@@ -332,7 +332,7 @@ class MainActivity:Activity() {
      }
      false
     }
-    setOnClickListener { if(currentTab!=index) showTab(index) }
+    setOnClickListener { if(index==5) startActivity(Intent(this@MainActivity, GradebookActivity::class.java)) else if(currentTab!=index) showTab(index) }
    }
    nav.addView(label(item.second,19f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),true).apply{gravity=Gravity.CENTER})
    nav.addView(label(item.first,10f,if(active)Color.WHITE else 0xFF9DA7BD.toInt(),active).apply{gravity=Gravity.CENTER})
