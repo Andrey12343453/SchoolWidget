@@ -415,7 +415,7 @@ class MainActivity:Activity() {
    nextLesson!=null -> "Далее: ${nextLesson.subject} · ${nextLesson.start}"
    else -> "Все уроки завершены"
   }
-  card.addView(label("$date  ·  ${lessons.size} активных"+(cancelledCount>0 ? " · $cancelledCount отменён" : ""),13f,Color.WHITE,true))
+  card.addView(label("$date  ·  ${lessons.size} активных"+(if(cancelledCount>0) " · $cancelledCount отменён" else ""),13f,Color.WHITE,true))
   card.addView(label(status,10f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
   lessonProgressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
    max=100;progress=0
