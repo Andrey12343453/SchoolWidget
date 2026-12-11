@@ -1,6 +1,8 @@
 name: Build School Widget 3.0 TEST APK
 
 on:
+  push:
+    branches: [ schoolwidget-3.0-test ]
   workflow_dispatch:
 
 permissions:
