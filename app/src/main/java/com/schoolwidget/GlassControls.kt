@@ -117,7 +117,7 @@ private class GlassSwitchTrackDrawable(
         val off = 0xFF747F8B.toInt()
         val on = if (Color.alpha(accent) == 0) 0xFF83DCE7.toInt() else accent
         val base = ArgbEvaluator().evaluate(progress, off, on) as Int
-        val top = blend(base, Color.WHITE, 0.20f)
+        val top = blend(base, Color.WHITE, 0.30f)
         val bottom = blend(base, Color.BLACK, 0.13f)
 
         paint.alpha = drawableAlpha
@@ -139,7 +139,7 @@ private class GlassSwitchTrackDrawable(
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
-        paint.color = Color.argb((72 + 112 * progress).toInt(), 238, 250, 255)
+        paint.color = Color.argb((112 + 112 * progress).toInt(), 248, 253, 255)
         canvas.drawRoundRect(
             RectF(rect.left + density / 2f, rect.top + density / 2f,
                 rect.right - density / 2f, rect.bottom - density / 2f),

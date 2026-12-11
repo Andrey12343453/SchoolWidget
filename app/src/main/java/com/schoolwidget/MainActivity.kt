@@ -415,7 +415,7 @@ class MainActivity:Activity() {
    nextLesson!=null -> "Далее: ${nextLesson.subject} · ${nextLesson.start}"
    else -> "Все уроки завершены"
   }
-  card.addView(label("$date  ·  ${lessons.size} занятий",13f,Color.WHITE,true))
+  card.addView(label("$date  ·  ${lessons.size} активных"+(if(cancelledCount>0) " · $cancelledCount отменён" else ""),13f,Color.WHITE,true))
   card.addView(label(status,10f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
   lessonProgressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
    max=100;progress=0
@@ -586,13 +586,14 @@ class MainActivity:Activity() {
   return page
  }
  private fun showScheduleToolsDialog(){
-  val options=arrayOf("Звонки школы · настроить","Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки")
+  val options=arrayOf("Звонки школы · настроить","Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки","📚 Учебный планер · домашка и заметки")
   AlertDialog.Builder(this).setTitle("Инструменты расписания")
    .setItems(options){_,which->when(which){
     0->showSchoolBellSettings()
     1->showBellTemplatesDialog()
     2->chooseOcrImage(OCR_SCHEDULE_REQUEST)
     3->chooseOcrImage(OCR_BELLS_REQUEST)
+    4->startActivity(Intent(this,PlannerActivity::class.java))
    }}.setNegativeButton("Закрыть",null).show()
  }
 
@@ -731,7 +732,7 @@ class MainActivity:Activity() {
  }
  private fun buildCommutePage():android.view.View {
   val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-  page.addView(pageHeader("SCHOOL WIDGET  •  МАРШРУТЫ","Дорога","Путь до школы и обратно — без обязательной платной подписки"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  page.addView(pageHeader("SCHOOL WIDGET  •  МАРШРУТЫ","Дорога","Путь до школы и обратно"),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   val scroll=ScrollView(this).apply{clipToPadding=false}
   val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   val prefs=getSharedPreferences("school_commute_prefs",MODE_PRIVATE)
@@ -956,8 +957,11 @@ class MainActivity:Activity() {
   list.removeAllViews()
   val rawLessons=data[selectedDay]?:mutableListOf()
   val lessons=rawLessons.mapIndexed{index,lesson->index to lesson}.filter{weekMatches(it.second)}
+  val activeCount=lessons.count{it.second.status!="cancelled"}
+  val cancelledCount=lessons.count{it.second.status=="cancelled"}
   info.text=when {
-   lessons.isNotEmpty()->"ЗАНЯТИЯ · ${lessons.size}"
+   lessons.isNotEmpty() && cancelledCount>0 -> "ЗАНЯТИЯ · $activeCount АКТИВНЫХ · $cancelledCount ОТМЕНЁН"
+   lessons.isNotEmpty() -> "ЗАНЯТИЯ · $activeCount"
    rawLessons.isNotEmpty()->"НЕТ ЗАНЯТИЙ ДЛЯ ВЫБРАННОЙ НЕДЕЛИ"
    else->"ПОКА НЕТ ЗАНЯТИЙ НА ЭТОТ ДЕНЬ"
   }
@@ -992,8 +996,7 @@ class MainActivity:Activity() {
     append(l.subject)
     if(l.start.isNotBlank() && l.end.isNotBlank()) append("  ·  ${l.start}–${l.end}")
     else append("  ·  время не указано")
-    if(l.status=="cancelled") append("  ·  ❌ ОТМЕНЁН")
-    else if(l.cabinet.isNotBlank()) append(if(l.status=="room_changed") "  ·  ↗ новый каб. ${l.cabinet}" else "  ·  каб. ${l.cabinet}")
+    if(l.status!="cancelled" && l.cabinet.isNotBlank()) append(if(l.status=="room_changed") "  ·  ↗ новый каб. ${l.cabinet}" else "  ·  каб. ${l.cabinet}")
     if(l.weekType!="all") append(if(l.weekType=="numerator") "  ·  числитель" else "  ·  знаменатель")
     if(l.statusNote.isNotBlank()) append("  ·  ${l.statusNote}")
    }
@@ -1001,6 +1004,15 @@ class MainActivity:Activity() {
     maxLines=1
     ellipsize=android.text.TextUtils.TruncateAt.END
    },LinearLayout.LayoutParams(0,-2,1f))
+   if(l.status=="cancelled") {
+    val cancelledBadge=label("ОТМЕНЁН",9f,0xFFFFB4BE.toInt(),true).apply {
+     setPadding(dp(7),dp(4),dp(7),dp(4))
+     background=android.graphics.drawable.GradientDrawable().apply {
+      setColor(0x33FF6478);cornerRadius=dp(8).toFloat();setStroke(dp(1),0x99FF8998.toInt())
+     }
+    }
+    row.addView(cancelledBadge,LinearLayout.LayoutParams(-2,-2).apply{marginStart=dp(5);marginEnd=dp(3)})
+   }
    row.tag=originalIndex
    row.isClickable=true;row.isFocusable=true;row.setOnClickListener{editLesson(originalIndex)}
    row.setOnLongClickListener { view ->
@@ -1034,11 +1046,23 @@ class MainActivity:Activity() {
     if(event.action==android.view.MotionEvent.ACTION_UP||event.action==android.view.MotionEvent.ACTION_CANCEL) view.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator(1.12f)).start()
     false
    }
-   val del=label("✕",18f,0xFFFF929D.toInt(),true).apply{
-    setPadding(dp(12),dp(8),dp(8),dp(8))
-    setOnClickListener{data[selectedDay]?.removeAt(originalIndex);persist();render()}
+   val del=label("✕",16f,0xFFFFA0AA.toInt(),true).apply{
+    gravity=Gravity.CENTER
+    setPadding(dp(9),dp(7),dp(9),dp(7))
+    background=android.graphics.drawable.GradientDrawable().apply {
+     shape=android.graphics.drawable.GradientDrawable.OVAL
+     setColor(0x332D101B);setStroke(dp(1),0x99FF8998.toInt())
+    }
+    contentDescription="Удалить занятие"
+    setOnClickListener{
+     AlertDialog.Builder(this@MainActivity).setTitle("Удалить занятие?")
+      .setMessage("«${l.subject}» будет удалён из расписания.")
+      .setNegativeButton("Отмена",null)
+      .setPositiveButton("Удалить"){_,_->data[selectedDay]?.removeAt(originalIndex);persist();render()}
+      .show()
+    }
    }
-   row.addView(del)
+   row.addView(del,LinearLayout.LayoutParams(dp(36),dp(36)).apply{marginStart=dp(5)})
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
    animateEntrance(row,idx,280)
   }
@@ -1437,9 +1461,13 @@ class MainActivity:Activity() {
    val imageName=targetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
    getFileStreamPath(imageName).delete()
    prefs.edit().remove("widget_background_uri").apply()
+   visibility=android.view.View.GONE
    ScheduleWidget.updateAll(this@MainActivity)
    Toast.makeText(this@MainActivity,"Фото убрано",Toast.LENGTH_SHORT).show()
   }}
+  val savedPhotoName=targetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
+  val hasSavedPhoto=!prefs.getString("widget_background_uri",null).isNullOrBlank() && getFileStreamPath(savedPhotoName).exists()
+  clearPhoto.visibility=if(hasSavedPhoto) android.view.View.VISIBLE else android.view.View.GONE
   panel.addView(clearPhoto,LinearLayout.LayoutParams(-1,dp(42)))
   val copyWidgetLogs=glassButton("Скопировать диагностические логи").apply{
    setOnClickListener{
