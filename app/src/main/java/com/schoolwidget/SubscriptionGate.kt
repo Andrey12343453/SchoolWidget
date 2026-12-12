@@ -7,36 +7,46 @@ import android.net.Uri
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
 /**
- * Telegram channel subscription gate.
- * The server owns Telegram identity and re-checks membership every three days.
+ * Telegram subscription code gate.
+ *
+ * The Telegram bot checks channel membership and issues a one-time code.
+ * The app redeems that code with the subscription Worker and stores a session token.
  */
 object SubscriptionGate {
     private const val API = "https://schoolwidget-subscribe.barysnikov4321.workers.dev"
+    private const val BOT_URL = "https://t.me/SchoolWidgetSubscribeBot"
     private const val PREFS = "school_widget_subscription"
     private const val TOKEN_KEY = "session_token"
     private const val LAST_OK_KEY = "last_server_ok"
+    private const val CODE_LENGTH = 8
     private const val MAX_OFFLINE_SECONDS = 3L * 24L * 60L * 60L
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
-    @Volatile private var checking = false
-    @Volatile private var dialog: AlertDialog? = null
-    @Volatile private var currentCode: String? = null
+
+    @Volatile
+    private var checking = false
+
+    @Volatile
+    private var dialog: AlertDialog? = null
 
     fun enforce(activity: Activity, onAuthorized: (() -> Unit)? = null) {
         if (activity.isFinishing || checking || dialog?.isShowing == true) return
+
         checking = true
         val prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
         val token = prefs.getString(TOKEN_KEY, null)
@@ -51,26 +61,39 @@ object SubscriptionGate {
             try {
                 val result = post("/auth/check", JSONObject().put("token", token))
                 val authorized = result.optBoolean("authorized", false)
+
                 handler.post {
                     checking = false
                     if (activity.isFinishing) return@post
+
                     if (authorized) {
-                        prefs.edit().putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L).apply()
+                        prefs.edit()
+                            .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
+                            .apply()
                         onAuthorized?.invoke()
                     } else {
-                        prefs.edit().remove(TOKEN_KEY).apply()
+                        prefs.edit()
+                            .remove(TOKEN_KEY)
+                            .remove(LAST_OK_KEY)
+                            .apply()
                         showGate(activity, onAuthorized)
                     }
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 handler.post {
                     checking = false
                     if (activity.isFinishing) return@post
+
                     val lastOk = prefs.getLong(LAST_OK_KEY, 0L)
+                    val currentTime = System.currentTimeMillis() / 1000L
                     val stillFresh = lastOk > 0L &&
-                        System.currentTimeMillis() / 1000L - lastOk <= MAX_OFFLINE_SECONDS
-                    if (stillFresh) onAuthorized?.invoke()
-                    else showGate(activity, onAuthorized)
+                        currentTime - lastOk <= MAX_OFFLINE_SECONDS
+
+                    if (stillFresh) {
+                        onAuthorized?.invoke()
+                    } else {
+                        showGate(activity, onAuthorized)
+                    }
                 }
             }
         }
@@ -84,196 +107,174 @@ object SubscriptionGate {
             setPadding(48, 20, 48, 24)
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        val message = TextView(activity).apply {
-            text = "Чтобы пользоваться School Widget, подпишись на Telegram-канал @schoolwidget и подтверди подписку через бота."
+
+        val description = TextView(activity).apply {
+            text = "Чтобы продолжить пользоваться School Widget, получи код в Telegram-боте после проверки подписки на канал @schoolwidget и введи его ниже."
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 18)
         }
+
+        val codeInput = EditText(activity).apply {
+            hint = "8-значный код"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(InputFilter.LengthFilter(CODE_LENGTH))
+            maxLines = 1
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFFBDB7D8.toInt())
+            setPadding(16, 12, 16, 12)
+        }
+
         val status = TextView(activity).apply {
-            text = "Войди через Telegram, чтобы проверить подписку."
+            text = "1. Открой бота.\n2. Подпишись на канал и нажми проверку.\n3. Введи полученный код сюда."
             textSize = 13f
             setTextColor(0xFFBDB7D8.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 12)
+            setPadding(0, 14, 0, 14)
         }
-        fun actionButton(title: String) = Button(activity).apply {
-            text = title
+
+        val openBot = Button(activity).apply {
+            text = "Открыть Telegram-бота"
             isAllCaps = false
         }
-        val login = actionButton("Войти через Telegram")
-        val check = actionButton("Я подписался — проверить")
-        val channel = actionButton("Открыть канал")
-        panel.addView(message)
+
+        val activate = Button(activity).apply {
+            text = "Активировать код"
+            isAllCaps = false
+        }
+
+        panel.addView(description)
+        panel.addView(codeInput, LinearLayout.LayoutParams(-1, -2))
         panel.addView(status)
-        panel.addView(login, LinearLayout.LayoutParams(-1, -2))
-        panel.addView(check, LinearLayout.LayoutParams(-1, -2))
-        panel.addView(channel, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(openBot, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(activate, LinearLayout.LayoutParams(-1, -2))
 
         val created = AlertDialog.Builder(activity)
-            .setTitle("Подписка на School Widget")
+            .setTitle("Проверка подписки")
             .setView(panel)
             .setCancelable(false)
             .create()
 
-        created.setOnCancelListener { }
-        created.setOnShowListener {
-            created.window?.setBackgroundDrawableResource(android.R.color.black)
-        }
         dialog = created
+        created.setOnDismissListener {
+            if (dialog === created) dialog = null
+        }
         created.show()
         created.setCancelable(false)
         created.setCanceledOnTouchOutside(false)
+        created.window?.setBackgroundDrawableResource(android.R.color.black)
 
-        channel.setOnClickListener {
-            open(activity, "https://t.me/schoolwidget")
+        openBot.setOnClickListener {
+            openTelegram(activity)
         }
 
-        login.setOnClickListener {
-            login.isEnabled = false
-            status.text = "Создаю безопасный вход..."
+        activate.setOnClickListener {
+            val code = codeInput.text.toString().trim()
+
+            if (!code.matches(Regex("[0-9]{$CODE_LENGTH}"))) {
+                status.text = "Введи все $CODE_LENGTH цифр из сообщения бота."
+                return@setOnClickListener
+            }
+
+            activate.isEnabled = false
+            openBot.isEnabled = false
+            status.text = "Проверяю код..."
+
             executor.execute {
                 try {
-                    val result = post("/auth/create", JSONObject())
-                    val code = result.getString("code")
-                    val link = result.getString("login_url")
-                    currentCode = code
+                    val result = post(
+                        "/auth/redeem",
+                        JSONObject().put("code", code)
+                    )
+
+                    val token = result.optString("token")
+                    val authorized = result.optBoolean("authorized", false)
+
+                    if (!authorized || token.isBlank()) {
+                        throw IllegalStateException("Сервер не подтвердил активацию кода.")
+                    }
+
                     handler.post {
                         if (activity.isFinishing || dialog !== created) return@post
-                        login.isEnabled = true
-                        status.text = "Нажми Start в Telegram. После подтверждения вернись сюда."
-                        open(activity, link)
-                        poll(activity, created, status, code, onAuthorized)
+
+                        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+                            .edit()
+                            .putString(TOKEN_KEY, token)
+                            .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
+                            .apply()
+
+                        dialog = null
+                        created.dismiss()
+                        onAuthorized?.invoke()
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
                     handler.post {
-                        login.isEnabled = true
-                        status.text = "Не удалось связаться с сервером. Проверь интернет и повтори."
-                    }
-                }
-            }
-        }
+                        if (activity.isFinishing || dialog !== created || !created.isShowing) return@post
 
-        check.setOnClickListener {
-            val code = currentCode
-            if (code == null) {
-                login.performClick()
-            } else {
-                status.text = "Проверяю подтверждение..."
-                poll(activity, created, status, code, onAuthorized)
-            }
-        }
-    }
-
-    private fun poll(
-        activity: Activity,
-        gate: AlertDialog,
-        status: TextView,
-        code: String,
-        onAuthorized: (() -> Unit)?
-    ) {
-        executor.execute {
-            try {
-                val encoded = URLEncoder.encode(code, StandardCharsets.UTF_8.name())
-                val result = get("/auth/status?code=$encoded")
-                val state = result.optString("status", "pending")
-                val token = result.optString("token")
-
-                // Do not unlock the app based only on the login record.
-                // Verify that the session itself is readable and valid first.
-                val sessionValid = if (state == "ok" && token.isNotBlank()) {
-                    try {
-                        post("/auth/check", JSONObject().put("token", token))
-                            .optBoolean("authorized", false)
-                    } catch (_: Exception) {
-                        false
-                    }
-                } else {
-                    false
-                }
-
-                handler.post {
-                    if (activity.isFinishing || dialog !== gate || !gate.isShowing) return@post
-                    when {
-                        state == "ok" && sessionValid -> {
-                            activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
-                                .putString(TOKEN_KEY, token)
-                                .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
-                                .apply()
-                            dialog = null
-                            currentCode = null
-                            gate.dismiss()
-                            onAuthorized?.invoke()
-                        }
-                        state == "ok" -> {
-                            status.text = "Подтверждение получено. Завершаю вход..."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
-                        }
-                        state == "not_subscribed" -> {
-                            status.text = "Подписка пока не найдена. Подпишись на канал и нажми кнопку проверки в сообщении бота."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 3000)
-                        }
-                        state == "expired" -> {
-                            status.text = "Код входа истёк. Нажми «Войти через Telegram» ещё раз."
-                        }
-                        else -> {
-                            status.text = "Ожидаю подтверждение Telegram..."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                handler.post {
-                    if (!activity.isFinishing && dialog === gate && gate.isShowing) {
-                        status.text = "Ожидаю подтверждение Telegram..."
-                        handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 3000)
+                        activate.isEnabled = true
+                        openBot.isEnabled = true
+                        status.text = error.message
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Не получилось активировать код. Проверь интернет и попробуй ещё раз."
                     }
                 }
             }
         }
     }
 
-    private fun open(activity: Activity, link: String) {
+    private fun openTelegram(activity: Activity) {
         try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-        } catch (_: Exception) { }
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL))
+            )
+        } catch (_: Exception) {
+            // The user can still open Telegram manually.
+        }
     }
 
-    private fun get(path: String): JSONObject = request(path, null)
-
-    private fun post(path: String, body: JSONObject): JSONObject = request(path, body)
-
-    private fun request(path: String, body: JSONObject?): JSONObject {
+    private fun post(path: String, body: JSONObject): JSONObject {
         val connection = (URL(API + path).openConnection() as HttpURLConnection).apply {
-            requestMethod = if (body == null) "GET" else "POST"
+            requestMethod = "POST"
             useCaches = false
             connectTimeout = 10000
             readTimeout = 10000
+            doOutput = true
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Cache-Control", "no-cache, no-store")
-            setRequestProperty("Pragma", "no-cache")
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
         }
+
         try {
-            if (body != null) {
-                connection.outputStream.use {
-                    it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
-                }
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
             }
-            val stream = if (connection.responseCode in 200..299) {
+
+            val responseCode = connection.responseCode
+            val stream = if (responseCode in 200..299) {
                 connection.inputStream
             } else {
                 connection.errorStream
             }
-            val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: "{}"
+
+            val raw = stream
+                ?.bufferedReader(StandardCharsets.UTF_8)
+                ?.use { it.readText() }
+                ?: "{}"
+
             val result = JSONObject(raw)
-            if (connection.responseCode !in 200..299 || (!result.optBoolean("ok", false) && !result.has("status"))) {
-                throw IllegalStateException(result.optString("error", "Server request failed"))
+
+            if (responseCode !in 200..299 || !result.optBoolean("ok", false)) {
+                throw IllegalStateException(
+                    result.optString(
+                        "error",
+                        "Сервер проверки подписки вернул ошибку HTTP " + responseCode
+                    )
+                )
             }
+
             return result
         } finally {
             connection.disconnect()
