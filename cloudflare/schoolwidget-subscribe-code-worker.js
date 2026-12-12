@@ -482,11 +482,35 @@ function isPublisher(env, userId) {
     String(userId) === String(env.ADMIN_ID);
 }
 
+function isPublishCommandChat(chat) {
+  if (!chat) return false;
+  if (chat.type === "private") return true;
+
+  const allowedUsername = String(PUBLISH_CHAT)
+    .replace(/^@/, "")
+    .toLowerCase();
+
+  return (
+    (chat.type === "group" || chat.type === "supergroup") &&
+    String(chat.username || "").toLowerCase() === allowedUsername
+  );
+}
+
+function publishStorageKeys(chat, userId) {
+  // Оставляем старые ключи личного чата, чтобы не потерять черновики,
+  // которые уже были созданы до этого обновления.
+  const scope = chat?.type === "private" ? "" : String(chat.id) + ":";
+  return {
+    stateKey: "publish_state:" + scope + userId,
+    draftKey: "publish_draft:" + scope + userId
+  };
+}
+
 async function handlePublishMessage(env, message) {
   const chatId = message.chat.id;
   const userId = message.from?.id;
 
-  if (message.chat.type !== "private") return false;
+  if (!isPublishCommandChat(message.chat)) return false;
 
   const text = message.text || "";
   const command = text.match(
@@ -522,8 +546,7 @@ async function handlePublishMessage(env, message) {
 
   if (!isPublisher(env, userId)) return false;
 
-  const stateKey = "publish_state:" + userId;
-  const draftKey = "publish_draft:" + userId;
+  const { stateKey, draftKey } = publishStorageKeys(message.chat, userId);
 
   if (command?.[1].toLowerCase() === "publish") {
     await env.AUTH_KV.put(
@@ -632,9 +655,20 @@ async function handlePublishCallback(env, callback) {
     return true;
   }
 
-  const chatId = callback.message?.chat?.id;
+  const sourceChat = callback.message?.chat;
+
+  if (!isPublishCommandChat(sourceChat)) {
+    await telegram(env, "answerCallbackQuery", {
+      callback_query_id: callback.id,
+      text: "Эта кнопка публикации открыта не в разрешённом чате.",
+      show_alert: true
+    });
+    return true;
+  }
+
+  const chatId = sourceChat.id;
   const messageId = callback.message?.message_id;
-  const draftKey = "publish_draft:" + userId;
+  const { draftKey } = publishStorageKeys(sourceChat, userId);
 
   if (data === "publish:cancel") {
     await env.AUTH_KV.delete(draftKey);
