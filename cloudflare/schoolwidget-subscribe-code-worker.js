@@ -147,7 +147,8 @@ async function showAppCodeMenu(env, chatId) {
           callback_data: "swsub:issue"
         }
       ]
-    ]
+    ],
+    { parse_mode: "HTML" }
   );
 }
 
@@ -222,7 +223,9 @@ async function issueAppCode(env, chatId, telegramId) {
       "✅ <b>Подписка подтверждена!</b>\n\n" +
         "Твой код для приложения School Widget:\n\n" +
         "<code>" + code + "</code>\n\n" +
-        "Введи его в приложении. Код действует 10 минут и используется только один раз."
+        "Введи его в приложении. Код действует 10 минут и используется только один раз.",
+      null,
+      { parse_mode: "HTML" }
     );
   } catch (error) {
     console.error("Could not issue School Widget code:", error);
