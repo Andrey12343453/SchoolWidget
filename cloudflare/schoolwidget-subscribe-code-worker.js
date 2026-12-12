@@ -32,10 +32,6 @@ function channelUrl(env) {
   return "https://t.me/" + channelName(env).replace(/^@/, "");
 }
 
-function botUrl(env) {
-  return "https://t.me/" + String(env.BOT_USERNAME || DEFAULT_BOT_USERNAME).replace(/^@/, "");
-}
-
 async function ensureSchema(env) {
   if (!env.DB) throw new Error("Cloudflare D1 binding DB is missing");
 
@@ -176,12 +172,7 @@ async function showSubscriptionCheck(env, chatId, telegramId) {
       "Твой код для приложения School Widget:\n\n" +
       "<code>" + code + "</code>\n\n" +
       "Введи этот код в приложении. Он действует 10 минут и может быть использован только один раз.\n\n" +
-      "После активации повторно получать код не потребуется, пока действует доступ.",
-    {
-      inline_keyboard: [
-        [{ text: "📱 School Widget", url: botUrl(env) }]
-      ]
-    }
+      "После активации повторно получать код не потребуется, пока действует доступ."
   );
 }
 
