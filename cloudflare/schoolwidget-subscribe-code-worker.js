@@ -497,12 +497,11 @@ function isPublishCommandChat(chat) {
 }
 
 function publishStorageKeys(chat, userId) {
-  // Оставляем старые ключи личного чата, чтобы не потерять черновики,
-  // которые уже были созданы до этого обновления.
-  const scope = chat?.type === "private" ? "" : String(chat.id) + ":";
+  // Черновики и подтверждение публикации всегда хранятся в личном чате владельца.
+  // Это не позволяет показывать неподтверждённый текст участникам группы.
   return {
-    stateKey: "publish_state:" + scope + userId,
-    draftKey: "publish_draft:" + scope + userId
+    stateKey: "publish_state:" + userId,
+    draftKey: "publish_draft:" + userId
   };
 }
 
@@ -546,7 +545,13 @@ async function handlePublishMessage(env, message) {
 
   if (!isPublisher(env, userId)) return false;
 
-  const { stateKey, draftKey } = publishStorageKeys(message.chat, userId);
+  const { stateKey, draftKey } = publishStorageKeys(
+    { type: "private" },
+    userId
+  );
+
+  // В группе принимаем только команды. Сам текст публикации владелец отправляет боту в личку.
+  if (message.chat.type !== "private" && !command) return false;
 
   if (command?.[1].toLowerCase() === "publish") {
     await env.AUTH_KV.put(
@@ -557,11 +562,31 @@ async function handlePublishMessage(env, message) {
 
     await env.AUTH_KV.delete(draftKey);
 
-    await sendMessage(
-      env,
-      chatId,
-      "✍️ Отправь следующим сообщением текст публикации.\n\nЯ покажу предпросмотр, а пост появится в @schoolwidgetchat только после твоего подтверждения.\n\nДля отмены отправь /cancel."
-    );
+    const prompt =
+      "✍️ Отправь следующим сообщением текст публикации.\n\n" +
+      "Я покажу предпросмотр. Пост появится в @schoolwidgetchat только после твоего подтверждения.\n\n" +
+      "Для отмены отправь /cancel.";
+
+    if (message.chat.type === "private") {
+      await sendMessage(env, chatId, prompt);
+    } else {
+      try {
+        await sendMessage(env, userId, prompt);
+        await sendMessage(
+          env,
+          chatId,
+          "✉️ Отправил инструкцию для публикации тебе в личные сообщения бота. Черновик будет виден только тебе."
+        );
+      } catch (error) {
+        console.error("Could not send private publishing prompt:", error);
+        await env.AUTH_KV.delete(stateKey);
+        await sendMessage(
+          env,
+          chatId,
+          "Не могу написать тебе в личку. Сначала открой @SchoolWidgetSubscribeBot и нажми /start, затем повтори /publish."
+        );
+      }
+    }
 
     return true;
   }
