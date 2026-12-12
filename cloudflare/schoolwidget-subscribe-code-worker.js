@@ -632,19 +632,20 @@ async function handleBroadcastCallback(env, callback) {
 
   let sent = 0;
   let failed = 0;
-  let offset = 0;
+  let lastTelegramId = "";
   const batchSize = 100;
   const now = appNow();
 
   try {
     while (true) {
       const result = await env.DB.prepare(
-        "SELECT telegram_id, chat_id FROM sw_bot_users_v1 WHERE blocked_at IS NULL ORDER BY telegram_id LIMIT ? OFFSET ?"
-      ).bind(batchSize, offset).all();
+        "SELECT telegram_id, chat_id FROM sw_bot_users_v1 WHERE blocked_at IS NULL AND telegram_id > ? ORDER BY telegram_id LIMIT ?"
+      ).bind(lastTelegramId, batchSize).all();
       const users = result.results || [];
       if (!users.length) break;
 
       for (const recipient of users) {
+        lastTelegramId = String(recipient.telegram_id);
         try {
           await telegram(env, "copyMessage", {
             chat_id: recipient.chat_id,
@@ -662,7 +663,6 @@ async function handleBroadcastCallback(env, callback) {
         await new Promise(resolve => setTimeout(resolve, 40));
       }
 
-      offset += users.length;
       if (users.length < batchSize) break;
     }
 
