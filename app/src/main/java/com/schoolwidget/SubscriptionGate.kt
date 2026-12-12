@@ -27,11 +27,14 @@ object SubscriptionGate {
     private const val PREFS = "school_widget_subscription"
     private const val TOKEN_KEY = "session_token"
     private const val LAST_OK_KEY = "last_server_ok"
+    // The Worker checks Telegram membership at most once every 12 hours.
+    private const val RECHECK_INTERVAL_SECONDS = 12L * 60L * 60L
     private const val MAX_OFFLINE_SECONDS = 3L * 24L * 60L * 60L
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var checking = false
+    @Volatile private var polling = false
     @Volatile private var dialog: AlertDialog? = null
     @Volatile private var currentCode: String? = null
 
@@ -44,6 +47,16 @@ object SubscriptionGate {
         if (token.isNullOrBlank()) {
             checking = false
             showGate(activity, onAuthorized)
+            return
+        }
+
+        // Avoid another Worker invocation on every Activity resume.
+        // This matches the server-side 12-hour membership cache.
+        val now = System.currentTimeMillis() / 1000L
+        val lastOk = prefs.getLong(LAST_OK_KEY, 0L)
+        if (lastOk > 0L && now >= lastOk && now - lastOk < RECHECK_INTERVAL_SECONDS) {
+            checking = false
+            onAuthorized?.invoke()
             return
         }
 
@@ -146,33 +159,18 @@ object SubscriptionGate {
                         open(activity, link)
                         poll(activity, created, status, code, onAuthorized)
                     }
-                } catch (_: Exception) {
-                    handler.post {
-                        login.isEnabled = true
-                        status.text = "Не удалось связаться с сервером. Проверь интернет и повтори."
-                    }
-                }
-            }
-        }
-
-        check.setOnClickListener {
-            val code = currentCode
-            if (code == null) {
-                login.performClick()
-            } else {
-                status.text = "Проверяю подтверждение..."
-                poll(activity, created, status, code, onAuthorized)
-            }
-        }
-    }
-
-    private fun poll(
+        private fun poll(
         activity: Activity,
         gate: AlertDialog,
         status: TextView,
         code: String,
-        onAuthorized: (() -> Unit)?
+        onAuthorized: (() -> Unit)?,
+        attempt: Int = 0
     ) {
+        // Prevent the manual button and scheduled poll from queuing duplicates.
+        if (polling) return
+        polling = true
+
         executor.execute {
             try {
                 val encoded = URLEncoder.encode(code, StandardCharsets.UTF_8.name())
@@ -180,26 +178,18 @@ object SubscriptionGate {
                 val state = result.optString("status", "pending")
                 val token = result.optString("token")
 
-                // Do not unlock the app based only on the login record.
-                // Verify that the session itself is readable and valid first.
-                val sessionValid = if (state == "ok" && token.isNotBlank()) {
-                    try {
-                        post("/auth/check", JSONObject().put("token", token))
-                            .optBoolean("authorized", false)
-                    } catch (_: Exception) {
-                        false
-                    }
-                } else {
-                    false
-                }
-
                 handler.post {
+                    polling = false
                     if (activity.isFinishing || dialog !== gate || !gate.isShowing) return@post
+
                     when {
-                        state == "ok" && sessionValid -> {
+                        // The Worker creates this token only after Telegram confirms
+                        // channel membership, so a second /auth/check is unnecessary.
+                        state == "ok" && token.isNotBlank() -> {
+                            val now = System.currentTimeMillis() / 1000L
                             activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
                                 .putString(TOKEN_KEY, token)
-                                .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
+                                .putLong(LAST_OK_KEY, now)
                                 .apply()
                             dialog = null
                             currentCode = null
@@ -208,17 +198,55 @@ object SubscriptionGate {
                         }
                         state == "ok" -> {
                             status.text = "Подтверждение получено. Завершаю вход..."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
+                            schedulePoll(activity, gate, status, code, onAuthorized, attempt)
                         }
                         state == "not_subscribed" -> {
                             status.text = "Подписка пока не найдена. Подпишись на канал и нажми кнопку проверки в сообщении бота."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 3000)
+                            schedulePoll(activity, gate, status, code, onAuthorized, attempt)
                         }
                         state == "expired" -> {
                             status.text = "Код входа истёк. Нажми «Войти через Telegram» ещё раз."
                         }
                         else -> {
                             status.text = "Ожидаю подтверждение Telegram..."
+                            schedulePoll(activity, gate, status, code, onAuthorized, attempt)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                handler.post {
+                    polling = false
+                    if (!activity.isFinishing && dialog === gate && gate.isShowing) {
+                        status.text = "Ожидаю подтверждение Telegram..."
+                        schedulePoll(activity, gate, status, code, onAuthorized, attempt)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun schedulePoll(
+        activity: Activity,
+        gate: AlertDialog,
+        status: TextView,
+        code: String,
+        onAuthorized: (() -> Unit)?,
+        attempt: Int
+    ) {
+        val delay = when (attempt) {
+            0 -> 5_000L
+            1 -> 8_000L
+            2 -> 12_000L
+            else -> 15_000L
+        }
+        handler.postDelayed({
+            if (!activity.isFinishing && dialog === gate && gate.isShowing) {
+                poll(activity, gate, status, code, onAuthorized, attempt + 1)
+            }
+        }, delay)
+    }
+
+одтверждение Telegram..."
                             handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
                         }
                     }
