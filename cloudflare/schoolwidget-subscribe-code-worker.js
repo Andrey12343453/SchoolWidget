@@ -116,6 +116,10 @@ async function ensureWorkerStorageSchema(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sw_legacy_login_expiry_v1 ON sw_legacy_login_v1 (expires_at)").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_publish_states_v1 (telegram_id TEXT PRIMARY KEY, status TEXT NOT NULL, expires_at INTEGER NOT NULL)").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_publish_drafts_v1 (telegram_id TEXT PRIMARY KEY, text TEXT NOT NULL, entities_json TEXT NOT NULL, expires_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_bot_users_v1 (telegram_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, blocked_at INTEGER)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sw_bot_users_active_v1 ON sw_bot_users_v1 (blocked_at, telegram_id)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_broadcast_states_v1 (telegram_id TEXT PRIMARY KEY, status TEXT NOT NULL, expires_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_broadcast_drafts_v1 (telegram_id TEXT PRIMARY KEY, source_chat_id TEXT NOT NULL, source_message_id INTEGER NOT NULL, expires_at INTEGER NOT NULL)").run();
 }
 
 function randomAppCode() {
@@ -132,30 +136,25 @@ async function hashAppToken(token) {
   ).join("");
 }
 
-async function showAppCodeMenu(env, chatId) {
+async function showAppCodeMenu(env, chatId, userId) {
   const channel = String(env.CHANNEL || CHANNEL).replace(/^@/, "");
+  const keyboard = [
+    [{ text: "📢 Открыть канал", url: "https://t.me/" + channel }],
+    [{ text: "✅ Проверить подписку и получить код", callback_data: "swsub:issue" }]
+  ];
+
+  if (isPublisher(env, userId)) {
+    keyboard.push([{ text: "📣 Рассылка пользователям", callback_data: "broadcast:start" }]);
+  }
 
   await sendMessage(
     env,
     chatId,
-    "👋 <b>Вход в School Widget</b>\n\n" +
-      "1. Подпишись на наш Telegram-канал.\n" +
-      "2. Нажми «Проверить подписку».\n" +
+    "👋 <b>Вход в School Widget</b>\\n\\n" +
+      "1. Подпишись на наш Telegram-канал.\\n" +
+      "2. Нажми «Проверить подписку».\\n" +
       "3. Получи одноразовый код и введи его в приложении.",
-    [
-      [
-        {
-          text: "📢 Открыть канал",
-          url: "https://t.me/" + channel
-        }
-      ],
-      [
-        {
-          text: "✅ Проверить подписку и получить код",
-          callback_data: "swsub:issue"
-        }
-      ]
-    ],
+    keyboard,
     { parse_mode: "HTML" }
   );
 }
@@ -497,6 +496,180 @@ function isPublishCommandChat(chat) {
   );
 }
 
+async function registerBotUser(env, message) {
+  if (message.chat?.type !== "private" || !message.from?.id) return;
+  await ensureWorkerStorageSchema(env);
+  const now = appNow();
+  await env.DB.prepare(
+    "INSERT INTO sw_bot_users_v1 (telegram_id, chat_id, first_seen_at, last_seen_at, blocked_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(telegram_id) DO UPDATE SET chat_id = excluded.chat_id, last_seen_at = excluded.last_seen_at, blocked_at = NULL"
+  ).bind(String(message.from.id), String(message.chat.id), now, now).run();
+}
+
+async function startBroadcast(env, chatId, userId) {
+  if (!isPublisher(env, userId)) return false;
+  await ensureWorkerStorageSchema(env);
+  const expiresAt = appNow() + PUBLISH_DRAFT_TTL;
+  await env.DB.prepare(
+    "INSERT INTO sw_broadcast_states_v1 (telegram_id, status, expires_at) VALUES (?, 'awaiting_message', ?) ON CONFLICT(telegram_id) DO UPDATE SET status = excluded.status, expires_at = excluded.expires_at"
+  ).bind(String(userId), expiresAt).run();
+  await env.DB.prepare("DELETE FROM sw_broadcast_drafts_v1 WHERE telegram_id = ?").bind(String(userId)).run();
+  await sendMessage(
+    env, chatId,
+    "📣 <b>Новая рассылка</b>\\n\\nОтправь следующим сообщением текст, фото, видео или другой медиафайл с подписью. Я покажу предпросмотр.\\n\\nПолучатели — все пользователи, которые запускали этого бота.\\nОтправка начнётся только после твоего подтверждения кнопкой.",
+    null, { parse_mode: "HTML" }
+  );
+  return true;
+}
+
+async function handleBroadcastMessage(env, message) {
+  if (message.chat?.type !== "private" || !isPublisher(env, message.from?.id)) return false;
+  await ensureWorkerStorageSchema(env);
+  const ownerId = String(message.from.id);
+  const state = await env.DB.prepare(
+    "SELECT status, expires_at FROM sw_broadcast_states_v1 WHERE telegram_id = ?"
+  ).bind(ownerId).first();
+
+  if (!state || state.status !== "awaiting_message" || Number(state.expires_at) <= appNow()) return false;
+  if (message.text && /^\\/(cancel|start)(?:@\\w+)?(?:\\s|$)/i.test(message.text)) {
+    await env.DB.prepare("DELETE FROM sw_broadcast_states_v1 WHERE telegram_id = ?").bind(ownerId).run();
+    await sendMessage(env, message.chat.id, "Рассылка отменена.");
+    return true;
+  }
+
+  const hasContent = Boolean(
+    message.text || message.photo || message.video || message.document ||
+    message.animation || message.audio || message.voice || message.video_note ||
+    message.sticker
+  );
+  if (!hasContent) {
+    await sendMessage(env, message.chat.id, "Отправь текст или медиафайл. Для отмены — /cancel.");
+    return true;
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO sw_broadcast_drafts_v1 (telegram_id, source_chat_id, source_message_id, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET source_chat_id = excluded.source_chat_id, source_message_id = excluded.source_message_id, expires_at = excluded.expires_at"
+  ).bind(ownerId, String(message.chat.id), message.message_id, appNow() + PUBLISH_DRAFT_TTL).run();
+  await env.DB.prepare("DELETE FROM sw_broadcast_states_v1 WHERE telegram_id = ?").bind(ownerId).run();
+
+  await telegram(env, "copyMessage", {
+    chat_id: message.chat.id,
+    from_chat_id: message.chat.id,
+    message_id: message.message_id,
+    reply_markup: { inline_keyboard: [[
+      { text: "🚀 Отправить всем", callback_data: "broadcast:confirm" },
+      { text: "✖️ Отмена", callback_data: "broadcast:cancel" }
+    ]] }
+  });
+  return true;
+}
+
+async function handleBroadcastCallback(env, callback) {
+  if (!callback.data?.startsWith("broadcast:")) return false;
+  const userId = callback.from?.id;
+  if (!isPublisher(env, userId)) {
+    await telegram(env, "answerCallbackQuery", {
+      callback_query_id: callback.id, text: "Нет доступа.", show_alert: true
+    });
+    return true;
+  }
+
+  const chat = callback.message?.chat;
+  if (chat?.type !== "private" || String(chat.id) !== String(userId)) {
+    await telegram(env, "answerCallbackQuery", {
+      callback_query_id: callback.id, text: "Рассылка доступна только владельцу в личном чате.", show_alert: true
+    });
+    return true;
+  }
+
+  await ensureWorkerStorageSchema(env);
+  const ownerId = String(userId);
+
+  if (callback.data === "broadcast:start") {
+    await telegram(env, "answerCallbackQuery", { callback_query_id: callback.id });
+    await startBroadcast(env, chat.id, userId);
+    return true;
+  }
+
+  if (callback.data === "broadcast:cancel") {
+    await env.DB.prepare("DELETE FROM sw_broadcast_drafts_v1 WHERE telegram_id = ?").bind(ownerId).run();
+    await telegram(env, "editMessageReplyMarkup", {
+      chat_id: chat.id, message_id: callback.message.message_id,
+      reply_markup: { inline_keyboard: [] }
+    });
+    await telegram(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Рассылка отменена." });
+    await sendMessage(env, chat.id, "Рассылка отменена.");
+    return true;
+  }
+
+  if (callback.data !== "broadcast:confirm") return false;
+
+  const draft = await env.DB.prepare(
+    "SELECT source_chat_id, source_message_id, expires_at FROM sw_broadcast_drafts_v1 WHERE telegram_id = ?"
+  ).bind(ownerId).first();
+
+  if (!draft || Number(draft.expires_at) <= appNow()) {
+    await telegram(env, "answerCallbackQuery", {
+      callback_query_id: callback.id, text: "Черновик истёк. Создай рассылку заново.", show_alert: true
+    });
+    return true;
+  }
+
+  await telegram(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Начинаю рассылку..." });
+  await telegram(env, "editMessageReplyMarkup", {
+    chat_id: chat.id, message_id: callback.message.message_id,
+    reply_markup: { inline_keyboard: [] }
+  });
+
+  let sent = 0;
+  let failed = 0;
+  let offset = 0;
+  const batchSize = 100;
+  const now = appNow();
+
+  try {
+    while (true) {
+      const result = await env.DB.prepare(
+        "SELECT telegram_id, chat_id FROM sw_bot_users_v1 WHERE blocked_at IS NULL ORDER BY telegram_id LIMIT ? OFFSET ?"
+      ).bind(batchSize, offset).all();
+      const users = result.results || [];
+      if (!users.length) break;
+
+      for (const recipient of users) {
+        try {
+          await telegram(env, "copyMessage", {
+            chat_id: recipient.chat_id,
+            from_chat_id: draft.source_chat_id,
+            message_id: draft.source_message_id
+          });
+          sent++;
+        } catch (error) {
+          failed++;
+          const description = String(error?.message || "");
+          if (/blocked by the user|chat not found|user is deactivated|bot was blocked/i.test(description)) {
+            await env.DB.prepare("UPDATE sw_bot_users_v1 SET blocked_at = ? WHERE telegram_id = ?").bind(now, recipient.telegram_id).run();
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+
+      offset += users.length;
+      if (users.length < batchSize) break;
+    }
+
+    await env.DB.prepare("DELETE FROM sw_broadcast_drafts_v1 WHERE telegram_id = ?").bind(ownerId).run();
+    await sendMessage(env, chat.id,
+      "✅ <b>Рассылка завершена</b>\\n\\nУспешно отправлено: <b>" + sent + "</b>\\nНе доставлено: <b>" + failed + "</b>",
+      null, { parse_mode: "HTML" }
+    );
+  } catch (error) {
+    console.error("Broadcast failed:", error);
+    await sendMessage(env, chat.id,
+      "⚠️ Рассылка остановилась из-за ошибки сервера. Успешно отправлено: " + sent + ". Не доставлено: " + failed + ". Черновик сохранён — можно повторить позже."
+    );
+  }
+  return true;
+}
+
 async function handlePublishMessage(env, message) {
   const chatId = message.chat.id;
   const userId = message.from?.id;
@@ -589,6 +762,8 @@ async function handlePublishMessage(env, message) {
 
     return true;
   }
+
+  if (await handleBroadcastMessage(env, message)) return true;
 
   const state = await env.DB.prepare("SELECT status, expires_at FROM sw_publish_states_v1 WHERE telegram_id = ?").bind(ownerId).first();
 
@@ -830,6 +1005,7 @@ async function handleTelegram(request, env) {
     );
 
     if (match) {
+      if (message.chat.type === "private") await registerBotUser(env, message);
       const deepLinkCode = match[1];
 
       if (deepLinkCode) {
@@ -841,7 +1017,7 @@ async function handleTelegram(request, env) {
           message.chat.id
         );
       } else {
-        await showAppCodeMenu(env, message.chat.id);
+        await showAppCodeMenu(env, message.chat.id, message.from.id);
       }
     } else if (/^\/(code|check)(?:@\w+)?(?:\s|$)/i.test(text)) {
       await issueAppCode(env, message.chat.id, message.from.id);
@@ -855,7 +1031,9 @@ async function handleTelegram(request, env) {
     const callback = update.callback_query;
     const data = callback.data || "";
 
-    if (data.startsWith("publish:")) {
+    if (data.startsWith("broadcast:")) {
+      await handleBroadcastCallback(env, callback);
+    } else if (data.startsWith("publish:")) {
       await handlePublishCallback(env, callback);
     } else if (data === "swsub:issue") {
       try {
