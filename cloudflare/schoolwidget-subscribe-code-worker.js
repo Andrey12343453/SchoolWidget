@@ -387,8 +387,46 @@ async function checkAppSession(env, body) {
       "SELECT telegram_id, expires_at, last_checked_at, revoked_at FROM sw_telegram_login_sessions_v1 WHERE token_hash = ? LIMIT 1"
     ).bind(tokenHash).first();
 
+    // Поддерживаем старые установки приложения, которые ещё используют
+    // прежние сессии из AUTH_KV. Новые установки получают только D1-сессии.
+    if (!session) {
+      const legacyKey = "session:" + token;
+      const legacySession = await env.AUTH_KV.get(legacyKey, "json");
+
+      if (!legacySession) {
+        return json({ ok: true, authorized: false });
+      }
+
+      if (now - Number(legacySession.last_check || 0) < APP_MEMBERSHIP_RECHECK) {
+        return json({ ok: true, authorized: true });
+      }
+
+      try {
+        const legacySubscribed = await isSubscribed(env, legacySession.user_id);
+
+        if (!legacySubscribed) {
+          await env.AUTH_KV.delete(legacyKey);
+          return json({ ok: true, authorized: false, reason: "not_subscribed" });
+        }
+
+        legacySession.last_check = now;
+        await env.AUTH_KV.put(
+          legacyKey,
+          JSON.stringify(legacySession),
+          { expirationTtl: SESSION_TTL }
+        );
+
+        return json({ ok: true, authorized: true });
+      } catch (error) {
+        console.error("Legacy session re-check failed:", error);
+        return json({
+          ok: false,
+          error: "Не удалось проверить подписку через Telegram. Попробуй позже."
+        }, 503);
+      }
+    }
+
     if (
-      !session ||
       session.revoked_at !== null ||
       Number(session.expires_at) <= now
     ) {
