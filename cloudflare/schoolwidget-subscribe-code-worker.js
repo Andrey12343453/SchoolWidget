@@ -498,8 +498,18 @@ function isPublishCommandChat(chat) {
 
 async function registerBotUser(env, message) {
   if (message.chat?.type !== "private" || !message.from?.id) return;
+  await ensureAppCodeSchema(env);
   await ensureWorkerStorageSchema(env);
+
+  // Подхватываем прежних пользователей, которые раньше получали код или входили в приложение.
   const now = appNow();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO sw_bot_users_v1 (telegram_id, chat_id, first_seen_at, last_seen_at, blocked_at) SELECT telegram_id, telegram_id, MIN(created_at), MAX(created_at), NULL FROM sw_telegram_login_codes_v1 GROUP BY telegram_id"
+  ).run();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO sw_bot_users_v1 (telegram_id, chat_id, first_seen_at, last_seen_at, blocked_at) SELECT telegram_id, telegram_id, MIN(created_at), MAX(created_at), NULL FROM sw_telegram_login_sessions_v1 GROUP BY telegram_id"
+  ).run();
+
   await env.DB.prepare(
     "INSERT INTO sw_bot_users_v1 (telegram_id, chat_id, first_seen_at, last_seen_at, blocked_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(telegram_id) DO UPDATE SET chat_id = excluded.chat_id, last_seen_at = excluded.last_seen_at, blocked_at = NULL"
   ).bind(String(message.from.id), String(message.chat.id), now, now).run();
