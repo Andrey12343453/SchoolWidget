@@ -35,11 +35,11 @@ function channelUrl(env) {
 async function ensureSchema(env) {
   if (!env.DB) throw new Error("Cloudflare D1 binding DB is missing");
 
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_codes (code TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER)").run();
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscription_codes_user ON subscription_codes (telegram_id, expires_at)").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_checked_at INTEGER NOT NULL, revoked_at INTEGER)").run();
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscription_sessions_user ON subscription_sessions (telegram_id, expires_at)").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_code_attempts (ip TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_telegram_login_codes_v1 (code TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sw_telegram_login_codes_user_v1 ON sw_telegram_login_codes_v1 (telegram_id, expires_at)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_telegram_login_sessions_v1 (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_checked_at INTEGER NOT NULL, revoked_at INTEGER)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sw_telegram_login_sessions_user_v1 ON sw_telegram_login_sessions_v1 (telegram_id, expires_at)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sw_telegram_login_attempts_v1 (ip TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL)").run();
 }
 
 async function telegram(env, method, params = {}) {
@@ -117,7 +117,7 @@ async function getOrCreateCode(env, telegramId) {
   const now = nowSeconds();
 
   const existing = await env.DB.prepare(
-    "SELECT code FROM subscription_codes WHERE telegram_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+    "SELECT code FROM sw_telegram_login_codes_v1 WHERE telegram_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
   ).bind(String(telegramId), now).first();
 
   if (existing && existing.code) return existing.code;
@@ -126,7 +126,7 @@ async function getOrCreateCode(env, telegramId) {
     const code = randomCode();
     try {
       await env.DB.prepare(
-        "INSERT INTO subscription_codes (code, telegram_id, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)"
+        "INSERT INTO sw_telegram_login_codes_v1 (code, telegram_id, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)"
       ).bind(code, String(telegramId), now, now + CODE_TTL_SECONDS).run();
       return code;
     } catch (error) {
@@ -240,12 +240,12 @@ async function allowCodeAttempt(env, request) {
   const now = nowSeconds();
 
   const row = await env.DB.prepare(
-    "SELECT window_start, attempts FROM subscription_code_attempts WHERE ip = ?"
+    "SELECT window_start, attempts FROM sw_telegram_login_attempts_v1 WHERE ip = ?"
   ).bind(ip).first();
 
   if (!row || now - Number(row.window_start) >= RATE_WINDOW_SECONDS || now < Number(row.window_start)) {
     await env.DB.prepare(
-      "INSERT INTO subscription_code_attempts (ip, window_start, attempts) VALUES (?, ?, 1) ON CONFLICT(ip) DO UPDATE SET window_start = excluded.window_start, attempts = 1"
+      "INSERT INTO sw_telegram_login_attempts_v1 (ip, window_start, attempts) VALUES (?, ?, 1) ON CONFLICT(ip) DO UPDATE SET window_start = excluded.window_start, attempts = 1"
     ).bind(ip, now).run();
     return true;
   }
@@ -253,7 +253,7 @@ async function allowCodeAttempt(env, request) {
   if (Number(row.attempts) >= RATE_MAX_ATTEMPTS) return false;
 
   await env.DB.prepare(
-    "UPDATE subscription_code_attempts SET attempts = attempts + 1 WHERE ip = ?"
+    "UPDATE sw_telegram_login_attempts_v1 SET attempts = attempts + 1 WHERE ip = ?"
   ).bind(ip).run();
 
   return true;
@@ -273,7 +273,7 @@ async function redeemCode(env, request, body) {
   const now = nowSeconds();
 
   const codeRow = await env.DB.prepare(
-    "SELECT telegram_id, expires_at, used_at FROM subscription_codes WHERE code = ? LIMIT 1"
+    "SELECT telegram_id, expires_at, used_at FROM sw_telegram_login_codes_v1 WHERE code = ? LIMIT 1"
   ).bind(code).first();
 
   if (!codeRow || codeRow.used_at !== null || Number(codeRow.expires_at) <= now) {
@@ -293,7 +293,7 @@ async function redeemCode(env, request, body) {
   }
 
   const changed = await env.DB.prepare(
-    "UPDATE subscription_codes SET used_at = ? WHERE code = ? AND used_at IS NULL AND expires_at > ?"
+    "UPDATE sw_telegram_login_codes_v1 SET used_at = ? WHERE code = ? AND used_at IS NULL AND expires_at > ?"
   ).bind(now, code, now).run();
 
   if (!changed.meta || Number(changed.meta.changes || 0) !== 1) {
@@ -304,7 +304,7 @@ async function redeemCode(env, request, body) {
   const tokenHash = await sha256(token);
 
   await env.DB.prepare(
-    "INSERT INTO subscription_sessions (token_hash, telegram_id, created_at, expires_at, last_checked_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)"
+    "INSERT INTO sw_telegram_login_sessions_v1 (token_hash, telegram_id, created_at, expires_at, last_checked_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)"
   ).bind(tokenHash, String(codeRow.telegram_id), now, now + SESSION_TTL_SECONDS, now).run();
 
   return json({
@@ -325,7 +325,7 @@ async function checkSession(env, body) {
   const now = nowSeconds();
 
   const session = await env.DB.prepare(
-    "SELECT telegram_id, expires_at, last_checked_at, revoked_at FROM subscription_sessions WHERE token_hash = ? LIMIT 1"
+    "SELECT telegram_id, expires_at, last_checked_at, revoked_at FROM sw_telegram_login_sessions_v1 WHERE token_hash = ? LIMIT 1"
   ).bind(tokenHash).first();
 
   if (!session || session.revoked_at !== null || Number(session.expires_at) <= now) {
@@ -344,14 +344,14 @@ async function checkSession(env, body) {
 
     if (!subscribed) {
       await env.DB.prepare(
-        "UPDATE subscription_sessions SET revoked_at = ? WHERE token_hash = ?"
+        "UPDATE sw_telegram_login_sessions_v1 SET revoked_at = ? WHERE token_hash = ?"
       ).bind(now, tokenHash).run();
 
       return json({ ok: true, authorized: false, reason: "not_subscribed" });
     }
 
     await env.DB.prepare(
-      "UPDATE subscription_sessions SET last_checked_at = ? WHERE token_hash = ?"
+      "UPDATE sw_telegram_login_sessions_v1 SET last_checked_at = ? WHERE token_hash = ?"
     ).bind(now, tokenHash).run();
   }
 
