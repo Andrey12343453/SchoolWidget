@@ -5,7 +5,7 @@ const CODE_TTL_SECONDS = 600;
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60;
 const MEMBERSHIP_RECHECK_SECONDS = 3 * 24 * 60 * 60;
 const RATE_WINDOW_SECONDS = 600;
-const RATE_MAX_ATTEMPTS = 20;
+const RATE_MAX_ATTEMPTS = 100;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
