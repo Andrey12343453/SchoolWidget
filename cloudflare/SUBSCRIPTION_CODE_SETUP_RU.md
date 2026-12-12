@@ -23,7 +23,7 @@
 - Variable `CHANNEL` — `@schoolwidget`.
 - D1 binding с именем `DB`.
 
-Если у Worker уже есть D1 binding `DB`, можно использовать его: таблицы имеют отдельные имена `subscription_*`. Иначе создай D1 database и привяжи её к Worker под именем `DB`.
+Если у Worker уже есть D1 binding `DB`, можно использовать его: Worker создаёт отдельные таблицы с префиксом `sw_telegram_login_*`. Иначе создай D1 database и привяжи её к Worker под именем `DB`.
 
 Таблицы создаются автоматически при первом запросе. Ручной SQL не требуется.
 
