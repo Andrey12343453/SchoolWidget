@@ -20,18 +20,20 @@ import java.util.concurrent.Executors
 
 /**
  * Telegram channel subscription gate.
- * The server owns Telegram identity and re-checks membership every three days.
+ * The Worker owns Telegram identity and re-checks membership every 12 hours.
  */
 object SubscriptionGate {
     private const val API = "https://schoolwidget-subscribe.barysnikov4321.workers.dev"
     private const val PREFS = "school_widget_subscription"
     private const val TOKEN_KEY = "session_token"
     private const val LAST_OK_KEY = "last_server_ok"
+    private const val RECHECK_INTERVAL_SECONDS = 12L * 60L * 60L
     private const val MAX_OFFLINE_SECONDS = 3L * 24L * 60L * 60L
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var checking = false
+    @Volatile private var polling = false
     @Volatile private var dialog: AlertDialog? = null
     @Volatile private var currentCode: String? = null
 
@@ -44,6 +46,14 @@ object SubscriptionGate {
         if (token.isNullOrBlank()) {
             checking = false
             showGate(activity, onAuthorized)
+            return
+        }
+
+        val now = System.currentTimeMillis() / 1000L
+        val lastOk = prefs.getLong(LAST_OK_KEY, 0L)
+        if (lastOk > 0L && now >= lastOk && now - lastOk < RECHECK_INTERVAL_SECONDS) {
+            checking = false
+            onAuthorized?.invoke()
             return
         }
 
@@ -66,11 +76,10 @@ object SubscriptionGate {
                 handler.post {
                     checking = false
                     if (activity.isFinishing) return@post
-                    val lastOk = prefs.getLong(LAST_OK_KEY, 0L)
-                    val stillFresh = lastOk > 0L &&
-                        System.currentTimeMillis() / 1000L - lastOk <= MAX_OFFLINE_SECONDS
-                    if (stillFresh) onAuthorized?.invoke()
-                    else showGate(activity, onAuthorized)
+                    val last = prefs.getLong(LAST_OK_KEY, 0L)
+                    val stillFresh = last > 0L &&
+                        System.currentTimeMillis() / 1000L - last <= MAX_OFFLINE_SECONDS
+                    if (stillFresh) onAuthorized?.invoke() else showGate(activity, onAuthorized)
                 }
             }
         }
@@ -102,6 +111,7 @@ object SubscriptionGate {
             text = title
             isAllCaps = false
         }
+
         val login = actionButton("Войти через Telegram")
         val check = actionButton("Я подписался — проверить")
         val channel = actionButton("Открыть канал")
@@ -126,9 +136,7 @@ object SubscriptionGate {
         created.setCancelable(false)
         created.setCanceledOnTouchOutside(false)
 
-        channel.setOnClickListener {
-            open(activity, "https://t.me/schoolwidget")
-        }
+        channel.setOnClickListener { open(activity, "https://t.me/schoolwidget") }
 
         login.setOnClickListener {
             login.isEnabled = false
@@ -148,8 +156,10 @@ object SubscriptionGate {
                     }
                 } catch (_: Exception) {
                     handler.post {
-                        login.isEnabled = true
-                        status.text = "Не удалось связаться с сервером. Проверь интернет и повтори."
+                        if (!activity.isFinishing && dialog === created) {
+                            login.isEnabled = true
+                            status.text = "Не удалось связаться с сервером. Проверь интернет и повтори."
+                        }
                     }
                 }
             }
@@ -157,9 +167,7 @@ object SubscriptionGate {
 
         check.setOnClickListener {
             val code = currentCode
-            if (code == null) {
-                login.performClick()
-            } else {
+            if (code == null) login.performClick() else {
                 status.text = "Проверяю подтверждение..."
                 poll(activity, created, status, code, onAuthorized)
             }
@@ -171,8 +179,12 @@ object SubscriptionGate {
         gate: AlertDialog,
         status: TextView,
         code: String,
-        onAuthorized: (() -> Unit)?
+        onAuthorized: (() -> Unit)?,
+        attempt: Int = 0
     ) {
+        if (polling || activity.isFinishing || dialog !== gate || !gate.isShowing) return
+        polling = true
+
         executor.execute {
             try {
                 val encoded = URLEncoder.encode(code, StandardCharsets.UTF_8.name())
@@ -180,58 +192,66 @@ object SubscriptionGate {
                 val state = result.optString("status", "pending")
                 val token = result.optString("token")
 
-                // Do not unlock the app based only on the login record.
-                // Verify that the session itself is readable and valid first.
-                val sessionValid = if (state == "ok" && token.isNotBlank()) {
-                    try {
-                        post("/auth/check", JSONObject().put("token", token))
-                            .optBoolean("authorized", false)
-                    } catch (_: Exception) {
-                        false
-                    }
-                } else {
-                    false
-                }
-
                 handler.post {
+                    polling = false
                     if (activity.isFinishing || dialog !== gate || !gate.isShowing) return@post
+
                     when {
-                        state == "ok" && sessionValid -> {
+                        state == "ok" && token.isNotBlank() -> {
+                            val now = System.currentTimeMillis() / 1000L
                             activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
                                 .putString(TOKEN_KEY, token)
-                                .putLong(LAST_OK_KEY, System.currentTimeMillis() / 1000L)
+                                .putLong(LAST_OK_KEY, now)
                                 .apply()
                             dialog = null
                             currentCode = null
                             gate.dismiss()
                             onAuthorized?.invoke()
                         }
-                        state == "ok" -> {
-                            status.text = "Подтверждение получено. Завершаю вход..."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
-                        }
-                        state == "not_subscribed" -> {
-                            status.text = "Подписка пока не найдена. Подпишись на канал и нажми кнопку проверки в сообщении бота."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 3000)
-                        }
                         state == "expired" -> {
                             status.text = "Код входа истёк. Нажми «Войти через Telegram» ещё раз."
                         }
+                        state == "not_subscribed" -> {
+                            status.text = "Подписка пока не найдена. Подпишись на канал и подтверди её в сообщении бота."
+                            schedulePoll(activity, gate, status, code, onAuthorized, attempt)
+                        }
                         else -> {
                             status.text = "Ожидаю подтверждение Telegram..."
-                            handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 2000)
+                            schedulePoll(activity, gate, status, code, onAuthorized, attempt)
                         }
                     }
                 }
             } catch (_: Exception) {
                 handler.post {
+                    polling = false
                     if (!activity.isFinishing && dialog === gate && gate.isShowing) {
-                        status.text = "Ожидаю подтверждение Telegram..."
-                        handler.postDelayed({ poll(activity, gate, status, code, onAuthorized) }, 3000)
+                        status.text = "Связь временно отсутствует. Продолжаю проверку..."
+                        schedulePoll(activity, gate, status, code, onAuthorized, attempt)
                     }
                 }
             }
         }
+    }
+
+    private fun schedulePoll(
+        activity: Activity,
+        gate: AlertDialog,
+        status: TextView,
+        code: String,
+        onAuthorized: (() -> Unit)?,
+        attempt: Int
+    ) {
+        val delay = when (attempt) {
+            0 -> 5_000L
+            1 -> 8_000L
+            2 -> 12_000L
+            else -> 15_000L
+        }
+        handler.postDelayed({
+            if (!activity.isFinishing && dialog === gate && gate.isShowing) {
+                poll(activity, gate, status, code, onAuthorized, attempt + 1)
+            }
+        }, delay)
     }
 
     private fun open(activity: Activity, link: String) {
@@ -241,7 +261,6 @@ object SubscriptionGate {
     }
 
     private fun get(path: String): JSONObject = request(path, null)
-
     private fun post(path: String, body: JSONObject): JSONObject = request(path, body)
 
     private fun request(path: String, body: JSONObject?): JSONObject {
@@ -264,14 +283,11 @@ object SubscriptionGate {
                     it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
                 }
             }
-            val stream = if (connection.responseCode in 200..299) {
-                connection.inputStream
-            } else {
-                connection.errorStream
-            }
+            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: "{}"
             val result = JSONObject(raw)
-            if (connection.responseCode !in 200..299 || (!result.optBoolean("ok", false) && !result.has("status"))) {
+            if (connection.responseCode !in 200..299 ||
+                (!result.optBoolean("ok", false) && !result.has("status"))) {
                 throw IllegalStateException(result.optString("error", "Server request failed"))
             }
             return result
