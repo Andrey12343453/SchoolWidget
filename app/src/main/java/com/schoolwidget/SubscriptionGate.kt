@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 
 /**
  * Telegram channel subscription gate.
- * The server owns Telegram identity and re-checks membership every three days.
+ * The server owns Telegram identity and re-checks membership every 12 hours.
  */
 object SubscriptionGate {
     private const val API = "https://schoolwidget-subscribe.barysnikov4321.workers.dev"
