@@ -540,7 +540,7 @@ async function handleBroadcastMessage(env, message) {
   ).bind(ownerId).first();
 
   if (!state || state.status !== "awaiting_message" || Number(state.expires_at) <= appNow()) return false;
-  if (message.text && /^\\/(cancel|start)(?:@\\w+)?(?:\\s|$)/i.test(message.text)) {
+  if (message.text && /^\/(cancel|start)(?:@\w+)?(?:\s|$)/i.test(message.text)) {
     await env.DB.prepare("DELETE FROM sw_broadcast_states_v1 WHERE telegram_id = ?").bind(ownerId).run();
     await sendMessage(env, message.chat.id, "Рассылка отменена.");
     return true;
