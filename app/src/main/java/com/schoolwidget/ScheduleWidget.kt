@@ -664,12 +664,31 @@ object WidgetClock {
         val nextUpdate = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                // Prefer an exact tick when Android grants exact-alarm access.
+                // This keeps countdowns and lesson-state transitions aligned while
+                // the device is active. Android can still throttle idle alarms.
+                val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    alarm.canScheduleExactAlarms()
+                if (exactAllowed) {
+                    alarm.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, nextUpdate, pending
+                    )
+                } else {
+                    alarm.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, nextUpdate, pending
+                    )
+                }
+            } else {
+                alarm.setExact(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
+            }
+        } catch (_: SecurityException) {
+            // Exact-alarm access may be revoked between the permission check
+            // and scheduling. Keep a working inexact fallback.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
             } else {
                 alarm.set(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
             }
-        } catch (_: SecurityException) {
-            alarm.set(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
         }
     }
 
@@ -694,6 +713,7 @@ class ClockUpdateReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
             intent.action == Intent.ACTION_DATE_CHANGED ||
             intent.action == Intent.ACTION_USER_PRESENT ||
+            intent.action == Intent.ACTION_SCREEN_ON ||
             intent.action == Intent.ACTION_BOOT_COMPLETED
         ) {
             ScheduleWidget.updateAll(context)
