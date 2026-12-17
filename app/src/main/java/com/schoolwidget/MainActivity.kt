@@ -494,7 +494,6 @@ class MainActivity:Activity() {
  private fun showTab(tab:Int) {
   val previousTab=currentTab
   val nextTab=tab.coerceIn(0,4)
-  if(nextTab==currentTab && pageHost.childCount>0) return
   currentTab=nextTab
   val page=when(currentTab) {
    1 -> buildWeeklyPage()
