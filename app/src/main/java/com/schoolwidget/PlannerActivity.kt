@@ -78,14 +78,14 @@ class PlannerActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun glass(radius: Int = 22, alpha: Int = 30): GradientDrawable =
-        GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.argb(alpha, 255, 255, 255), Color.argb((alpha * 0.72f).toInt(), 205, 215, 255), Color.argb((alpha * 0.42f).toInt(), 150, 180, 255))
-        ).apply {
-            cornerRadius = dp(radius).toFloat()
-            setStroke(dp(1), 0x88FFFFFF.toInt())
-        }
+    private fun glass(radius: Int = 22, alpha: Int = 30): android.graphics.drawable.Drawable =
+        LiquidGlassDrawable(
+            fill = Color.argb(alpha, 255, 255, 255),
+            radius = dp(radius).toFloat(),
+            opacityScale = 76,
+            accent = accent,
+            coolTint = true
+        )
 
     private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
@@ -108,10 +108,21 @@ class PlannerActivity : Activity() {
         isAllCaps = false
         textSize = 13f
         setTextColor(Color.WHITE)
-        background = if (primary) GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(0xFF8271F2.toInt(), 0xFF4E9DD8.toInt())
-        ).apply { cornerRadius = dp(16).toFloat() } else glass(16, 42)
+        background = if (primary) android.graphics.drawable.LayerDrawable(
+            arrayOf(
+                GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(0xFF8271F2.toInt(), 0xFF4E9DD8.toInt())
+                ).apply { cornerRadius = dp(16).toFloat() },
+                LiquidGlassDrawable(
+                    fill = Color.argb(76, 255, 255, 255),
+                    radius = dp(16).toFloat(),
+                    opacityScale = 82,
+                    accent = 0xFFBFCBFF.toInt(),
+                    coolTint = true
+                )
+            )
+        ) else glass(16, 42)
         stateListAnimator = null
         setOnTouchListener { v, e ->
             when (e.action) {
