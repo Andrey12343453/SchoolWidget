@@ -1605,6 +1605,41 @@ class MainActivity:Activity() {
   val hasSavedPhoto=!prefs.getString("widget_background_uri",null).isNullOrBlank() && getFileStreamPath(savedPhotoName).exists()
   clearPhoto.visibility=if(hasSavedPhoto) android.view.View.VISIBLE else android.view.View.GONE
   panel.addView(clearPhoto,LinearLayout.LayoutParams(-1,dp(42)))
+  panel.addView(section("ВИДЕО НА ФОНЕ ВИДЖЕТА"))
+  val videoStatus=label(
+   if(prefs.getBoolean("widget_video_enabled",false)) "Видео установлено · бесшумный цикл" else "Видео не выбрано",
+   11f,0xFFB8B8C8.toInt()
+  )
+  widgetVideoStatus=videoStatus
+  panel.addView(videoStatus)
+  panel.addView(label("Используется короткий фрагмент до 2,9 секунды. Звук не воспроизводится; кадры повторяются по кругу.",10f,0xFF9FA9BC.toInt()))
+  val videoButton=glassButton(
+   if(prefs.getBoolean("widget_video_enabled",false)) "▣  Изменить видео" else "▣  Выбрать видео",
+   true
+  ).apply{
+   setOnClickListener {
+    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+     addCategory(Intent.CATEGORY_OPENABLE)
+     type="video/*"
+     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try { startActivityForResult(pick,9402) }
+    catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть выбор видео",Toast.LENGTH_SHORT).show() }
+   }
+  }
+  panel.addView(videoButton,LinearLayout.LayoutParams(-1,dp(46)))
+  val clearVideo=glassButton("Убрать видео").apply{
+   visibility=if(prefs.getBoolean("widget_video_enabled",false)) android.view.View.VISIBLE else android.view.View.GONE
+   setOnClickListener {
+    WidgetVideoBackground.clear(this@MainActivity,targetId)
+    prefs.edit().putBoolean("widget_video_enabled",false).remove("widget_video_frame_count").remove("widget_video_duration_ms").apply()
+    videoStatus.text="Видео не выбрано"
+    visibility=android.view.View.GONE
+    ScheduleWidget.updateAll(this@MainActivity)
+    Toast.makeText(this@MainActivity,"Видео удалено с фона виджета",Toast.LENGTH_SHORT).show()
+   }
+  }
+  panel.addView(clearVideo,LinearLayout.LayoutParams(-1,dp(42)))
   val copyWidgetLogs=glassButton("Скопировать диагностические логи").apply{
    setOnClickListener{
     val logs=WidgetDebugLog.export(this@MainActivity)
