@@ -129,22 +129,31 @@ class LiquidNavBubbleView(context: Context) : View(context) {
      * If another tab is tapped mid-flight, the next movement starts where
      * the previous one currently is instead of creating a second bubble.
      */
-    fun moveTo(targetX: Float, animated: Boolean) {
+    fun moveTo(
+        targetX: Float,
+        animated: Boolean,
+        onFinished: (() -> Unit)? = null
+    ) {
+        // Read the current position before cancelling so rapid taps continue
+        // from the bubble's visible location instead of jumping to an old tab.
         val startX = translationX
         animator?.cancel()
         animator = null
 
         val distance = targetX - startX
         if (!animated || abs(distance) < 1f || width == 0) {
-            translationX = targetX
+            translationX = targetX.coerceIn(0f, maxOf(0f, parentWidth() - width))
             scaleX = 1f
             scaleY = 1f
             shinePosition = 0.62f
             invalidate()
+            onFinished?.invoke()
             return
         }
 
-        pivotX = if (distance >= 0f) 0f else width.toFloat()
+        // A centered pivot lets the lens stretch symmetrically. Its translated
+        // bounds are clamped on every frame, so Monday/Sunday cannot be clipped.
+        pivotX = width * 0.5f
         val duration = (430L + abs(distance).toLong() * 0.34f)
             .toLong()
             .coerceIn(430L, 720L)
@@ -156,12 +165,19 @@ class LiquidNavBubbleView(context: Context) : View(context) {
             addUpdateListener { animation ->
                 val t = animation.animatedValue as Float
                 val travel = overshoot.getInterpolation(t)
-                translationX = startX + distance * travel
 
                 // Stretch in the direction of travel, then gently contract.
                 val pulse = sin(PI * t).toFloat().coerceAtLeast(0f)
-                scaleX = 1f + 0.40f * pulse
+                val nextScaleX = 1f + 0.40f * pulse
+                scaleX = nextScaleX
                 scaleY = 1f - 0.105f * pulse
+
+                val halfGrowth = width * (nextScaleX - 1f) * 0.5f
+                val minX = halfGrowth
+                val maxX = (parentWidth() - width - halfGrowth).coerceAtLeast(minX)
+                val rawX = startX + distance * travel
+                translationX = rawX.coerceIn(minX, maxX)
+
                 shinePosition = if (distance >= 0f) t else 1f - t
                 invalidate()
             }
@@ -172,11 +188,12 @@ class LiquidNavBubbleView(context: Context) : View(context) {
 
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (!cancelled) {
-                        translationX = targetX
+                        translationX = targetX.coerceIn(0f, maxOf(0f, parentWidth() - width))
                         scaleX = 1f
                         scaleY = 1f
                         shinePosition = 0.62f
                         invalidate()
+                        onFinished?.invoke()
                     }
                     if (animator === this@apply) animator = null
                 }
@@ -185,6 +202,9 @@ class LiquidNavBubbleView(context: Context) : View(context) {
         animator = nextAnimator
         nextAnimator.start()
     }
+
+    private fun parentWidth(): Float =
+        (parent as? View)?.width?.toFloat() ?: width.toFloat()
 
     override fun onDetachedFromWindow() {
         animator?.cancel()
