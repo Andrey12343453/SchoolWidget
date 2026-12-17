@@ -60,7 +60,13 @@ class MainActivity:Activity() {
  private val morningTimerHandler=Handler(Looper.getMainLooper())
  private val morningTimerTick=object:Runnable { override fun run(){ updateMorningTimer(); morningTimerHandler.postDelayed(this,1000L) } }
  private lateinit var pageHost:FrameLayout
- private lateinit var bottomBar:LinearLayout
+ private lateinit var bottomBar:FrameLayout
+ private lateinit var bottomNavRow:LinearLayout
+ private var bottomNavBubble:LiquidNavBubbleView?=null
+ private val bottomNavButtons=mutableListOf<LinearLayout>()
+ private val bottomNavIcons=mutableListOf<TextView>()
+ private val bottomNavLabels=mutableListOf<TextView>()
+ private val bottomNavItems=listOf("Уроки" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
   val studyPrefs=getSharedPreferences("school_study_mode",MODE_PRIVATE)
@@ -339,14 +345,14 @@ class MainActivity:Activity() {
   }
   pageHost=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
-  bottomBar=LinearLayout(this).apply {
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER
+  bottomBar=FrameLayout(this).apply {
    background=LiquidGlassDrawable(0xDDEEF7FC.toInt(),dp(27).toFloat(),82,0xFFB8D9E8.toInt(),true)
    elevation=dp(18).toFloat()
    setPadding(dp(6),dp(6),dp(6),dp(6))
    clipChildren=false
+   clipToPadding=false
   }
+  buildBottomNavigation()
   val bottomWrap=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
@@ -389,6 +395,89 @@ class MainActivity:Activity() {
   shell.requestApplyInsets()
   showTab(currentTab)
  }
+ private fun buildBottomNavigation() {
+  bottomNavBubble=LiquidNavBubbleView(this)
+  bottomBar.addView(bottomNavBubble,FrameLayout.LayoutParams(dp(52),-1,Gravity.TOP or Gravity.LEFT))
+
+  bottomNavRow=LinearLayout(this).apply {
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER
+   clipChildren=false
+   clipToPadding=false
+   elevation=dp(5).toFloat()
+  }
+  bottomNavButtons.clear()
+  bottomNavIcons.clear()
+  bottomNavLabels.clear()
+  bottomNavItems.forEachIndexed { index,item ->
+   val iconView=label(item.second,19f,0xFF526B7A.toInt(),true).apply { gravity=Gravity.CENTER }
+   val captionView=label(item.first,10f,0xFF526B7A.toInt()).apply { gravity=Gravity.CENTER }
+   val nav=LinearLayout(this).apply {
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
+    setPadding(dp(3),dp(5),dp(3),dp(4))
+    isClickable=true
+    isFocusable=true
+    background=android.graphics.drawable.RippleDrawable(
+     android.content.res.ColorStateList.valueOf(0x26FFFFFF),
+     null,
+     null
+    )
+    setOnTouchListener { view,event ->
+     when(event.action) {
+      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f)
+       .setDuration(105)
+       .setInterpolator(android.view.animation.PathInterpolator(0.3f,0f,0.7f,0.1f))
+       .start()
+      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f)
+       .setDuration(250)
+       .setInterpolator(android.view.animation.OvershootInterpolator(0.58f))
+       .start()
+     }
+     false
+    }
+    setOnClickListener { if(currentTab!=index) showTab(index) }
+    addView(iconView)
+    addView(captionView)
+   }
+   bottomNavButtons.add(nav)
+   bottomNavIcons.add(iconView)
+   bottomNavLabels.add(captionView)
+   bottomNavRow.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply {
+    marginStart=dp(3)
+    marginEnd=dp(3)
+   })
+  }
+  bottomBar.addView(bottomNavRow,FrameLayout.LayoutParams(-1,-1))
+  bottomBar.post { updateBottomNavigation(currentTab,currentTab) }
+ }
+
+ private fun updateBottomNavigation(previousTab:Int,selectedTab:Int) {
+  bottomNavButtons.forEachIndexed { index,nav ->
+   val active=index==selectedTab
+   nav.alpha=if(active)1f else 0.82f
+   bottomNavIcons.getOrNull(index)?.setTextColor(if(active)0xFF29485A.toInt() else 0xFF526B7A.toInt())
+   bottomNavLabels.getOrNull(index)?.apply {
+    setTextColor(if(active)0xFF203F50.toInt() else 0xFF526B7A.toInt())
+    setTypeface(null,if(active)android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+   }
+  }
+
+  bottomBar.post {
+   val bubble=bottomNavBubble ?: return@post
+   if(bottomNavRow.childCount!=bottomNavItems.size) return@post
+   val item=bottomNavRow.getChildAt(selectedTab.coerceIn(0,bottomNavRow.childCount-1))
+   val bubbleWidth=(item.width-dp(8)).coerceAtLeast(dp(42))
+   val params=bubble.layoutParams as FrameLayout.LayoutParams
+   if(params.width!=bubbleWidth) {
+    params.width=bubbleWidth
+    bubble.layoutParams=params
+   }
+   val targetX=bottomNavRow.x+item.left+(item.width-bubbleWidth)/2f
+   bubble.moveTo(targetX,appAnimations && previousTab!=selectedTab)
+  }
+ }
+
  private fun showTab(tab:Int) {
   val previousTab=currentTab
   currentTab=tab.coerceIn(0,4)
@@ -428,54 +517,7 @@ class MainActivity:Activity() {
    pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
    page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f
   }
-  bottomBar.removeAllViews()
-  val items=listOf("Уроки" to "▦","Обзор" to "⌁","Виджет" to "◈","Настройки" to "⚙","Дорога" to "⌖")
-  items.forEachIndexed { index,item ->
-   val active=index==currentTab
-   val nav=LinearLayout(this).apply {
-    orientation=LinearLayout.VERTICAL
-    gravity=Gravity.CENTER
-    // A separate bright glass lens sits inside the translucent navigation rail.
-    background=if(active) LiquidGlassDrawable(
-     0xE8FFFFFF.toInt(),dp(19).toFloat(),94,0xFFB7DCEB.toInt(),true
-    ) else null
-    if(active && winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,19f)
-    setPadding(dp(3),dp(5),dp(3),dp(4))
-    isClickable=true
-    isFocusable=true
-    alpha=if(active) 0f else 0.82f
-    scaleX=if(active) 0.90f else 1f
-    scaleY=if(active) 0.90f else 1f
-    translationY=if(active) dp(4).toFloat() else 0f
-    elevation=if(active) dp(8).toFloat() else 0f
-    setOnTouchListener { view,event ->
-     when(event.action) {
-      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f)
-       .setDuration(110).setInterpolator(android.view.animation.PathInterpolator(0.3f,0f,0.7f,0.1f)).start()
-      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f)
-       .setDuration(300).setInterpolator(android.view.animation.OvershootInterpolator(0.72f)).start()
-     }
-     false
-    }
-    setOnClickListener { if(currentTab!=index) showTab(index) }
-   }
-   nav.addView(label(item.second,19f,if(active)0xFF29485A.toInt() else 0xFF526B7A.toInt(),true).apply{gravity=Gravity.CENTER})
-   nav.addView(label(item.first,10f,if(active)0xFF203F50.toInt() else 0xFF526B7A.toInt(),active).apply{gravity=Gravity.CENTER})
-   bottomBar.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(3);marginEnd=dp(3)})
-   if(active && appAnimations) {
-    nav.post {
-     val travel=(bottomBar.width/5f)*(previousTab-index)
-     nav.translationX=travel
-     nav.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
-      .setDuration(460)
-      .setInterpolator(android.view.animation.PathInterpolator(0.18f,0.82f,0.22f,1f))
-      .start()
-    }
-   } else {
-    nav.alpha=if(active)1f else 0.82f
-    nav.scaleX=1f;nav.scaleY=1f;nav.translationX=0f;nav.translationY=0f
-   }
-  }
+  updateBottomNavigation(previousTab,currentTab)
  }
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
   val header=glassCard(27f).apply{
