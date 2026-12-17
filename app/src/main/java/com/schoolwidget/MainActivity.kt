@@ -379,11 +379,11 @@ class MainActivity:Activity() {
   buildBottomNavigation()
   val bottomWrap=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
-  bottomWrap.addView(GlassBackdropBlurView(this,pageHost,dp(16).toFloat()),FrameLayout.LayoutParams(-1,-1))
+  bottomWrap.addView(GlassBackdropBlurView(this,pageHost,dp(78).toFloat()),FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
   root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(78)).apply{
-   topMargin=dp(-16)
+   topMargin=dp(-78)
    marginStart=dp(-6)
    marginEnd=dp(-6)
   })
@@ -503,9 +503,9 @@ class MainActivity:Activity() {
    else -> buildSchedulePage()
   }
 
-  // Never keep outgoing pages in the FrameLayout: cancelling an in-flight
-  // alpha animator does not run its old end action and used to leave ghost
-  // pages underneath the new one after quick repeated taps.
+  // Keep only one page in the host to avoid ghost layers on rapid taps.
+  // A light entrance motion restores the smooth page change without animating
+  // two full page trees at once (which caused scroll and blur jank).
   for(index in pageHost.childCount-1 downTo 0) {
    val stale=pageHost.getChildAt(index)
    stale.animate().cancel()
@@ -513,13 +513,22 @@ class MainActivity:Activity() {
    stale.setLayerType(android.view.View.LAYER_TYPE_NONE,null)
   }
   pageHost.removeAllViews()
-  page.alpha=1f
-  page.translationX=0f
+  page.alpha=if(appAnimations) 0.92f else 1f
+  page.translationX=if(appAnimations) dp(if(nextTab>=previousTab) 12 else -12).toFloat() else 0f
   page.translationY=0f
   page.scaleX=1f
   page.scaleY=1f
   page.setLayerType(android.view.View.LAYER_TYPE_NONE,null)
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
+  if(appAnimations) {
+   page.animate().cancel()
+   page.animate()
+    .alpha(1f)
+    .translationX(0f)
+    .setDuration(260L)
+    .setInterpolator(android.view.animation.PathInterpolator(0.22f,0.72f,0.18f,1f))
+    .start()
+  }
 
   updateBottomNavigation(previousTab,currentTab)
  }
