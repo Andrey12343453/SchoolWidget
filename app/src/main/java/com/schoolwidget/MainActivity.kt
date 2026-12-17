@@ -593,7 +593,8 @@ class MainActivity:Activity() {
     1->showBellTemplatesDialog()
     2->chooseOcrImage(OCR_SCHEDULE_REQUEST)
     3->chooseOcrImage(OCR_BELLS_REQUEST)
-    4->copyDayDialog()\n    5->startActivity(Intent(this,PlannerActivity::class.java))
+    4->copyDayDialog()
+    5->startActivity(Intent(this,PlannerActivity::class.java))
    }}.setNegativeButton("Закрыть",null).show()
  }
 
