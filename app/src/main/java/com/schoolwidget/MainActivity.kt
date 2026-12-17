@@ -25,7 +25,12 @@ class MainActivity:Activity() {
  private val days=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
  private var selectedDay=1
  private lateinit var list:LinearLayout
- private lateinit var dayBar:LinearLayout
+ private lateinit var dayBar:FrameLayout
+ private lateinit var dayNavRow:LinearLayout
+ private var dayNavBubble:LiquidNavBubbleView?=null
+ private val dayNavButtons=mutableListOf<LinearLayout>()
+ private val dayNavDateLabels=mutableListOf<TextView>()
+ private val dayNavNameLabels=mutableListOf<TextView>()
  private lateinit var info:TextView
  private var data=mutableMapOf<Int,MutableList<Lesson>>()
  private var appAccent=0xFF9B83FF.toInt()
@@ -734,7 +739,7 @@ class MainActivity:Activity() {
   page.addView(top,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
-  dayBar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,dp(1),0,dp(4))}
+  dayBar=buildDayNavigation()
   page.addView(dayBar,LinearLayout.LayoutParams(-1,dp(62)))
   info=label("",10f,uiAccent(),true).apply{setPadding(dp(4),dp(2),dp(4),dp(3))}
   page.addView(info,LinearLayout.LayoutParams(-1,dp(22)))
@@ -1073,53 +1078,91 @@ class MainActivity:Activity() {
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   return page
  }
- private fun render() {
-  dayBar.removeAllViews()
-  days.forEachIndexed{idx,name->
-   val d=idx+1
-   val selected=d==selectedDay
-   val circle=FrameLayout(this).apply {
-    background=android.graphics.drawable.GradientDrawable(
-     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-     if(selected) intArrayOf(
-      if(winterTheme) 0xFF79DDF0.toInt() else 0xFFA995FF.toInt(),
-      uiAccent()
-     ) else intArrayOf(0x272D3E5B,0x18202D43)
-    ).apply {
-     shape=android.graphics.drawable.GradientDrawable.OVAL
-     setStroke(dp(if(selected) 2 else 1),if(selected) 0xCCFFFFFF.toInt() else 0x445F6A85)
-    }
-    foreground=android.graphics.drawable.RippleDrawable(
-     android.content.res.ColorStateList.valueOf(0x44FFFFFF),null,null
-    )
+ private fun buildDayNavigation():FrameLayout {
+  val container=FrameLayout(this).apply {
+   background=glassBackground(if(winterTheme) 0x334D91A8 else 0x26FFFFFF,23f)
+   elevation=dp(3).toFloat()
+   setPadding(dp(4),dp(4),dp(4),dp(4))
+   clipChildren=false
+   clipToPadding=false
+  }
+  dayNavBubble=LiquidNavBubbleView(this).apply { elevation=dp(2).toFloat() }
+  container.addView(dayNavBubble,FrameLayout.LayoutParams(dp(42),-1,Gravity.TOP or Gravity.LEFT))
+
+  dayNavRow=LinearLayout(this).apply {
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER
+   clipChildren=false
+   clipToPadding=false
+   elevation=dp(4).toFloat()
+  }
+  dayNavButtons.clear()
+  dayNavDateLabels.clear()
+  dayNavNameLabels.clear()
+  days.forEachIndexed { index,name ->
+   val day=index+1
+   val dateLabel=label(dayDateNumber(day).toString(),14f,0xFFE0E4EF.toInt(),true).apply {
+    gravity=Gravity.CENTER
+    includeFontPadding=false
+   }
+   val nameLabel=label(name.uppercase(Locale("ru")),9f,0xFF9EA8BD.toInt()).apply {
+    gravity=Gravity.CENTER
+    includeFontPadding=false
+   }
+   val item=LinearLayout(this).apply {
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
     isClickable=true
     isFocusable=true
-    setOnClickListener { if(selectedDay!=d) { selectedDay=d;render() } }
-    setOnTouchListener { view,event ->
-     when(event.action) {
-      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.90f).scaleY(0.90f).setDuration(80).start()
-      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(1.45f)).start()
+    setPadding(dp(1),0,dp(1),0)
+    setOnClickListener {
+     if(selectedDay!=day) {
+      val previous=selectedDay
+      selectedDay=day
+      render(previous)
      }
-     false
     }
+    addView(dateLabel,LinearLayout.LayoutParams(-1,-2))
+    addView(nameLabel,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
    }
-   val stack=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
-   stack.addView(label(dayDateNumber(d).toString(),15f,if(selected) Color.WHITE else 0xFFE0E4EF.toInt(),true).apply{includeFontPadding=true}.apply { gravity=Gravity.CENTER })
-   stack.addView(label(name.lowercase(),9f,if(selected) 0xFFF2F4FF.toInt() else 0xFF9EA8BD.toInt(),selected).apply { gravity=Gravity.CENTER;includeFontPadding=true })
-   if(winterTheme) circle.foreground=android.graphics.drawable.LayerDrawable(arrayOf(
-    android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),null,null),
-    WinterSnowCapDrawable(resources.displayMetrics.density,50f)
-   ))
-   circle.addView(stack,FrameLayout.LayoutParams(-1,-1))
-   dayBar.addView(circle,LinearLayout.LayoutParams(0,dp(54),1f).apply{marginEnd=dp(3)})
-   if(selected && appAnimations) {
-    circle.scaleX=0.72f;circle.scaleY=0.72f;circle.alpha=0.55f
-    circle.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(25L)
-     .setDuration(340).setInterpolator(android.view.animation.OvershootInterpolator(1.45f)).start()
-   } else {
-    animateEntrance(circle,idx,220)
+   dayNavButtons.add(item)
+   dayNavDateLabels.add(dateLabel)
+   dayNavNameLabels.add(nameLabel)
+   dayNavRow.addView(item,LinearLayout.LayoutParams(0,-1,1f))
+  }
+  container.addView(dayNavRow,FrameLayout.LayoutParams(-1,-1))
+  container.post { updateDayNavigation(selectedDay,selectedDay,false) }
+  return container
+ }
+
+ private fun updateDayNavigation(previousDay:Int,selected:Int,animate:Boolean) {
+  dayNavButtons.forEachIndexed { index,item ->
+   val active=index+1==selected
+   item.alpha=if(active) 1f else 0.86f
+   dayNavDateLabels.getOrNull(index)?.setTextColor(if(active) 0xFF234657.toInt() else 0xFFE0E4EF.toInt())
+   dayNavNameLabels.getOrNull(index)?.apply {
+    setTextColor(if(active) 0xFF31586A.toInt() else 0xFF9EA8BD.toInt())
+    setTypeface(null,if(active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
    }
   }
+  dayBar.post {
+   if(selected!=selectedDay) return@post
+   val bubble=dayNavBubble ?: return@post
+   if(dayNavRow.childCount!=days.size) return@post
+   val item=dayNavRow.getChildAt(selected.coerceIn(1,days.size)-1)
+   val bubbleWidth=(item.width-dp(4)).coerceAtLeast(dp(30))
+   val params=bubble.layoutParams as FrameLayout.LayoutParams
+   if(params.width!=bubbleWidth) {
+    params.width=bubbleWidth
+    bubble.layoutParams=params
+   }
+   val targetX=item.left+(item.width-bubbleWidth)/2f
+   bubble.moveTo(targetX,appAnimations && animate && previousDay!=selected)
+  }
+ }
+
+ private fun render(previousDay:Int?=null) {
+  updateDayNavigation(previousDay ?: selectedDay,selectedDay,previousDay!=null)
   list.removeAllViews()
   val rawLessons=data[selectedDay]?:mutableListOf()
   val lessons=rawLessons.mapIndexed{index,lesson->index to lesson}.filter{weekMatches(it.second)}
