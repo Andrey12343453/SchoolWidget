@@ -405,7 +405,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 for (frameIndex in 0 until savedFrameCount) {
                     val sourceFrame = WidgetVideoBackground.decodeFrame(context, widgetVideoScope, frameIndex) ?: continue
                     val displayFrame = try {
-                        WidgetSurface.photo(context, sourceFrame, id, radiusDp, dim)
+                        WidgetSurface.photo(context, sourceFrame, id, radiusDp, dim, outputWidth = 128, outputHeight = 72)
                     } finally {
                         sourceFrame.recycle()
                     }
