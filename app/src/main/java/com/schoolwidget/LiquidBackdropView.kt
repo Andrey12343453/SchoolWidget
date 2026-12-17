@@ -124,6 +124,6 @@ class LiquidBackdropView(
             canvas.restore()
         }
         orbPaint.shader = null
-        postInvalidateOnAnimation()
+        postInvalidateDelayed(42L)
     }
 }
