@@ -1467,6 +1467,9 @@ class MainActivity:Activity() {
      is Set<*>->editor.putStringSet(key,value.filterIsInstance<String>().toSet())
     }}
     editor.putBoolean("instance_configured",true).apply()
+    if(globalPrefs.getBoolean("widget_video_enabled",false)) {
+     WidgetVideoBackground.copy(this,null,targetId)
+    }
    }
   }
   val names=arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
