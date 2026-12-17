@@ -27,7 +27,7 @@ class LiquidNavBubbleView(context: Context) : View(context) {
     private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 0.9f * density
+        strokeWidth = 1.15f * density
     }
     private val clipPath = Path()
     private val rect = RectF()
@@ -37,9 +37,9 @@ class LiquidNavBubbleView(context: Context) : View(context) {
     init {
         background = LiquidGlassDrawable(
             0xF5F8FCFF.toInt(),
-            22f * density,
-            96,
-            0xFFB8E5F8.toInt(),
+            32f * density,
+            100,
+            0xFFE0F7FF.toInt(),
             true
         )
         elevation = 2f * density
@@ -53,7 +53,7 @@ class LiquidNavBubbleView(context: Context) : View(context) {
 
         val w = width.toFloat()
         val h = height.toFloat()
-        val radius = min(h * 0.5f, 22f * density)
+        val radius = min(h * 0.5f, 32f * density)
         rect.set(0f, 0f, w, h)
         clipPath.reset()
         clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
@@ -68,8 +68,8 @@ class LiquidNavBubbleView(context: Context) : View(context) {
             h * 0.12f,
             maxOf(w * 0.72f, h * 1.15f),
             intArrayOf(
-                0xA8FFFFFF.toInt(),
-                0x39FFFFFF.toInt(),
+                0xC8FFFFFF.toInt(),
+                0x55FFFFFF.toInt(),
                 0x00FFFFFF
             ),
             floatArrayOf(0f, 0.42f, 1f),
@@ -82,8 +82,8 @@ class LiquidNavBubbleView(context: Context) : View(context) {
         shinePaint.shader = android.graphics.LinearGradient(
             0f, 0f, w, h * 0.48f,
             intArrayOf(
-                0x78FFFFFF.toInt(),
-                0x1EFFFFFF,
+                0x98FFFFFF.toInt(),
+                0x32FFFFFF,
                 0x00FFFFFF
             ),
             floatArrayOf(0f, 0.55f, 1f),
