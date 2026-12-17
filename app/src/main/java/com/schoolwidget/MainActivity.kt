@@ -46,6 +46,9 @@ class MainActivity:Activity() {
  private var appBackgroundPhotoView:ImageView?=null
  private var appBackgroundPhotoStatus:TextView?=null
  private var widgetVideoStatus:TextView?=null
+ private var widgetPhotoClearButton:android.view.View?=null
+ private var widgetVideoClearButton:android.view.View?=null
+ private var appPhotoClearButton:android.view.View?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
@@ -249,6 +252,7 @@ class MainActivity:Activity() {
   appBackgroundPhotoView?.alpha=0.76f
   appBackgroundPhotoView?.visibility=if(displayed!=null) android.view.View.VISIBLE else android.view.View.GONE
   appBackgroundPhotoStatus?.text="Собственное фото установлено"
+  appPhotoClearButton?.visibility=android.view.View.VISIBLE
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun beginWidgetVideoImport(uri:Uri,targetId:Int?) {
@@ -276,12 +280,12 @@ class MainActivity:Activity() {
       progress.dismiss()
       val seconds=String.format(Locale.getDefault(),"%.1f",duration/1000f)
       widgetVideoStatus?.text="Видео установлено · бесшумный цикл " + seconds + " с"
+      widgetVideoClearButton?.visibility=android.view.View.VISIBLE
       ScheduleWidget.updateAll(this)
       Toast.makeText(this,"Видео сохранено и установлено на фон виджета",Toast.LENGTH_LONG).show()
      }
     }
    } catch(e:Exception) {
-    WidgetVideoBackground.clear(appContext,targetId)
     runOnUiThread {
      if(!isFinishing) {
       progress.dismiss()
@@ -1604,6 +1608,7 @@ class MainActivity:Activity() {
   val savedPhotoName=targetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
   val hasSavedPhoto=!prefs.getString("widget_background_uri",null).isNullOrBlank() && getFileStreamPath(savedPhotoName).exists()
   clearPhoto.visibility=if(hasSavedPhoto) android.view.View.VISIBLE else android.view.View.GONE
+  widgetPhotoClearButton=clearPhoto
   panel.addView(clearPhoto,LinearLayout.LayoutParams(-1,dp(42)))
   panel.addView(section("ВИДЕО НА ФОНЕ ВИДЖЕТА"))
   val videoStatus=label(
@@ -1639,6 +1644,7 @@ class MainActivity:Activity() {
     Toast.makeText(this@MainActivity,"Видео удалено с фона виджета",Toast.LENGTH_SHORT).show()
    }
   }
+  widgetVideoClearButton=clearVideo
   panel.addView(clearVideo,LinearLayout.LayoutParams(-1,dp(42)))
   val copyWidgetLogs=glassButton("Скопировать диагностические логи").apply{
    setOnClickListener{
@@ -1780,10 +1786,12 @@ class MainActivity:Activity() {
     appBackgroundPhotoView?.setImageDrawable(null)
     appBackgroundPhotoView?.visibility=android.view.View.GONE
     appBackgroundPhotoStatus?.text="Фото не выбрано"
+    appPhotoClearButton?.visibility=android.view.View.GONE
     visibility=android.view.View.GONE
     Toast.makeText(this@MainActivity,"Фото фона приложения удалено",Toast.LENGTH_SHORT).show()
    }
   }
+  appPhotoClearButton=clearAppPhoto
   panel.addView(clearAppPhoto,LinearLayout.LayoutParams(-1,dp(42)))
   panel.addView(heading("РАЗМЕР ТЕКСТА ПРИЛОЖЕНИЯ"))
   val appTextValue=label("${(appTextScale*100).toInt()}%",13f,Color.WHITE,true)
@@ -1814,6 +1822,8 @@ class MainActivity:Activity() {
      getFileStreamPath("app_background_photo.jpg").delete()
      appBackgroundPhotoStatus?.text="Фото не выбрано"
      appBackgroundPhotoStatus=null
+     appPhotoClearButton?.visibility=android.view.View.GONE
+     appPhotoClearButton=null
      getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).putBoolean("material_you",appMaterialYou).apply()
      dialog.dismiss();updateSystemBars();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
     }.show()
