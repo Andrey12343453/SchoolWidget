@@ -464,6 +464,7 @@ class MainActivity:Activity() {
   }
 
   bottomBar.post {
+   if(selectedTab!=currentTab) return@post
    val bubble=bottomNavBubble ?: return@post
    if(bottomNavRow.childCount!=bottomNavItems.size) return@post
    val item=bottomNavRow.getChildAt(selectedTab.coerceIn(0,bottomNavRow.childCount-1))
