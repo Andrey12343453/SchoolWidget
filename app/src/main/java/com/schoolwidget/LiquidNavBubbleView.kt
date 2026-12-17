@@ -1,0 +1,194 @@
+package com.schoolwidget
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.view.View
+import android.view.animation.OvershootInterpolator
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * One persistent glass lens for the bottom navigation.
+ *
+ * The same View travels from the previously selected tab to the new one.
+ * It stretches along the travel direction and carries a moving specular
+ * reflection, so the lens does not appear/disappear on every tab switch.
+ */
+class LiquidNavBubbleView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.9f * density
+    }
+    private val clipPath = Path()
+    private val rect = RectF()
+    private var shinePosition = 0.35f
+    private var animator: ValueAnimator? = null
+
+    init {
+        background = LiquidGlassDrawable(
+            0xF5F8FCFF.toInt(),
+            22f * density,
+            96,
+            0xFFB8E5F8.toInt(),
+            true
+        )
+        elevation = 7f * density
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val radius = min(h * 0.5f, 22f * density)
+        rect.set(0f, 0f, w, h)
+        clipPath.reset()
+        clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        // A broad moving reflection gives the glass surface a living highlight.
+        val lightX = w * (0.12f + 0.76f * shinePosition.coerceIn(0f, 1f))
+        shinePaint.shader = RadialGradient(
+            lightX,
+            h * 0.12f,
+            maxOf(w * 0.72f, h * 1.15f),
+            intArrayOf(
+                0xA8FFFFFF.toInt(),
+                0x39FFFFFF.toInt(),
+                0x00FFFFFF
+            ),
+            floatArrayOf(0f, 0.42f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(rect, shinePaint)
+        shinePaint.shader = null
+
+        // Fine upper reflection and a soft lower edge glint.
+        shinePaint.shader = android.graphics.LinearGradient(
+            0f, 0f, w, h * 0.48f,
+            intArrayOf(
+                0x78FFFFFF.toInt(),
+                0x1EFFFFFF,
+                0x00FFFFFF
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(
+            1f * density,
+            1f * density,
+            w - 1f * density,
+            h * 0.42f,
+            radius,
+            radius,
+            shinePaint
+        )
+        shinePaint.shader = null
+
+        rimPaint.shader = android.graphics.LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(
+                0xDFFFFFFF.toInt(),
+                0x45E8F7FF,
+                0xA0FFFFFF.toInt(),
+                0x38CDEAFF
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(
+            0.7f * density,
+            0.7f * density,
+            w - 0.7f * density,
+            h - 0.7f * density,
+            radius,
+            radius,
+            rimPaint
+        )
+        rimPaint.shader = null
+        canvas.restore()
+    }
+
+    /**
+     * Animate this exact view from its current translated position.
+     * If another tab is tapped mid-flight, the next movement starts where
+     * the previous one currently is instead of creating a second bubble.
+     */
+    fun moveTo(targetX: Float, animated: Boolean) {
+        val startX = translationX
+        animator?.cancel()
+        animator = null
+
+        val distance = targetX - startX
+        if (!animated || abs(distance) < 1f || width == 0) {
+            translationX = targetX
+            scaleX = 1f
+            scaleY = 1f
+            shinePosition = 0.62f
+            invalidate()
+            return
+        }
+
+        pivotX = if (distance >= 0f) 0f else width.toFloat()
+        val duration = (430L + abs(distance).toLong() * 0.34f)
+            .toLong()
+            .coerceIn(430L, 720L)
+        val overshoot = OvershootInterpolator(0.42f)
+
+        var cancelled = false
+        val nextAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            addUpdateListener { animation ->
+                val t = animation.animatedValue as Float
+                val travel = overshoot.getInterpolation(t)
+                translationX = startX + distance * travel
+
+                // Stretch in the direction of travel, then gently contract.
+                val pulse = sin(PI * t).toFloat().coerceAtLeast(0f)
+                scaleX = 1f + 0.40f * pulse
+                scaleY = 1f - 0.105f * pulse
+                shinePosition = if (distance >= 0f) t else 1f - t
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!cancelled) {
+                        translationX = targetX
+                        scaleX = 1f
+                        scaleY = 1f
+                        shinePosition = 0.62f
+                        invalidate()
+                    }
+                    if (animator === this@apply) animator = null
+                }
+            })
+        }
+        animator = nextAnimator
+        nextAnimator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
+    }
+}
