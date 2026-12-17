@@ -1222,6 +1222,17 @@ class MainActivity:Activity() {
     WidgetDebugLog.log(this,"ОШИБКА выбора/сохранения фото: ${e.javaClass.simpleName}: ${e.localizedMessage}")
     Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage ?: "ошибка доступа"}",Toast.LENGTH_LONG).show()
    }
+  } else if(requestCode==9402 && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   beginWidgetVideoImport(uri,editingWidgetId)
+  } else if(requestCode==9403 && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   try {
+    saveAppBackgroundPhoto(uri)
+    Toast.makeText(this,"Фото установлено на фон приложения",Toast.LENGTH_LONG).show()
+   } catch(e:Exception) {
+    Toast.makeText(this,"Не удалось установить фото: ${e.localizedMessage ?: "ошибка доступа"}",Toast.LENGTH_LONG).show()
+   }
   } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
    importBackupFrom(uri)
