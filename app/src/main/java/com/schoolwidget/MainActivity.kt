@@ -467,10 +467,10 @@ class MainActivity:Activity() {
  private fun updateBottomNavigation(previousTab:Int,selectedTab:Int) {
   bottomNavButtons.forEachIndexed { index,nav ->
    val active=index==selectedTab
-   nav.alpha=if(active)1f else 0.82f
-   bottomNavIcons.getOrNull(index)?.setTextColor(if(active)0xFF29485A.toInt() else 0xFF526B7A.toInt())
+   nav.alpha=1f
+   bottomNavIcons.getOrNull(index)?.setTextColor(if(active)0xFF263B50.toInt() else 0xFFE0EAF5.toInt())
    bottomNavLabels.getOrNull(index)?.apply {
-    setTextColor(if(active)0xFF203F50.toInt() else 0xFF526B7A.toInt())
+    setTextColor(if(active)0xFF20364A.toInt() else 0xFFDCE6F2.toInt())
     setTypeface(null,if(active)android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
    }
   }
@@ -493,8 +493,9 @@ class MainActivity:Activity() {
 
  private fun showTab(tab:Int) {
   val previousTab=currentTab
-  currentTab=tab.coerceIn(0,4)
-  val direction=if(currentTab>=previousTab) 1 else -1
+  val nextTab=tab.coerceIn(0,4)
+  if(nextTab==currentTab && pageHost.childCount>0) return
+  currentTab=nextTab
   val page=when(currentTab) {
    1 -> buildWeeklyPage()
    2 -> buildWidgetPage()
@@ -502,34 +503,25 @@ class MainActivity:Activity() {
    4 -> buildCommutePage()
    else -> buildSchedulePage()
   }
-  val outgoing=(0 until pageHost.childCount).map { pageHost.getChildAt(it) }
-  if(appAnimations) {
-   page.alpha=0f
-   page.translationX=dp(24*direction).toFloat()
-   page.scaleX=0.975f
-   page.scaleY=0.975f
-   page.setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
-   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
-   outgoing.forEach { old ->
-    old.animate().cancel()
-    old.setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
-    old.animate().alpha(0f).translationX(dp(-12*direction).toFloat())
-     .scaleX(0.992f).scaleY(0.992f)
-     .setDuration(260)
-     .setInterpolator(android.view.animation.PathInterpolator(0.22f,0.72f,0.18f,1f))
-     .withEndAction { pageHost.removeView(old); old.setLayerType(android.view.View.LAYER_TYPE_NONE,null) }
-     .start()
-   }
-   page.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f)
-    .setDuration(470)
-    .setInterpolator(android.view.animation.PathInterpolator(0.18f,0.86f,0.22f,1f))
-    .withEndAction { page.setLayerType(android.view.View.LAYER_TYPE_NONE,null) }
-    .start()
-  } else {
-   pageHost.removeAllViews()
-   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
-   page.alpha=1f;page.translationX=0f;page.scaleX=1f;page.scaleY=1f
+
+  // Never keep outgoing pages in the FrameLayout: cancelling an in-flight
+  // alpha animator does not run its old end action and used to leave ghost
+  // pages underneath the new one after quick repeated taps.
+  for(index in pageHost.childCount-1 downTo 0) {
+   val stale=pageHost.getChildAt(index)
+   stale.animate().cancel()
+   stale.clearAnimation()
+   stale.setLayerType(android.view.View.LAYER_TYPE_NONE,null)
   }
+  pageHost.removeAllViews()
+  page.alpha=1f
+  page.translationX=0f
+  page.translationY=0f
+  page.scaleX=1f
+  page.scaleY=1f
+  page.setLayerType(android.view.View.LAYER_TYPE_NONE,null)
+  pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
+
   updateBottomNavigation(previousTab,currentTab)
  }
  private fun pageHeader(kicker:String,title:String,subtitle:String):LinearLayout {
@@ -769,7 +761,7 @@ class MainActivity:Activity() {
   actions.addView(glassButton("Ещё").apply{setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(0,dp(40),0.72f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
-  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8));layoutTransition=android.animation.LayoutTransition().apply{setDuration(220L)}}
+  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8));layoutTransition=null}
   scroll.addView(list)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   render()
