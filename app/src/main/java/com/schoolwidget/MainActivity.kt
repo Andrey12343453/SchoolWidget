@@ -324,7 +324,7 @@ class MainActivity:Activity() {
    2 -> 0xFF241638.toInt()
    else -> 0xFF17172A.toInt()
   }
-  fun channel(a:Int,b:Int)=((a*0.72f)+(b*0.28f)).toInt().coerceIn(0,255)
+  fun channel(a:Int,b:Int)=((a*0.48f)+(b*0.52f)).toInt().coerceIn(0,255)
   val tint=Color.rgb(channel(Color.red(backgroundColor),Color.red(accent)),channel(Color.green(backgroundColor),Color.green(accent)),channel(Color.blue(backgroundColor),Color.blue(accent)))
   return if(appGlassEnabled) {
    val alpha=(58+appGlassOpacity*0.58f).toInt().coerceIn(65,108)
@@ -383,7 +383,7 @@ class MainActivity:Activity() {
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
   root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(78)).apply{
-   topMargin=dp(-18)
+   topMargin=dp(-28)
    marginStart=dp(-6)
    marginEnd=dp(-6)
   })
