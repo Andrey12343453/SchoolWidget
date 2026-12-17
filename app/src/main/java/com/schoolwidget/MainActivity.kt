@@ -250,6 +250,17 @@ class MainActivity:Activity() {
    setActive(appAnimations)
   }
   shell.addView(liquidBackdropView,FrameLayout.LayoutParams(-1,-1))
+  appBackgroundPhotoView=ImageView(this).apply {
+   scaleType=ImageView.ScaleType.CENTER_CROP
+   importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+   val photo=decodeAppBackgroundPhoto()
+   if(photo!=null) {
+    setImageBitmap(photo)
+    alpha=0.76f
+    visibility=android.view.View.VISIBLE
+   } else visibility=android.view.View.GONE
+  }
+  shell.addView(appBackgroundPhotoView,FrameLayout.LayoutParams(-1,-1))
   shell.addView(root,FrameLayout.LayoutParams(-1,-1))
   snowfallView=WinterSnowfallView(this).apply {
    setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations)
