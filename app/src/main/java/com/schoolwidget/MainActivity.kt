@@ -379,11 +379,11 @@ class MainActivity:Activity() {
   buildBottomNavigation()
   val bottomWrap=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
-  bottomWrap.addView(GlassBackdropBlurView(this,pageHost,dp(28).toFloat()),FrameLayout.LayoutParams(-1,-1))
+  bottomWrap.addView(GlassBackdropBlurView(this,pageHost,dp(16).toFloat()),FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
   root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(78)).apply{
-   topMargin=dp(-28)
+   topMargin=dp(-16)
    marginStart=dp(-6)
    marginEnd=dp(-6)
   })
@@ -439,8 +439,8 @@ class MainActivity:Activity() {
   bottomNavIcons.clear()
   bottomNavLabels.clear()
   bottomNavItems.forEachIndexed { index,item ->
-   val iconView=label(item.second,22f,0xFF526B7A.toInt(),true).apply { gravity=Gravity.CENTER }
-   val captionView=label(item.first,10.5f,0xFF526B7A.toInt()).apply { gravity=Gravity.CENTER }
+   val iconView=label(item.second,22f,0xFFE0EAF5.toInt(),true).apply { gravity=Gravity.CENTER }
+   val captionView=label(item.first,10.5f,0xFFDCE6F2.toInt()).apply { gravity=Gravity.CENTER }
    val nav=LinearLayout(this).apply {
     orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
