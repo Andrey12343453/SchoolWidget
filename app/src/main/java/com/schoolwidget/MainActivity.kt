@@ -59,6 +59,8 @@ class MainActivity:Activity() {
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
+ private var activePageTransitionImage:ImageView?=null
+ private var activePageTransitionBitmap:Bitmap?=null
  private var morningTimerView:TextView?=null
  private var lessonProgressBar:ProgressBar?=null
  private var commuteProgressCard:android.view.View?=null
@@ -503,9 +505,21 @@ class MainActivity:Activity() {
    else -> buildSchedulePage()
   }
 
-  // Snapshot the currently visible composition, then animate that single
-  // lightweight image away while the new page fades/slides into place.
-  // This avoids animating two complete page hierarchies during scrolling.
+  // Finish any interrupted transition before taking a fresh snapshot.
+  // Otherwise the next snapshot can capture an older snapshot as well and
+  // produce repeated/ghosted text inside the glass navigation while scrolling.
+  activePageTransitionImage?.let { oldImage ->
+   oldImage.animate().cancel()
+   if(oldImage.parent===pageHost) pageHost.removeView(oldImage)
+   oldImage.setImageDrawable(null)
+  }
+  activePageTransitionImage=null
+  activePageTransitionBitmap?.let { oldBitmap ->
+   if(!oldBitmap.isRecycled) oldBitmap.recycle()
+  }
+  activePageTransitionBitmap=null
+
+  // Keep the previous page as one lightweight image during the transition.
   val oldChildren=(0 until pageHost.childCount).map { pageHost.getChildAt(it) }
   oldChildren.forEach { old ->
    old.animate().cancel()
@@ -546,6 +560,8 @@ class MainActivity:Activity() {
 
   val image=transitionImage
   if(image!=null) {
+   activePageTransitionImage=image
+   activePageTransitionBitmap=transitionBitmap
    pageHost.addView(image,FrameLayout.LayoutParams(-1,-1))
    image.alpha=1f
    image.animate()
@@ -555,7 +571,11 @@ class MainActivity:Activity() {
     .withEndAction {
      if(image.parent===pageHost) pageHost.removeView(image)
      image.setImageDrawable(null)
-     transitionBitmap?.recycle()
+     if(activePageTransitionImage===image) {
+      activePageTransitionImage=null
+      activePageTransitionBitmap=null
+     }
+     transitionBitmap?.let { if(!it.isRecycled) it.recycle() }
     }
     .start()
   }
