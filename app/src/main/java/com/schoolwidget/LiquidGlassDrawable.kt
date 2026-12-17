@@ -227,7 +227,7 @@ class LiquidGlassDrawable(
             shader.setFloatUniform("u_origin", rect.left, rect.top)
             shader.setFloatUniform("u_radius", cornerRadius)
             shader.setFloatUniform("u_bevel", maxOf(5f, minOf(width, height) * .16f))
-            shader.setFloatUniform("u_strength", (.58f + materialStrength * .42f) * (drawableAlpha / 255f))
+            shader.setFloatUniform("u_strength", .58f + materialStrength * .42f)
             shader.setColorUniform("u_accent", accent)
 
             shaderPaint.shader = shader
