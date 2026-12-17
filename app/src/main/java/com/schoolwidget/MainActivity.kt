@@ -357,8 +357,8 @@ class MainActivity:Activity() {
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
-  root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(86)).apply{
-   topMargin=dp(12)
+  root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(78)).apply{
+   topMargin=dp(10)
    marginStart=dp(-6)
    marginEnd=dp(-6)
   })
