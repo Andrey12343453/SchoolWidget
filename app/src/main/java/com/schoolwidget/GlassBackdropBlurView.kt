@@ -24,7 +24,9 @@ class GlassBackdropBlurView(
     private val clipPath = Path()
     private var snapshot: Bitmap? = null
     private var lastCaptureAt = 0L
-    private val refreshIntervalMs = 140L
+    // Refresh at display-frame cadence. The previous 140 ms interval was
+    // only ~7 FPS, so moving text appeared as a sequence of stale snapshots.
+    private val refreshIntervalMs = 16L
 
     init {
         isClickable = false
@@ -71,7 +73,7 @@ class GlassBackdropBlurView(
                 canvas.restoreToCount(save)
             }
         }
-        if (isShown) postInvalidateDelayed(refreshIntervalMs)
+        if (isShown) postInvalidateOnAnimation()
     }
 
     private fun captureSnapshot() {
@@ -98,7 +100,11 @@ class GlassBackdropBlurView(
         captureCanvas.save()
         captureCanvas.scale(scale, scale)
         captureCanvas.translate(-sourceLeft.toFloat(), -sourceTop.toFloat())
-        source.draw(captureCanvas)
+        // pageHost can temporarily contain a fading transition snapshot
+        // above the actual page. Sample only the real page so its old snapshot
+        // is not blurred a second time and duplicated in the glass.
+        val page = (source as? android.view.ViewGroup)?.getChildAt(0)
+        if (page != null) page.draw(captureCanvas) else source.draw(captureCanvas)
         captureCanvas.restore()
         lastCaptureAt = SystemClock.uptimeMillis()
     }
