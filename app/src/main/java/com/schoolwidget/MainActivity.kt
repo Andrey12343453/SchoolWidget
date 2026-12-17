@@ -186,6 +186,70 @@ class MainActivity:Activity() {
   2 -> intArrayOf(0xFF1A102B.toInt(),0xFF241638.toInt(),0xFF101525.toInt())
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
+ private fun decodeAppBackgroundPhoto():Bitmap? {
+  val file=getFileStreamPath("app_background_photo.jpg")
+  if(!file.isFile || file.length()<=0L) return null
+  return try {
+   val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+   BitmapFactory.decodeFile(file.absolutePath,bounds)
+   if(bounds.outWidth<=0 || bounds.outHeight<=0) return null
+   var sample=1
+   while(bounds.outWidth/sample>1800 || bounds.outHeight/sample>1800) sample*=2
+   BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply{
+    inSampleSize=sample
+    inPreferredConfig=Bitmap.Config.ARGB_8888
+   })
+  } catch(_:Exception) { null }
+ }
+ private fun saveAppBackgroundPhoto(uri:Uri) {
+  val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+  val boundsStream=contentResolver.openInputStream(uri) ?: throw IllegalStateException("Не удалось открыть выбранное фото")
+  boundsStream.use { BitmapFactory.decodeStream(it,null,bounds) }
+  if(bounds.outWidth<=0 || bounds.outHeight<=0) throw IllegalArgumentException("Файл не является изображением")
+  var sample=1
+  while(bounds.outWidth/sample>2200 || bounds.outHeight/sample>2200) sample*=2
+  val decoded=contentResolver.openInputStream(uri)?.use { input ->
+   BitmapFactory.decodeStream(input,null,BitmapFactory.Options().apply{
+    inSampleSize=sample
+    inPreferredConfig=Bitmap.Config.ARGB_8888
+   })
+  } ?: throw IllegalStateException("Не удалось декодировать фото")
+  var finalBitmap=decoded
+  try {
+   val orientation=try {
+    contentResolver.openInputStream(uri)?.use{
+     ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL)
+    } ?: ExifInterface.ORIENTATION_NORMAL
+   } catch(_:Exception) { ExifInterface.ORIENTATION_NORMAL }
+   val rotation=when(orientation) {
+    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+    else -> 0f
+   }
+   if(rotation!=0f) {
+    val matrix=Matrix().apply{postRotate(rotation)}
+    val rotated=Bitmap.createBitmap(decoded,0,0,decoded.width,decoded.height,matrix,true)
+    if(rotated!==decoded) {
+     decoded.recycle()
+     finalBitmap=rotated
+    }
+   }
+   openFileOutput("app_background_photo.jpg",MODE_PRIVATE).use{output->
+    if(!finalBitmap.compress(Bitmap.CompressFormat.JPEG,88,output)) {
+     throw IllegalStateException("Не удалось сохранить фото")
+    }
+   }
+  } finally {
+   if(!finalBitmap.isRecycled) finalBitmap.recycle()
+   if(finalBitmap!==decoded && !decoded.isRecycled) decoded.recycle()
+  }
+  val displayed=decodeAppBackgroundPhoto()
+  appBackgroundPhotoView?.setImageBitmap(displayed)
+  appBackgroundPhotoView?.alpha=0.76f
+  appBackgroundPhotoView?.visibility=if(displayed!=null) android.view.View.VISIBLE else android.view.View.GONE
+  appBackgroundPhotoStatus?.text="Собственное фото установлено"
+ }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.Drawable {
   val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
