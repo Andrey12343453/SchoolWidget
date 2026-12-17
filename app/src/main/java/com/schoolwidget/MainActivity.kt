@@ -24,6 +24,9 @@ import java.util.Locale
 class MainActivity:Activity() {
  private val days=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
  private var selectedDay=1
+ // The day whose circle currently owns the glass highlight.
+ // It changes only after the moving lens reaches its destination.
+ private var dayNavVisualSelectedDay=1
  private lateinit var list:LinearLayout
  private lateinit var dayBar:FrameLayout
  private lateinit var dayNavRow:LinearLayout
@@ -79,6 +82,7 @@ class MainActivity:Activity() {
   collegeMode=studyPrefs.getBoolean("college_mode",false)
   data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
   selectedDay=todayIndex()
+  dayNavVisualSelectedDay=selectedDay
   loadAppAppearance()
   restoreLegacyWidgetGlassOnce()
   updateSystemBars()
@@ -1176,9 +1180,10 @@ class MainActivity:Activity() {
   return container
  }
 
- private fun updateDayNavigation(previousDay:Int,selected:Int,animate:Boolean) {
-  dayNavButtons.forEachIndexed { index,item ->
-   val active=index+1==selected
+ private fun applyDayNavigationVisualState() {
+  dayNavButtons.forEachIndexed { index,_ ->
+   val active=index+1==dayNavVisualSelectedDay
+   // Keep the destination button unchanged while the lens is travelling.
    dayNavGlassButtons.getOrNull(index)?.visibility=
     if(active) android.view.View.INVISIBLE else android.view.View.VISIBLE
    dayNavDateLabels.getOrNull(index)?.setTextColor(
@@ -1188,6 +1193,18 @@ class MainActivity:Activity() {
     setTextColor(if(active) 0xFF31586A.toInt() else 0xFF9EA8BD.toInt())
     setTypeface(null,if(active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
    }
+  }
+ }
+
+ private fun updateDayNavigation(previousDay:Int,selected:Int,animate:Boolean) {
+  val shouldAnimate=appAnimations && animate && previousDay!=selected
+  if(!shouldAnimate) {
+   dayNavVisualSelectedDay=selected
+   applyDayNavigationVisualState()
+  } else {
+   // Leave the previous circle and all destination labels untouched until
+   // the glass lens physically arrives. This avoids the early dark flash.
+   applyDayNavigationVisualState()
   }
 
   dayBar.post {
@@ -1211,9 +1228,17 @@ class MainActivity:Activity() {
     params.gravity=Gravity.TOP or Gravity.LEFT
     bubble.layoutParams=params
    }
+
    val targetX=(item.left+(item.width-bubbleSize)/2f)
     .coerceIn(0f,(dayBar.width-bubbleSize).coerceAtLeast(0).toFloat())
-   bubble.moveTo(targetX,appAnimations && animate && previousDay!=selected)
+   val animateThisMove=shouldAnimate && kotlin.math.abs(targetX-bubble.translationX)>1f
+   bubble.moveTo(targetX,animateThisMove) {
+    // Ignore stale completions if the user taps another day mid-flight.
+    if(selected==selectedDay) {
+     dayNavVisualSelectedDay=selected
+     applyDayNavigationVisualState()
+    }
+   }
   }
  }
 
