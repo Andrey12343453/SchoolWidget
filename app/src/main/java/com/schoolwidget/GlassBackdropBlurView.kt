@@ -3,6 +3,7 @@ package com.schoolwidget
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -24,6 +25,7 @@ class GlassBackdropBlurView(
     private val cornerRadius = 34f * density
     private val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val destination = RectF()
+    private val clipPath = Path()
     private var snapshot: Bitmap? = null
     private var lastCaptureAt = 0L
     private val refreshIntervalMs = 140L
@@ -70,7 +72,9 @@ class GlassBackdropBlurView(
                 destination.set(0f, 0f, width.toFloat(), visibleHeight)
                 val save = canvas.save()
                 // Rounded clipping eliminates the hard top/bottom blur stripes.
-                canvas.clipRoundRect(destination, cornerRadius, cornerRadius)
+                clipPath.reset()
+                clipPath.addRoundRect(destination, cornerRadius, cornerRadius, Path.Direction.CW)
+                canvas.clipPath(clipPath)
                 canvas.drawBitmap(bitmap, null, destination, blurPaint)
                 canvas.restoreToCount(save)
             }
