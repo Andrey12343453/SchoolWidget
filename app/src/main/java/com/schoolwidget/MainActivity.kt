@@ -362,7 +362,7 @@ class MainActivity:Activity() {
    marginStart=dp(-6)
    marginEnd=dp(-6)
   })
-  if(winterTheme) bottomBar.foreground=WinterSnowCapDrawable(resources.displayMetrics.density,25f)
+  // Keep the navigation surface unobstructed so its glass rim and reflections stay visible.
   val shell=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   liquidBackdropView=LiquidBackdropView(this,appBackgroundColors(),uiAccent()).apply {
    setActive(appAnimations)
