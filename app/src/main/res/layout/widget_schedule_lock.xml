@@ -12,6 +12,15 @@
         android:scaleType="fitXY"
         android:contentDescription="@null" />
 
+    <ViewFlipper
+        android:id="@+id/widget_video_flipper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:autoStart="true"
+        android:flipInterval="180"
+        android:animateFirstView="false" />
+
     <ImageView
         android:id="@+id/widget_background"
         android:layout_width="match_parent"

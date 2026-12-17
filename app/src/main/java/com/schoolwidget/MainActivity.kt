@@ -43,6 +43,12 @@ class MainActivity:Activity() {
  private var snowfallView:WinterSnowfallView?=null
  private var ambientGlowView:AmbientGlowView?=null
  private var liquidBackdropView:LiquidBackdropView?=null
+ private var appBackgroundPhotoView:ImageView?=null
+ private var appBackgroundPhotoStatus:TextView?=null
+ private var widgetVideoStatus:TextView?=null
+ private var widgetPhotoClearButton:android.view.View?=null
+ private var widgetVideoClearButton:android.view.View?=null
+ private var appPhotoClearButton:android.view.View?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
@@ -183,7 +189,112 @@ class MainActivity:Activity() {
   2 -> intArrayOf(0xFF1A102B.toInt(),0xFF241638.toInt(),0xFF101525.toInt())
   else -> intArrayOf(0xFF101525.toInt(),0xFF17172A.toInt(),0xFF111827.toInt())
  }
+ private fun decodeAppBackgroundPhoto():Bitmap? {
+  val file=getFileStreamPath("app_background_photo.jpg")
+  if(!file.isFile || file.length()<=0L) return null
+  return try {
+   val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+   BitmapFactory.decodeFile(file.absolutePath,bounds)
+   if(bounds.outWidth<=0 || bounds.outHeight<=0) return null
+   var sample=1
+   while(bounds.outWidth/sample>1800 || bounds.outHeight/sample>1800) sample*=2
+   BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply{
+    inSampleSize=sample
+    inPreferredConfig=Bitmap.Config.ARGB_8888
+   })
+  } catch(_:Exception) { null }
+ }
+ private fun saveAppBackgroundPhoto(uri:Uri) {
+  val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+  val boundsStream=contentResolver.openInputStream(uri) ?: throw IllegalStateException("Не удалось открыть выбранное фото")
+  boundsStream.use { BitmapFactory.decodeStream(it,null,bounds) }
+  if(bounds.outWidth<=0 || bounds.outHeight<=0) throw IllegalArgumentException("Файл не является изображением")
+  var sample=1
+  while(bounds.outWidth/sample>2200 || bounds.outHeight/sample>2200) sample*=2
+  val decoded=contentResolver.openInputStream(uri)?.use { input ->
+   BitmapFactory.decodeStream(input,null,BitmapFactory.Options().apply{
+    inSampleSize=sample
+    inPreferredConfig=Bitmap.Config.ARGB_8888
+   })
+  } ?: throw IllegalStateException("Не удалось декодировать фото")
+  var finalBitmap=decoded
+  try {
+   val orientation=try {
+    contentResolver.openInputStream(uri)?.use{
+     ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL)
+    } ?: ExifInterface.ORIENTATION_NORMAL
+   } catch(_:Exception) { ExifInterface.ORIENTATION_NORMAL }
+   val rotation=when(orientation) {
+    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+    else -> 0f
+   }
+   if(rotation!=0f) {
+    val matrix=Matrix().apply{postRotate(rotation)}
+    val rotated=Bitmap.createBitmap(decoded,0,0,decoded.width,decoded.height,matrix,true)
+    if(rotated!==decoded) {
+     decoded.recycle()
+     finalBitmap=rotated
+    }
+   }
+   openFileOutput("app_background_photo.jpg",MODE_PRIVATE).use{output->
+    if(!finalBitmap.compress(Bitmap.CompressFormat.JPEG,88,output)) {
+     throw IllegalStateException("Не удалось сохранить фото")
+    }
+   }
+  } finally {
+   if(!finalBitmap.isRecycled) finalBitmap.recycle()
+   if(finalBitmap!==decoded && !decoded.isRecycled) decoded.recycle()
+  }
+  val displayed=decodeAppBackgroundPhoto()
+  appBackgroundPhotoView?.setImageBitmap(displayed)
+  appBackgroundPhotoView?.alpha=0.76f
+  appBackgroundPhotoView?.visibility=if(displayed!=null) android.view.View.VISIBLE else android.view.View.GONE
+  appBackgroundPhotoStatus?.text="Собственное фото установлено"
+  appPhotoClearButton?.visibility=android.view.View.VISIBLE
+ }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
+ private fun beginWidgetVideoImport(uri:Uri,targetId:Int?) {
+  val progress=ProgressDialog(this).apply {
+   setTitle("Подготовка видео")
+   setMessage("Извлекаем кадры для виджета…")
+   setCancelable(false)
+  }
+  progress.show()
+  val appContext=applicationContext
+  Thread({
+   try {
+    val duration=WidgetVideoBackground.importVideo(appContext,uri,targetId)
+    val prefs=if(targetId!=null) appContext.getSharedPreferences("school_widget_instance_$targetId",MODE_PRIVATE)
+     else appContext.getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
+    val saved=prefs.edit()
+     .putBoolean("widget_video_enabled",true)
+     .putInt("widget_video_frame_count",WidgetVideoBackground.FRAME_COUNT)
+     .putLong("widget_video_duration_ms",duration)
+     .putBoolean("instance_configured",targetId!=null)
+     .commit()
+    if(!saved) throw IllegalStateException("Не удалось сохранить настройки видео")
+    runOnUiThread {
+     if(!isFinishing) {
+      progress.dismiss()
+      val seconds=String.format(Locale.getDefault(),"%.1f",duration/1000f)
+      widgetVideoStatus?.text="Видео установлено · бесшумный цикл " + seconds + " с"
+      widgetVideoClearButton?.visibility=android.view.View.VISIBLE
+      ScheduleWidget.updateAll(this)
+      Toast.makeText(this,"Видео сохранено и установлено на фон виджета",Toast.LENGTH_LONG).show()
+     }
+    }
+   } catch(e:Exception) {
+    runOnUiThread {
+     if(!isFinishing) {
+      progress.dismiss()
+      Toast.makeText(this,"Не удалось обработать видео: " + (e.localizedMessage ?: "неподдерживаемый формат"),Toast.LENGTH_LONG).show()
+     }
+    }
+   }
+  },"SchoolWidgetVideoImport").start()
+ }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.Drawable {
   val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
   val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
@@ -247,6 +358,17 @@ class MainActivity:Activity() {
    setActive(appAnimations)
   }
   shell.addView(liquidBackdropView,FrameLayout.LayoutParams(-1,-1))
+  appBackgroundPhotoView=ImageView(this).apply {
+   scaleType=ImageView.ScaleType.CENTER_CROP
+   importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+   val photo=decodeAppBackgroundPhoto()
+   if(photo!=null) {
+    setImageBitmap(photo)
+    alpha=0.76f
+    visibility=android.view.View.VISIBLE
+   } else visibility=android.view.View.GONE
+  }
+  shell.addView(appBackgroundPhotoView,FrameLayout.LayoutParams(-1,-1))
   shell.addView(root,FrameLayout.LayoutParams(-1,-1))
   snowfallView=WinterSnowfallView(this).apply {
    setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations)
@@ -1088,8 +1210,16 @@ class MainActivity:Activity() {
     } ?: throw IllegalStateException("Галерея не передала изображение")
     if(!imageFile.exists() || imageFile.length()==0L) throw IllegalStateException("Файл фото пустой")
     val savedUri=android.net.Uri.fromFile(imageFile).toString()
-    (if(targetWidgetId!=null) getSharedPreferences("school_widget_instance_$targetWidgetId",MODE_PRIVATE) else getSharedPreferences("school_widget_prefs",MODE_PRIVATE)).edit()
-     .putString("widget_background_uri",savedUri).putBoolean("instance_configured",targetWidgetId!=null).commit()
+    WidgetVideoBackground.clear(this,targetWidgetId)
+     (if(targetWidgetId!=null) getSharedPreferences("school_widget_instance_$targetWidgetId",MODE_PRIVATE) else getSharedPreferences("school_widget_prefs",MODE_PRIVATE)).edit()
+      .putString("widget_background_uri",savedUri)
+      .putBoolean("widget_video_enabled",false)
+      .remove("widget_video_frame_count")
+      .remove("widget_video_duration_ms")
+      .putBoolean("instance_configured",targetWidgetId!=null).commit()
+    widgetVideoStatus?.text="Видео не выбрано"
+    widgetVideoClearButton?.visibility=android.view.View.GONE
+    widgetPhotoClearButton?.visibility=android.view.View.VISIBLE
     WidgetDebugLog.log(this,"Фото скопировано: exists=${imageFile.exists()}, bytes=${imageFile.length()}, uriScheme=file")
     ScheduleWidget.updateAll(this)
     WidgetDebugLog.log(this,"Запрошено обновление всех виджетов после выбора фото")
@@ -1097,6 +1227,17 @@ class MainActivity:Activity() {
    } catch(e:Exception) {
     WidgetDebugLog.log(this,"ОШИБКА выбора/сохранения фото: ${e.javaClass.simpleName}: ${e.localizedMessage}")
     Toast.makeText(this,"Не удалось сохранить фото: ${e.localizedMessage ?: "ошибка доступа"}",Toast.LENGTH_LONG).show()
+   }
+  } else if(requestCode==9402 && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   beginWidgetVideoImport(uri,editingWidgetId)
+  } else if(requestCode==9403 && resultCode==RESULT_OK) {
+   val uri=dataIntent?.data ?: return
+   try {
+    saveAppBackgroundPhoto(uri)
+    Toast.makeText(this,"Фото установлено на фон приложения",Toast.LENGTH_LONG).show()
+   } catch(e:Exception) {
+    Toast.makeText(this,"Не удалось установить фото: ${e.localizedMessage ?: "ошибка доступа"}",Toast.LENGTH_LONG).show()
    }
   } else if(requestCode==IMPORT_REQUEST && resultCode==RESULT_OK) {
    val uri=dataIntent?.data ?: return
@@ -1329,6 +1470,9 @@ class MainActivity:Activity() {
      is Set<*>->editor.putStringSet(key,value.filterIsInstance<String>().toSet())
     }}
     editor.putBoolean("instance_configured",true).apply()
+    if(globalPrefs.getBoolean("widget_video_enabled",false)) {
+     WidgetVideoBackground.copy(this,null,targetId)
+    }
    }
   }
   val names=arrayOf("Золотой","Синий","Фиолетовый","Изумрудный","Графитовый")
@@ -1469,7 +1613,44 @@ class MainActivity:Activity() {
   val savedPhotoName=targetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
   val hasSavedPhoto=!prefs.getString("widget_background_uri",null).isNullOrBlank() && getFileStreamPath(savedPhotoName).exists()
   clearPhoto.visibility=if(hasSavedPhoto) android.view.View.VISIBLE else android.view.View.GONE
+  widgetPhotoClearButton=clearPhoto
   panel.addView(clearPhoto,LinearLayout.LayoutParams(-1,dp(42)))
+  panel.addView(section("ВИДЕО НА ФОНЕ ВИДЖЕТА"))
+  val videoStatus=label(
+   if(prefs.getBoolean("widget_video_enabled",false)) "Видео установлено · бесшумный цикл" else "Видео не выбрано",
+   11f,0xFFB8B8C8.toInt()
+  )
+  widgetVideoStatus=videoStatus
+  panel.addView(videoStatus)
+  panel.addView(label("Используется короткий фрагмент до 2,9 секунды. Звук не воспроизводится; кадры повторяются по кругу.",10f,0xFF9FA9BC.toInt()))
+  val videoButton=glassButton(
+   if(prefs.getBoolean("widget_video_enabled",false)) "▣  Изменить видео" else "▣  Выбрать видео",
+   true
+  ).apply{
+   setOnClickListener {
+    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+     addCategory(Intent.CATEGORY_OPENABLE)
+     type="video/*"
+     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try { startActivityForResult(pick,9402) }
+    catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть выбор видео",Toast.LENGTH_SHORT).show() }
+   }
+  }
+  panel.addView(videoButton,LinearLayout.LayoutParams(-1,dp(46)))
+  val clearVideo=glassButton("Убрать видео").apply{
+   visibility=if(prefs.getBoolean("widget_video_enabled",false)) android.view.View.VISIBLE else android.view.View.GONE
+   setOnClickListener {
+    WidgetVideoBackground.clear(this@MainActivity,targetId)
+    prefs.edit().putBoolean("widget_video_enabled",false).remove("widget_video_frame_count").remove("widget_video_duration_ms").apply()
+    videoStatus.text="Видео не выбрано"
+    visibility=android.view.View.GONE
+    ScheduleWidget.updateAll(this@MainActivity)
+    Toast.makeText(this@MainActivity,"Видео удалено с фона виджета",Toast.LENGTH_SHORT).show()
+   }
+  }
+  widgetVideoClearButton=clearVideo
+  panel.addView(clearVideo,LinearLayout.LayoutParams(-1,dp(42)))
   val copyWidgetLogs=glassButton("Скопировать диагностические логи").apply{
    setOnClickListener{
     val logs=WidgetDebugLog.export(this@MainActivity)
@@ -1496,7 +1677,8 @@ class MainActivity:Activity() {
    dialog.window?.setLayout((resources.displayMetrics.widthPixels-dp(32)).coerceAtMost(dp(520)),android.view.WindowManager.LayoutParams.WRAP_CONTENT)
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление виджета?").setMessage("Цвет, прозрачность, размер текста и элементы вернутся к исходным значениям. Расписание не изменится.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
-     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").remove("widget_corner_radius").remove("widget_material_you").apply()
+     WidgetVideoBackground.clear(this,targetId)
+     if(targetId!=null) prefs.edit().clear().apply() else prefs.edit().remove("widget_theme").remove("widget_custom_color_value").remove("widget_custom_color").remove("widget_glass").remove("widget_text_size").remove("widget_show_side_panel").remove("widget_show_date").remove("widget_show_dots").remove("widget_style").remove("widget_background_uri").remove("widget_background_dim").remove("widget_opacity").remove("widget_corner_radius").remove("widget_material_you").remove("widget_video_enabled").remove("widget_video_frame_count").remove("widget_video_duration_ms").apply()
      dialog.dismiss();ScheduleWidget.updateAll(this);Toast.makeText(this,"Оформление виджета сброшено",Toast.LENGTH_SHORT).show()
     }.show()
    }
@@ -1580,6 +1762,42 @@ class MainActivity:Activity() {
    bgGroup.addView(GlassControls.radioButton(this, uiAccent()).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
   }
   panel.addView(bgGroup)
+  panel.addView(heading("СВОЁ ФОТО НА ФОНЕ"))
+  val appPhotoFile=getFileStreamPath("app_background_photo.jpg")
+  appBackgroundPhotoStatus=label(
+   if(appPhotoFile.isFile) "Собственное фото установлено" else "Фото не выбрано",
+   11f,0xFFB7C0D3.toInt()
+  )
+  panel.addView(appBackgroundPhotoStatus)
+  val appPhotoButton=glassButton(
+   if(appPhotoFile.isFile) "▧  Изменить фото фона" else "▧  Выбрать фото фона",
+   true
+  ).apply{
+   setOnClickListener {
+    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+     addCategory(Intent.CATEGORY_OPENABLE)
+     type="image/*"
+     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try { startActivityForResult(pick,9403) }
+    catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть выбор фото",Toast.LENGTH_SHORT).show() }
+   }
+  }
+  panel.addView(appPhotoButton,LinearLayout.LayoutParams(-1,dp(46)))
+  val clearAppPhoto=glassButton("Убрать своё фото").apply{
+   visibility=if(appPhotoFile.isFile) android.view.View.VISIBLE else android.view.View.GONE
+   setOnClickListener {
+    appPhotoFile.delete()
+    appBackgroundPhotoView?.setImageDrawable(null)
+    appBackgroundPhotoView?.visibility=android.view.View.GONE
+    appBackgroundPhotoStatus?.text="Фото не выбрано"
+    appPhotoClearButton?.visibility=android.view.View.GONE
+    visibility=android.view.View.GONE
+    Toast.makeText(this@MainActivity,"Фото фона приложения удалено",Toast.LENGTH_SHORT).show()
+   }
+  }
+  appPhotoClearButton=clearAppPhoto
+  panel.addView(clearAppPhoto,LinearLayout.LayoutParams(-1,dp(42)))
   panel.addView(heading("РАЗМЕР ТЕКСТА ПРИЛОЖЕНИЯ"))
   val appTextValue=label("${(appTextScale*100).toInt()}%",13f,Color.WHITE,true)
   val appTextSlider=GlassControls.seekBar(this, uiAccent()).apply{max=30;progress=((appTextScale-0.9f)*100).toInt().coerceIn(0,30);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
@@ -1606,6 +1824,11 @@ class MainActivity:Activity() {
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Сбросить оформление приложения?").setMessage("Цвета, фон, размеры и эффекты приложения вернутся к исходным. Уроки и настройки виджета останутся без изменений.").setNegativeButton("Отмена",null).setPositiveButton("Сбросить"){_,_->
      appAccent=0xFF9B83FF.toInt();appMaterialYou=false;appGlassOpacity=42;appGlassEnabled=true;appBackground=0;appCompact=false;appCornerStyle=1;appTextScale=1.0f;appAnimations=true;winterTheme=true;winterSnowfallEnabled=true
+     getFileStreamPath("app_background_photo.jpg").delete()
+     appBackgroundPhotoStatus?.text="Фото не выбрано"
+     appBackgroundPhotoStatus=null
+     appPhotoClearButton?.visibility=android.view.View.GONE
+     appPhotoClearButton=null
      getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putInt("accent",appAccent).putInt("glass",appGlassOpacity).putInt("background",appBackground).putBoolean("compact",appCompact).putBoolean("app_glass_enabled",appGlassEnabled).putFloat("text_scale",appTextScale).putBoolean("animations",appAnimations).putInt("corners",appCornerStyle).putBoolean("winter_theme",winterTheme).putBoolean("winter_snowfall",winterSnowfallEnabled).putBoolean("material_you",appMaterialYou).apply()
      dialog.dismiss();updateSystemBars();buildUi();Toast.makeText(this,"Оформление приложения сброшено",Toast.LENGTH_SHORT).show()
     }.show()

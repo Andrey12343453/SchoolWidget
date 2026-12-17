@@ -79,13 +79,15 @@ object WidgetSurface {
     }
 
     /** Stretches the selected photo as requested, then masks corners and applies photo dimming. */
-    fun photo(context: Context, source: Bitmap, widgetId: Int, radiusDp: Int, dimPercent: Int): Bitmap {
+    fun photo(context: Context, source: Bitmap, widgetId: Int, radiusDp: Int, dimPercent: Int, outputWidth: Int? = null, outputHeight: Int? = null): Bitmap {
         val density = context.resources.displayMetrics.density
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
         val requestedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210)
         val requestedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 105)
-        val width = max(160, (requestedWidth * density).toInt()).coerceAtMost(240)
-        val height = max(90, (requestedHeight * density).toInt()).coerceAtMost(135)
+        val width = outputWidth?.coerceIn(64, 240)
+            ?: max(160, (requestedWidth * density).toInt()).coerceAtMost(240)
+        val height = outputHeight?.coerceIn(36, 135)
+            ?: max(90, (requestedHeight * density).toInt()).coerceAtMost(135)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val radiusPx = radiusDp.coerceIn(0, 40) * minOf(width.toFloat() / requestedWidth.coerceAtLeast(1), height.toFloat() / requestedHeight.coerceAtLeast(1))
