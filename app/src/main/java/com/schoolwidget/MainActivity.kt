@@ -28,7 +28,8 @@ class MainActivity:Activity() {
  private lateinit var dayBar:FrameLayout
  private lateinit var dayNavRow:LinearLayout
  private var dayNavBubble:LiquidNavBubbleView?=null
- private val dayNavButtons=mutableListOf<LinearLayout>()
+ private val dayNavButtons=mutableListOf<FrameLayout>()
+ private val dayNavGlassButtons=mutableListOf<android.view.View>()
  private val dayNavDateLabels=mutableListOf<TextView>()
  private val dayNavNameLabels=mutableListOf<TextView>()
  private lateinit var info:TextView
@@ -1079,26 +1080,36 @@ class MainActivity:Activity() {
   return page
  }
  private fun buildDayNavigation():FrameLayout {
+  // Keep the original seven separate day bubbles. There is deliberately no
+  // shared capsule behind them, so Monday and Sunday stay inside the layout.
   val container=FrameLayout(this).apply {
-   background=glassBackground(if(winterTheme) 0x334D91A8 else 0x26FFFFFF,23f)
-   elevation=dp(3).toFloat()
-   setPadding(dp(4),dp(4),dp(4),dp(4))
-   clipChildren=false
-   clipToPadding=false
+   setBackgroundColor(Color.TRANSPARENT)
+   clipChildren=true
+   clipToPadding=true
   }
-  dayNavBubble=LiquidNavBubbleView(this).apply { elevation=dp(2).toFloat() }
-  container.addView(dayNavBubble,FrameLayout.LayoutParams(dp(42),-1,Gravity.TOP or Gravity.LEFT))
+
+  dayNavBubble=LiquidNavBubbleView(this).apply {
+   elevation=dp(2).toFloat()
+  }
+  container.addView(
+   dayNavBubble,
+   FrameLayout.LayoutParams(dp(44),dp(44)).apply {
+    topMargin=dp(9)
+   }
+  )
 
   dayNavRow=LinearLayout(this).apply {
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER
    clipChildren=false
    clipToPadding=false
-   elevation=dp(4).toFloat()
   }
+
   dayNavButtons.clear()
+  dayNavGlassButtons.clear()
   dayNavDateLabels.clear()
   dayNavNameLabels.clear()
+
   days.forEachIndexed { index,name ->
    val day=index+1
    val dateLabel=label(dayDateNumber(day).toString(),14f,0xFFE0E4EF.toInt(),true).apply {
@@ -1109,12 +1120,10 @@ class MainActivity:Activity() {
     gravity=Gravity.CENTER
     includeFontPadding=false
    }
-   val item=LinearLayout(this).apply {
-    orientation=LinearLayout.VERTICAL
-    gravity=Gravity.CENTER
+
+   val slot=FrameLayout(this).apply {
     isClickable=true
     isFocusable=true
-    setPadding(dp(1),0,dp(1),0)
     setOnClickListener {
      if(selectedDay!=day) {
       val previous=selectedDay
@@ -1122,14 +1131,44 @@ class MainActivity:Activity() {
       render(previous)
      }
     }
-    addView(dateLabel,LinearLayout.LayoutParams(-1,-2))
-    addView(nameLabel,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
    }
-   dayNavButtons.add(item)
+
+   // Each unselected day keeps its own small frosted-glass circle.
+   val glassSurface=android.view.View(this).apply {
+    background=LiquidGlassDrawable(
+     if(winterTheme) 0x3856B8D0 else 0x35FFFFFF,
+     dp(23).toFloat(),
+     62,
+     uiAccent(),
+     winterTheme
+    )
+    alpha=0.62f
+    importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+   }
+   slot.addView(
+    glassSurface,
+    FrameLayout.LayoutParams(dp(44),dp(44),Gravity.CENTER)
+   )
+
+   val stack=LinearLayout(this).apply {
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
+    addView(dateLabel,LinearLayout.LayoutParams(-1,-2))
+    addView(nameLabel,LinearLayout.LayoutParams(-1,-2).apply {
+     topMargin=dp(2)
+    })
+   }
+   slot.addView(stack,FrameLayout.LayoutParams(-1,-1))
+
+   dayNavButtons.add(slot)
+   dayNavGlassButtons.add(glassSurface)
    dayNavDateLabels.add(dateLabel)
    dayNavNameLabels.add(nameLabel)
-   dayNavRow.addView(item,LinearLayout.LayoutParams(0,-1,1f))
+   dayNavRow.addView(slot,LinearLayout.LayoutParams(0,-1,1f))
   }
+
+  // The selected lens is a single view that moves between the seven circles.
+  // Its X position is clamped to the day bar, preventing edge overflow.
   container.addView(dayNavRow,FrameLayout.LayoutParams(-1,-1))
   container.post { updateDayNavigation(selectedDay,selectedDay,false) }
   return container
@@ -1138,25 +1177,40 @@ class MainActivity:Activity() {
  private fun updateDayNavigation(previousDay:Int,selected:Int,animate:Boolean) {
   dayNavButtons.forEachIndexed { index,item ->
    val active=index+1==selected
-   item.alpha=if(active) 1f else 0.86f
-   dayNavDateLabels.getOrNull(index)?.setTextColor(if(active) 0xFF234657.toInt() else 0xFFE0E4EF.toInt())
+   dayNavGlassButtons.getOrNull(index)?.visibility=
+    if(active) android.view.View.INVISIBLE else android.view.View.VISIBLE
+   dayNavDateLabels.getOrNull(index)?.setTextColor(
+    if(active) 0xFF234657.toInt() else 0xFFE0E4EF.toInt()
+   )
    dayNavNameLabels.getOrNull(index)?.apply {
     setTextColor(if(active) 0xFF31586A.toInt() else 0xFF9EA8BD.toInt())
     setTypeface(null,if(active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
    }
   }
+
   dayBar.post {
    if(selected!=selectedDay) return@post
    val bubble=dayNavBubble ?: return@post
-   if(dayNavRow.childCount!=days.size) return@post
+   if(dayNavRow.childCount!=days.size || dayBar.width<=0) return@post
+
    val item=dayNavRow.getChildAt(selected.coerceIn(1,days.size)-1)
-   val bubbleWidth=(item.width-dp(4)).coerceAtLeast(dp(30))
+   val bubbleSize=minOf(
+    dp(44),
+    (item.width-dp(4)).coerceAtLeast(dp(28)),
+    (dayBar.width-dp(2)).coerceAtLeast(dp(28))
+   )
    val params=bubble.layoutParams as FrameLayout.LayoutParams
-   if(params.width!=bubbleWidth) {
-    params.width=bubbleWidth
+   if(params.width!=bubbleSize || params.height!=bubbleSize ||
+      params.topMargin!=(dayBar.height-bubbleSize)/2) {
+    params.width=bubbleSize
+    params.height=bubbleSize
+    params.leftMargin=0
+    params.topMargin=(dayBar.height-bubbleSize)/2
+    params.gravity=Gravity.TOP or Gravity.LEFT
     bubble.layoutParams=params
    }
-   val targetX=item.left+(item.width-bubbleWidth)/2f
+   val targetX=(item.left+(item.width-bubbleSize)/2f)
+    .coerceIn(0f,(dayBar.width-bubbleSize).coerceAtLeast(0).toFloat())
    bubble.moveTo(targetX,appAnimations && animate && previousDay!=selected)
   }
  }
