@@ -114,7 +114,6 @@ class GlassBackdropBlurView(
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(null)
         snapshot?.recycle()
         snapshot = null
         super.onDetachedFromWindow()
