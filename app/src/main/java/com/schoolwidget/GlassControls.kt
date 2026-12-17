@@ -36,7 +36,7 @@ object GlassControls {
             trackTintList = null
             showText = false
             splitTrack = false
-            switchMinWidth = (58f * density).toInt()
+            switchMinWidth = (62f * density).toInt()
             thumbTextPadding = 0
             minimumHeight = (36f * density).toInt()
             stateListAnimator = null
@@ -114,11 +114,11 @@ private class GlassSwitchTrackDrawable(
         if (b.isEmpty) return
         val rect = RectF(b)
         val radius = rect.height() / 2f
-        val off = 0xFF747F8B.toInt()
-        val on = if (Color.alpha(accent) == 0) 0xFF83DCE7.toInt() else accent
+        val off = 0xFFC8CBCD.toInt()
+        val on = 0xFF2FCB68.toInt()
         val base = ArgbEvaluator().evaluate(progress, off, on) as Int
-        val top = blend(base, Color.WHITE, 0.30f)
-        val bottom = blend(base, Color.BLACK, 0.13f)
+        val top = blend(base, Color.WHITE, 0.22f)
+        val bottom = blend(base, Color.BLACK, 0.08f)
 
         paint.alpha = drawableAlpha
         paint.style = Paint.Style.FILL
@@ -245,8 +245,8 @@ private class GlassSwitchThumbDrawable(
         if (b.isEmpty) return
         val rect = RectF(b.left + density, b.top + density, b.right - density, b.bottom - density)
         val radius = rect.height() / 2f
-        val off = 0xFFE1E7ED.toInt()
-        val on = 0xFFF7FFFF.toInt()
+        val off = 0xFFF7F8F9.toInt()
+        val on = 0xFFFFFFFF.toInt()
         val fill = ArgbEvaluator().evaluate(progress, off, on) as Int
 
         paint.style = Paint.Style.FILL
@@ -299,7 +299,7 @@ private class GlassSwitchThumbDrawable(
         return false
     }
 
-    override fun getIntrinsicWidth(): Int = (28f * density).toInt()
+    override fun getIntrinsicWidth(): Int = (32f * density).toInt()
     override fun getIntrinsicHeight(): Int = (28f * density).toInt()
     override fun isStateful(): Boolean = true
 
