@@ -32,19 +32,44 @@ class LiquidNavBubbleView(context: Context) : View(context) {
     private val clipPath = Path()
     private val rect = RectF()
     private var shinePosition = 0.35f
+    private var styleAccent = 0xFF9B83FF.toInt()
     private var animator: ValueAnimator? = null
 
     init {
-        background = LiquidGlassDrawable(
-            0xF5F8FCFF.toInt(),
-            32f * density,
-            100,
-            0xFFE0F7FF.toInt(),
-            true
-        )
+        applyGlassStyle(styleAccent, 42, true)
         elevation = 2f * density
         setLayerType(LAYER_TYPE_HARDWARE, null)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun applyGlassStyle(accent: Int, opacity: Int, enabled: Boolean) {
+        styleAccent = accent
+        val a = opacity.coerceIn(15, 85)
+        val light = blend(accent, android.graphics.Color.WHITE, 0.34f)
+        background = if (enabled) {
+            LiquidGlassDrawable(
+                android.graphics.Color.argb(88, android.graphics.Color.red(light), android.graphics.Color.green(light), android.graphics.Color.blue(light)),
+                32f * density,
+                a,
+                accent,
+                false
+            )
+        } else {
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.argb(238, android.graphics.Color.red(light), android.graphics.Color.green(light), android.graphics.Color.blue(light)))
+                cornerRadius = 32f * density
+            }
+        }
+        invalidate()
+    }
+
+    private fun blend(from: Int, to: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        return android.graphics.Color.rgb(
+            (android.graphics.Color.red(from) + (android.graphics.Color.red(to) - android.graphics.Color.red(from)) * t).toInt(),
+            (android.graphics.Color.green(from) + (android.graphics.Color.green(to) - android.graphics.Color.green(from)) * t).toInt(),
+            (android.graphics.Color.blue(from) + (android.graphics.Color.blue(to) - android.graphics.Color.blue(from)) * t).toInt()
+        )
     }
 
     override fun onDraw(canvas: Canvas) {
