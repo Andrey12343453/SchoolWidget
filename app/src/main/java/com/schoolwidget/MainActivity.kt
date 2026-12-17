@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -316,6 +317,23 @@ class MainActivity:Activity() {
   }
   return LiquidGlassDrawable(fill,actualRadius,appGlassOpacity,uiAccent(),winterTheme)
  }
+ private fun navigationGlassDrawable(radius:Float):android.graphics.drawable.Drawable {
+  val accent=uiAccent()
+  val backgroundColor=if(winterTheme) 0xFF0B263B.toInt() else when(appBackground) {
+   1 -> 0xFF102C3A.toInt()
+   2 -> 0xFF241638.toInt()
+   else -> 0xFF17172A.toInt()
+  }
+  fun channel(a:Int,b:Int)=((a*0.72f)+(b*0.28f)).toInt().coerceIn(0,255)
+  val tint=Color.rgb(channel(Color.red(backgroundColor),Color.red(accent)),channel(Color.green(backgroundColor),Color.green(accent)),channel(Color.blue(backgroundColor),Color.blue(accent)))
+  return if(appGlassEnabled) {
+   val alpha=(58+appGlassOpacity*0.58f).toInt().coerceIn(65,108)
+   LiquidGlassDrawable(Color.argb(alpha,Color.red(tint),Color.green(tint),Color.blue(tint)),radius,appGlassOpacity,accent,false)
+  } else GradientDrawable().apply {
+   setColor(Color.argb(236,Color.red(tint),Color.green(tint),Color.blue(tint)))
+   cornerRadius=radius
+  }
+ }
  private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
   orientation=LinearLayout.VERTICAL
   background=glassBackground(0x26FFFFFF,radius)
@@ -352,7 +370,7 @@ class MainActivity:Activity() {
   pageHost=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
   bottomBar=FrameLayout(this).apply {
-   background=LiquidGlassDrawable(0xEAF5FBFF.toInt(),dp(34).toFloat(),94,0xFFB8E5F8.toInt(),true)
+   background=navigationGlassDrawable(dp(34).toFloat())
    elevation=dp(18).toFloat()
    setPadding(dp(5),dp(5),dp(5),dp(5))
    clipChildren=false
@@ -361,10 +379,11 @@ class MainActivity:Activity() {
   buildBottomNavigation()
   val bottomWrap=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
+  bottomWrap.addView(GlassBackdropBlurView(this,pageHost,dp(28).toFloat()),FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
   root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(78)).apply{
-   topMargin=dp(10)
+   topMargin=dp(-18)
    marginStart=dp(-6)
    marginEnd=dp(-6)
   })
@@ -406,7 +425,7 @@ class MainActivity:Activity() {
   showTab(currentTab)
  }
  private fun buildBottomNavigation() {
-  bottomNavBubble=LiquidNavBubbleView(this)
+  bottomNavBubble=LiquidNavBubbleView(this).apply { applyGlassStyle(uiAccent(),appGlassOpacity,appGlassEnabled) }
   bottomBar.addView(bottomNavBubble,FrameLayout.LayoutParams(dp(52),-1,Gravity.TOP or Gravity.LEFT))
 
   bottomNavRow=LinearLayout(this).apply {
