@@ -3,6 +3,7 @@ package com.schoolwidget
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
@@ -10,32 +11,32 @@ import android.os.SystemClock
 import android.view.View
 
 /**
- * Throttled low-resolution snapshot of the content under the floating glass.
- * The capture runs at a low rate so it does not compete with ScrollView
- * gestures or force a full content redraw on every frame.
+ * Subtle backdrop blur restricted to the rounded bottom navigation surface.
+ * Blurring the View itself caused visible rectangular bands at its edges.
  */
 class GlassBackdropBlurView(
     context: android.content.Context,
     private val source: View,
     private val overlapHeightPx: Float
 ) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val blurRadius = 5.5f * density
+    private val cornerRadius = 34f * density
     private val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val destination = RectF()
     private var snapshot: Bitmap? = null
     private var lastCaptureAt = 0L
-    private val refreshIntervalMs = 260L
+    private val refreshIntervalMs = 140L
 
     init {
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         setLayerType(LAYER_TYPE_HARDWARE, null)
+        // Apply blur only to the sampled pixels, never to the overlay View bounds.
         if (Build.VERSION.SDK_INT >= 31) {
-            setRenderEffect(
-                RenderEffect.createBlurEffect(
-                    10f * resources.displayMetrics.density,
-                    10f * resources.displayMetrics.density,
-                    Shader.TileMode.CLAMP
-                )
+            blurPaint.setRenderEffect(
+                RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
             )
         }
     }
@@ -60,27 +61,20 @@ class GlassBackdropBlurView(
         if (width <= 0 || height <= 0 || !source.isLaidOut || !source.isAttachedToWindow) return
 
         val now = SystemClock.uptimeMillis()
-        if (snapshot == null || now - lastCaptureAt >= refreshIntervalMs) {
-            captureSnapshot()
-        }
+        if (snapshot == null || now - lastCaptureAt >= refreshIntervalMs) captureSnapshot()
+
         val bitmap = snapshot
         if (bitmap != null) {
             val visibleHeight = minOf(height.toFloat(), overlapHeightPx).coerceAtLeast(0f)
             if (visibleHeight > 0f) {
-                canvas.save()
-                canvas.clipRect(0f, 0f, width.toFloat(), visibleHeight)
-                canvas.drawBitmap(
-                    bitmap,
-                    null,
-                    android.graphics.RectF(0f, 0f, width.toFloat(), visibleHeight),
-                    blurPaint
-                )
-                canvas.restore()
+                destination.set(0f, 0f, width.toFloat(), visibleHeight)
+                val save = canvas.save()
+                // Rounded clipping eliminates the hard top/bottom blur stripes.
+                canvas.clipRoundRect(destination, cornerRadius, cornerRadius)
+                canvas.drawBitmap(bitmap, null, destination, blurPaint)
+                canvas.restoreToCount(save)
             }
         }
-
-        // Refresh at ~4 fps, not every frame. ScrollView remains free to draw
-        // and respond to touch at the display's normal refresh rate.
         if (isShown) postInvalidateDelayed(refreshIntervalMs)
     }
 
@@ -94,7 +88,7 @@ class GlassBackdropBlurView(
         val overlap = minOf(overlapHeightPx.toInt(), source.height - sourceTop, height).coerceAtLeast(0)
         if (overlap <= 0 || source.width <= 0) return
 
-        val scale = 0.42f
+        val scale = 0.55f
         val targetWidth = (width * scale).toInt().coerceAtLeast(1)
         val targetHeight = (overlap * scale).toInt().coerceAtLeast(1)
         val old = snapshot
