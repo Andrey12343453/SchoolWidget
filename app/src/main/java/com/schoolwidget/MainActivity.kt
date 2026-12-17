@@ -1217,6 +1217,9 @@ class MainActivity:Activity() {
       .remove("widget_video_frame_count")
       .remove("widget_video_duration_ms")
       .putBoolean("instance_configured",targetWidgetId!=null).commit()
+    widgetVideoStatus?.text="Видео не выбрано"
+    widgetVideoClearButton?.visibility=android.view.View.GONE
+    widgetPhotoClearButton?.visibility=android.view.View.VISIBLE
     WidgetDebugLog.log(this,"Фото скопировано: exists=${imageFile.exists()}, bytes=${imageFile.length()}, uriScheme=file")
     ScheduleWidget.updateAll(this)
     WidgetDebugLog.log(this,"Запрошено обновление всех виджетов после выбора фото")
