@@ -121,6 +121,22 @@ object WidgetVideoBackground {
         } >= 2
     }
 
+    fun copy(context: Context, sourceWidgetId: Int?, targetWidgetId: Int?): Int {
+        val appContext = context.applicationContext
+        var copied = 0
+        for (index in 0 until FRAME_COUNT) {
+            val source = frameFile(appContext, sourceWidgetId, index)
+            val target = frameFile(appContext, targetWidgetId, index)
+            if (source.isFile && source.length() > 0L) {
+                source.copyTo(target, overwrite = true)
+                copied++
+            } else {
+                target.delete()
+            }
+        }
+        return copied
+    }
+
     fun clear(context: Context, widgetId: Int?) {
         val appContext = context.applicationContext
         for (index in 0 until FRAME_COUNT) {
