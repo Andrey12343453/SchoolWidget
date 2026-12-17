@@ -24,9 +24,6 @@ import java.util.Locale
 class MainActivity:Activity() {
  private val days=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
  private var selectedDay=1
- // The day whose circle currently owns the glass highlight.
- // It changes only after the moving lens reaches its destination.
- private var dayNavVisualSelectedDay=1
  private lateinit var list:LinearLayout
  private lateinit var dayBar:FrameLayout
  private lateinit var dayNavRow:LinearLayout
@@ -82,7 +79,6 @@ class MainActivity:Activity() {
   collegeMode=studyPrefs.getBoolean("college_mode",false)
   data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
   selectedDay=todayIndex()
-  dayNavVisualSelectedDay=selectedDay
   loadAppAppearance()
   restoreLegacyWidgetGlassOnce()
   updateSystemBars()
@@ -1180,33 +1176,55 @@ class MainActivity:Activity() {
   return container
  }
 
- private fun applyDayNavigationVisualState() {
-  dayNavButtons.forEachIndexed { index,_ ->
-   val active=index+1==dayNavVisualSelectedDay
-   // Keep the destination button unchanged while the lens is travelling.
-   dayNavGlassButtons.getOrNull(index)?.visibility=
-    if(active) android.view.View.INVISIBLE else android.view.View.VISIBLE
+ private fun blendDayTextColor(from:Int,to:Int,amount:Float):Int {
+  val t=amount.coerceIn(0f,1f)
+  fun mix(a:Int,b:Int)= (a+(b-a)*t).toInt()
+  return Color.argb(
+   mix(Color.alpha(from),Color.alpha(to)),
+   mix(Color.red(from),Color.red(to)),
+   mix(Color.green(from),Color.green(to)),
+   mix(Color.blue(from),Color.blue(to))
+  )
+ }
+
+ /**
+  * Blend each day with the glass lens according to its real overlap.
+  * Text gradually darkens only while the moving lens covers that circle;
+  * the circle's own frosted disc fades at the same time.
+  */
+ private fun applyDayNavigationCoverage(bubbleLeft:Float,bubbleScaleX:Float) {
+  val bubble=dayNavBubble ?: return
+  if(dayNavRow.childCount!=days.size || bubble.width<=0) return
+
+  val halfStretch=bubble.width*(bubbleScaleX-1f)*0.5f
+  val lensLeft=bubbleLeft-halfStretch
+  val lensRight=bubbleLeft+bubble.width+halfStretch
+  val lensWidth=(lensRight-lensLeft).coerceAtLeast(1f)
+  val rowOffset=dayNavRow.left.toFloat()
+
+  dayNavButtons.forEachIndexed { index,item ->
+   val circleLeft=rowOffset+item.left
+   val circleRight=rowOffset+item.right
+   val overlap=(minOf(lensRight,circleRight)-maxOf(lensLeft,circleLeft))
+    .coerceAtLeast(0f)
+   val maxOverlap=minOf(lensWidth,item.width.toFloat()).coerceAtLeast(1f)
+   val linear=(overlap/maxOverlap).coerceIn(0f,1f)
+   // Smoothstep avoids a visible threshold as the edge passes over a label.
+   val coverage=linear*linear*(3f-2f*linear)
+
    dayNavDateLabels.getOrNull(index)?.setTextColor(
-    if(active) 0xFF234657.toInt() else 0xFFE0E4EF.toInt()
+    blendDayTextColor(0xFFE0E4EF.toInt(),0xFF234657.toInt(),coverage)
    )
-   dayNavNameLabels.getOrNull(index)?.apply {
-    setTextColor(if(active) 0xFF31586A.toInt() else 0xFF9EA8BD.toInt())
-    setTypeface(null,if(active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-   }
+   dayNavNameLabels.getOrNull(index)?.setTextColor(
+    blendDayTextColor(0xFF9EA8BD.toInt(),0xFF31586A.toInt(),coverage)
+   )
+   // Reveal the moving lens underneath without a sudden switch in visibility.
+   dayNavGlassButtons.getOrNull(index)?.alpha=0.62f*(1f-coverage)
   }
  }
 
  private fun updateDayNavigation(previousDay:Int,selected:Int,animate:Boolean) {
   val shouldAnimate=appAnimations && animate && previousDay!=selected
-  if(!shouldAnimate) {
-   dayNavVisualSelectedDay=selected
-   applyDayNavigationVisualState()
-  } else {
-   // While the lens is travelling, no stationary day should look selected:
-   // every target keeps its normal appearance until the lens lands.
-   dayNavVisualSelectedDay=0
-   applyDayNavigationVisualState()
-  }
 
   dayBar.post {
    if(selected!=selectedDay) return@post
@@ -1233,13 +1251,12 @@ class MainActivity:Activity() {
    val targetX=(item.left+(item.width-bubbleSize)/2f)
     .coerceIn(0f,(dayBar.width-bubbleSize).coerceAtLeast(0).toFloat())
    val animateThisMove=shouldAnimate && kotlin.math.abs(targetX-bubble.translationX)>1f
-   bubble.moveTo(targetX,animateThisMove) {
-    // Ignore stale completions if the user taps another day mid-flight.
-    if(selected==selectedDay) {
-     dayNavVisualSelectedDay=selected
-     applyDayNavigationVisualState()
-    }
-   }
+
+   bubble.moveTo(
+    targetX,
+    animateThisMove,
+    onPositionChanged={left,scale->applyDayNavigationCoverage(left,scale)}
+   )
   }
  }
 
