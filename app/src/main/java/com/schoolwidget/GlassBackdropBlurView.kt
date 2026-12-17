@@ -86,7 +86,9 @@ class GlassBackdropBlurView(
         val overlap = minOf(overlapHeightPx.toInt(), source.height - sourceTop, height).coerceAtLeast(0)
         if (overlap <= 0 || source.width <= 0) return
 
-        val scale = 0.55f
+        // Stronger downsampling creates a visible, soft blur of the page
+        // content passing behind the glass, while retaining 60 FPS refresh.
+        val scale = 0.34f
         val targetWidth = (width * scale).toInt().coerceAtLeast(1)
         val targetHeight = (overlap * scale).toInt().coerceAtLeast(1)
         val old = snapshot
