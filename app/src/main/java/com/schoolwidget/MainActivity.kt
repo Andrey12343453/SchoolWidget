@@ -342,7 +342,7 @@ class MainActivity:Activity() {
   bottomBar=LinearLayout(this).apply {
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER
-   background=LiquidGlassDrawable(0xDDEEF7FC,dp(27).toFloat(),82,0xFFB8D9E8.toInt(),true)
+   background=LiquidGlassDrawable(0xDDEEF7FC.toInt(),dp(27).toFloat(),82,0xFFB8D9E8.toInt(),true)
    elevation=dp(18).toFloat()
    setPadding(dp(6),dp(6),dp(6),dp(6))
    clipChildren=false
@@ -463,12 +463,14 @@ class MainActivity:Activity() {
    nav.addView(label(item.first,10f,if(active)0xFF203F50.toInt() else 0xFF526B7A.toInt(),active).apply{gravity=Gravity.CENTER})
    bottomBar.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(3);marginEnd=dp(3)})
    if(active && appAnimations) {
-    val travel=(bottomBar.width/5f)*(previousTab-index)
-    nav.translationX=travel
-    nav.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
-     .setDuration(460)
-     .setInterpolator(android.view.animation.PathInterpolator(0.18f,0.82f,0.22f,1f))
-     .start()
+    nav.post {
+     val travel=(bottomBar.width/5f)*(previousTab-index)
+     nav.translationX=travel
+     nav.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
+      .setDuration(460)
+      .setInterpolator(android.view.animation.PathInterpolator(0.18f,0.82f,0.22f,1f))
+      .start()
+    }
    } else {
     nav.alpha=if(active)1f else 0.82f
     nav.scaleX=1f;nav.scaleY=1f;nav.translationX=0f;nav.translationY=0f
