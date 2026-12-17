@@ -346,9 +346,9 @@ class MainActivity:Activity() {
   pageHost=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
   bottomBar=FrameLayout(this).apply {
-   background=LiquidGlassDrawable(0xDDEEF7FC.toInt(),dp(27).toFloat(),82,0xFFB8D9E8.toInt(),true)
+   background=LiquidGlassDrawable(0xEAF5FBFF.toInt(),dp(34).toFloat(),94,0xFFB8E5F8.toInt(),true)
    elevation=dp(18).toFloat()
-   setPadding(dp(6),dp(6),dp(6),dp(6))
+   setPadding(dp(5),dp(5),dp(5),dp(5))
    clipChildren=false
    clipToPadding=false
   }
@@ -357,7 +357,11 @@ class MainActivity:Activity() {
   ambientGlowView=AmbientGlowView(this,uiAccent()).apply { setActive(appAnimations) }
   bottomWrap.addView(ambientGlowView,FrameLayout.LayoutParams(-1,-1))
   bottomWrap.addView(bottomBar,FrameLayout.LayoutParams(-1,-1))
-  root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(72)).apply{topMargin=dp(10)})
+  root.addView(bottomWrap,LinearLayout.LayoutParams(-1,dp(86)).apply{
+   topMargin=dp(12)
+   marginStart=dp(-6)
+   marginEnd=dp(-6)
+  })
   if(winterTheme) bottomBar.foreground=WinterSnowCapDrawable(resources.displayMetrics.density,25f)
   val shell=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
   liquidBackdropView=LiquidBackdropView(this,appBackgroundColors(),uiAccent()).apply {
@@ -410,32 +414,15 @@ class MainActivity:Activity() {
   bottomNavIcons.clear()
   bottomNavLabels.clear()
   bottomNavItems.forEachIndexed { index,item ->
-   val iconView=label(item.second,19f,0xFF526B7A.toInt(),true).apply { gravity=Gravity.CENTER }
-   val captionView=label(item.first,10f,0xFF526B7A.toInt()).apply { gravity=Gravity.CENTER }
+   val iconView=label(item.second,22f,0xFF526B7A.toInt(),true).apply { gravity=Gravity.CENTER }
+   val captionView=label(item.first,10.5f,0xFF526B7A.toInt()).apply { gravity=Gravity.CENTER }
    val nav=LinearLayout(this).apply {
     orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
-    setPadding(dp(3),dp(5),dp(3),dp(4))
+    setPadding(dp(2),dp(4),dp(2),dp(4))
     isClickable=true
     isFocusable=true
-    background=android.graphics.drawable.RippleDrawable(
-     android.content.res.ColorStateList.valueOf(0x26FFFFFF),
-     null,
-     null
-    )
-    setOnTouchListener { view,event ->
-     when(event.action) {
-      android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f)
-       .setDuration(105)
-       .setInterpolator(android.view.animation.PathInterpolator(0.3f,0f,0.7f,0.1f))
-       .start()
-      android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f)
-       .setDuration(250)
-       .setInterpolator(android.view.animation.OvershootInterpolator(0.58f))
-       .start()
-     }
-     false
-    }
+    // No per-tab ripple or grey press overlay: the glass lens is the only feedback.
     setOnClickListener { if(currentTab!=index) showTab(index) }
     addView(iconView)
     addView(captionView)
@@ -468,7 +455,7 @@ class MainActivity:Activity() {
    val bubble=bottomNavBubble ?: return@post
    if(bottomNavRow.childCount!=bottomNavItems.size) return@post
    val item=bottomNavRow.getChildAt(selectedTab.coerceIn(0,bottomNavRow.childCount-1))
-   val bubbleWidth=(item.width-dp(8)).coerceAtLeast(dp(42))
+   val bubbleWidth=(item.width-dp(2)).coerceAtLeast(dp(48))
    val params=bubble.layoutParams as FrameLayout.LayoutParams
    if(params.width!=bubbleWidth) {
     params.width=bubbleWidth
