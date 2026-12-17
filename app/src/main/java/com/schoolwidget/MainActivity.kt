@@ -575,7 +575,7 @@ class MainActivity:Activity() {
   page.addView(info,LinearLayout.LayoutParams(-1,dp(22)))
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   actions.addView(glassButton("+ Урок",true).apply{setOnClickListener{if(collegeMode) addCollegePair() else addLesson()}},LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(5)})
-  actions.addView(glassButton("Копировать").apply{setOnClickListener{copyDayDialog()}},LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(5)})
+  actions.addView(glassButton("＋ ДЗ",true).apply{setOnClickListener{startActivity(Intent(this@MainActivity,PlannerActivity::class.java).putExtra("quick_add_task",true))}},LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(5)})
   actions.addView(glassButton("Ещё").apply{setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(0,dp(40),0.72f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
@@ -586,14 +586,14 @@ class MainActivity:Activity() {
   return page
  }
  private fun showScheduleToolsDialog(){
-  val options=arrayOf("Звонки школы · настроить","Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки","📚 Учебный планер · домашка и заметки")
+  val options=arrayOf("Звонки школы · настроить","Шаблоны звонков","Фото: распознать предметы и звонки","Фото: распознать только звонки","Копировать занятия этого дня","📚 Учебный планер · домашка и заметки")
   AlertDialog.Builder(this).setTitle("Инструменты расписания")
    .setItems(options){_,which->when(which){
     0->showSchoolBellSettings()
     1->showBellTemplatesDialog()
     2->chooseOcrImage(OCR_SCHEDULE_REQUEST)
     3->chooseOcrImage(OCR_BELLS_REQUEST)
-    4->startActivity(Intent(this,PlannerActivity::class.java))
+    4->copyDayDialog()\n    5->startActivity(Intent(this,PlannerActivity::class.java))
    }}.setNegativeButton("Закрыть",null).show()
  }
 
