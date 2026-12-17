@@ -36,12 +36,12 @@ class GlassBackdropBlurView(
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setLayerType(LAYER_TYPE_HARDWARE, null)
         if (Build.VERSION.SDK_INT >= 31) {
-            blurPaint.setRenderEffect(
+            setRenderEffect(
                 RenderEffect.createBlurEffect(12f * density, 12f * density, Shader.TileMode.CLAMP)
             )
         }
-        setLayerType(LAYER_TYPE_HARDWARE, null)
     }
 
     override fun onAttachedToWindow() {
