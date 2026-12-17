@@ -123,7 +123,9 @@ class ScheduleWidget : AppWidgetProvider() {
         ) {
             val globalWidgetPrefs = context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE)
             val instanceWidgetPrefs = context.getSharedPreferences("school_widget_instance_$id", Context.MODE_PRIVATE)
-            val widgetPrefs = if(instanceWidgetPrefs.getBoolean("instance_configured",false)) instanceWidgetPrefs else globalWidgetPrefs
+            val hasInstanceSettings = instanceWidgetPrefs.getBoolean("instance_configured",false)
+            val widgetVideoScope: Int? = if(hasInstanceSettings) id else null
+            val widgetPrefs = if(hasInstanceSettings) instanceWidgetPrefs else globalWidgetPrefs
             val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
             val hostCategory = manager.getAppWidgetOptions(id).getInt(
                 AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
@@ -399,9 +401,9 @@ class ScheduleWidget : AppWidgetProvider() {
                 WidgetVideoBackground.FRAME_COUNT
             ).coerceIn(0, WidgetVideoBackground.FRAME_COUNT)
             var addedVideoFrames = 0
-            if (videoEnabled && WidgetVideoBackground.hasFrames(context, id, savedFrameCount)) {
+            if (videoEnabled && WidgetVideoBackground.hasFrames(context, widgetVideoScope, savedFrameCount)) {
                 for (frameIndex in 0 until savedFrameCount) {
-                    val sourceFrame = WidgetVideoBackground.decodeFrame(context, id, frameIndex) ?: continue
+                    val sourceFrame = WidgetVideoBackground.decodeFrame(context, widgetVideoScope, frameIndex) ?: continue
                     val displayFrame = try {
                         WidgetSurface.photo(context, sourceFrame, id, radiusDp, dim)
                     } finally {
