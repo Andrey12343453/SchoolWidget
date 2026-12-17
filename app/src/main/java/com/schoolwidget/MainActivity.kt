@@ -1103,6 +1103,8 @@ class MainActivity:Activity() {
    gravity=Gravity.CENTER
    clipChildren=false
    clipToPadding=false
+   // Keep the day labels above the moving glass lens.
+   elevation=dp(4).toFloat()
   }
 
   dayNavButtons.clear()
