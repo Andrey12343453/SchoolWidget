@@ -251,6 +251,46 @@ class MainActivity:Activity() {
   appBackgroundPhotoStatus?.text="Собственное фото установлено"
  }
  private fun label(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply { text=s;textSize=size*appTextScale;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD) }
+ private fun beginWidgetVideoImport(uri:Uri,targetId:Int?) {
+  val progress=ProgressDialog(this).apply {
+   setTitle("Подготовка видео")
+   setMessage("Извлекаем кадры для виджета…")
+   setCancelable(false)
+  }
+  progress.show()
+  val appContext=applicationContext
+  Thread({
+   try {
+    val duration=WidgetVideoBackground.importVideo(appContext,uri,targetId)
+    val prefs=if(targetId!=null) appContext.getSharedPreferences("school_widget_instance_$targetId",MODE_PRIVATE)
+     else appContext.getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
+    val saved=prefs.edit()
+     .putBoolean("widget_video_enabled",true)
+     .putInt("widget_video_frame_count",WidgetVideoBackground.FRAME_COUNT)
+     .putLong("widget_video_duration_ms",duration)
+     .putBoolean("instance_configured",targetId!=null)
+     .commit()
+    if(!saved) throw IllegalStateException("Не удалось сохранить настройки видео")
+    runOnUiThread {
+     if(!isFinishing) {
+      progress.dismiss()
+      val seconds=String.format(Locale.getDefault(),"%.1f",duration/1000f)
+      widgetVideoStatus?.text="Видео установлено · бесшумный цикл " + seconds + " с"
+      ScheduleWidget.updateAll(this)
+      Toast.makeText(this,"Видео сохранено и установлено на фон виджета",Toast.LENGTH_LONG).show()
+     }
+    }
+   } catch(e:Exception) {
+    WidgetVideoBackground.clear(appContext,targetId)
+    runOnUiThread {
+     if(!isFinishing) {
+      progress.dismiss()
+      Toast.makeText(this,"Не удалось обработать видео: " + (e.localizedMessage ?: "неподдерживаемый формат"),Toast.LENGTH_LONG).show()
+     }
+    }
+   }
+  },"SchoolWidgetVideoImport").start()
+ }
  private fun glassBackground(fill:Int=0x26FFFFFF,radius:Float=20f):android.graphics.drawable.Drawable {
   val cornerFactor=when(appCornerStyle){0->0.72f;2->1.28f;else->1.0f}
   val actualRadius=dp((radius*cornerFactor).toInt()).toFloat()
