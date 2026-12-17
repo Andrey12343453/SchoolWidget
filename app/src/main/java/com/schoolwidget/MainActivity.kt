@@ -441,8 +441,16 @@ class MainActivity:Activity() {
   bottomNavIcons.clear()
   bottomNavLabels.clear()
   bottomNavItems.forEachIndexed { index,item ->
-   val iconView=label(item.second,22f,0xFFE0EAF5.toInt(),true).apply { gravity=Gravity.CENTER }
-   val captionView=label(item.first,10.5f,0xFFDCE6F2.toInt()).apply { gravity=Gravity.CENTER }
+   val iconView=label(item.second,22f,Color.WHITE,true).apply {
+    gravity=Gravity.CENTER
+    setShadowLayer(dp(3).toFloat(),0f,dp(1).toFloat(),0x99000000.toInt())
+   }
+   val captionView=label(item.first,11.5f,Color.WHITE,true).apply {
+    gravity=Gravity.CENTER
+    includeFontPadding=false
+    maxLines=1
+    setShadowLayer(dp(3).toFloat(),0f,dp(1).toFloat(),0xCC000000.toInt())
+   }
    val nav=LinearLayout(this).apply {
     orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
@@ -470,10 +478,16 @@ class MainActivity:Activity() {
   bottomNavButtons.forEachIndexed { index,nav ->
    val active=index==selectedTab
    nav.alpha=1f
-   bottomNavIcons.getOrNull(index)?.setTextColor(if(active)0xFF263B50.toInt() else 0xFFE0EAF5.toInt())
+   bottomNavIcons.getOrNull(index)?.apply {
+    setTextColor(if(active)0xFF173047.toInt() else Color.WHITE)
+    alpha=if(active)1f else 0.98f
+   }
    bottomNavLabels.getOrNull(index)?.apply {
-    setTextColor(if(active)0xFF20364A.toInt() else 0xFFDCE6F2.toInt())
-    setTypeface(null,if(active)android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+    setTextColor(if(active)0xFF173047.toInt() else Color.WHITE)
+    setTypeface(null,android.graphics.Typeface.BOLD)
+    alpha=1f
+    // Keep labels legible over bright photos, animated backgrounds and blur.
+    setShadowLayer(if(active)0f else dp(3).toFloat(),0f,dp(1).toFloat(),if(active)0 else 0xDD000000.toInt())
    }
   }
 
