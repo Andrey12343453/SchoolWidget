@@ -43,6 +43,9 @@ class MainActivity:Activity() {
  private var snowfallView:WinterSnowfallView?=null
  private var ambientGlowView:AmbientGlowView?=null
  private var liquidBackdropView:LiquidBackdropView?=null
+ private var appBackgroundPhotoView:ImageView?=null
+ private var appBackgroundPhotoStatus:TextView?=null
+ private var widgetVideoStatus:TextView?=null
  private var collegeMode=false
  private var collegeWeekOffset=0
  private var currentTab=0
