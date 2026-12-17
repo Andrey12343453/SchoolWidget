@@ -5,9 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import android.os.SystemClock
 import android.view.View
 
@@ -21,7 +18,6 @@ class GlassBackdropBlurView(
     private val overlapHeightPx: Float
 ) : View(context) {
     private val density = resources.displayMetrics.density
-    private val blurRadius = 5.5f * density
     private val cornerRadius = 34f * density
     private val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val destination = RectF()
@@ -35,12 +31,8 @@ class GlassBackdropBlurView(
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         setLayerType(LAYER_TYPE_HARDWARE, null)
-        // Apply blur only to the sampled pixels, never to the overlay View bounds.
-        if (Build.VERSION.SDK_INT >= 31) {
-            blurPaint.setRenderEffect(
-                RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
-            )
-        }
+        // The source is captured at reduced resolution and enlarged with
+        // filtered sampling, producing a subtle blur without platform-only APIs.
     }
 
     override fun onAttachedToWindow() {
