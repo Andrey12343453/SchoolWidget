@@ -132,7 +132,8 @@ class LiquidNavBubbleView(context: Context) : View(context) {
     fun moveTo(
         targetX: Float,
         animated: Boolean,
-        onFinished: (() -> Unit)? = null
+        onFinished: (() -> Unit)? = null,
+        onPositionChanged: ((left: Float, scaleX: Float) -> Unit)? = null
     ) {
         // Read the current position before cancelling so rapid taps continue
         // from the bubble's visible location instead of jumping to an old tab.
@@ -147,6 +148,7 @@ class LiquidNavBubbleView(context: Context) : View(context) {
             scaleY = 1f
             shinePosition = 0.62f
             invalidate()
+            onPositionChanged?.invoke(translationX, scaleX)
             onFinished?.invoke()
             return
         }
@@ -180,6 +182,9 @@ class LiquidNavBubbleView(context: Context) : View(context) {
 
                 shinePosition = if (distance >= 0f) t else 1f - t
                 invalidate()
+                // Let the day labels and their individual glass discs react
+                // to the lens's real position instead of switching at the end.
+                onPositionChanged?.invoke(translationX, scaleX)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationCancel(animation: android.animation.Animator) {
@@ -193,6 +198,7 @@ class LiquidNavBubbleView(context: Context) : View(context) {
                         scaleY = 1f
                         shinePosition = 0.62f
                         invalidate()
+                        onPositionChanged?.invoke(translationX, scaleX)
                         onFinished?.invoke()
                     }
                     if (animator === this@apply) animator = null
