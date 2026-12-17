@@ -1750,6 +1750,40 @@ class MainActivity:Activity() {
    bgGroup.addView(GlassControls.radioButton(this, uiAccent()).apply{text=t;setTextColor(Color.WHITE);buttonTintList=android.content.res.ColorStateList.valueOf(appAccent);id=5000+idx;isChecked=appBackground==idx})
   }
   panel.addView(bgGroup)
+  panel.addView(heading("СВОЁ ФОТО НА ФОНЕ"))
+  val appPhotoFile=getFileStreamPath("app_background_photo.jpg")
+  appBackgroundPhotoStatus=label(
+   if(appPhotoFile.isFile) "Собственное фото установлено" else "Фото не выбрано",
+   11f,0xFFB7C0D3.toInt()
+  )
+  panel.addView(appBackgroundPhotoStatus)
+  val appPhotoButton=glassButton(
+   if(appPhotoFile.isFile) "▧  Изменить фото фона" else "▧  Выбрать фото фона",
+   true
+  ).apply{
+   setOnClickListener {
+    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+     addCategory(Intent.CATEGORY_OPENABLE)
+     type="image/*"
+     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try { startActivityForResult(pick,9403) }
+    catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть выбор фото",Toast.LENGTH_SHORT).show() }
+   }
+  }
+  panel.addView(appPhotoButton,LinearLayout.LayoutParams(-1,dp(46)))
+  val clearAppPhoto=glassButton("Убрать своё фото").apply{
+   visibility=if(appPhotoFile.isFile) android.view.View.VISIBLE else android.view.View.GONE
+   setOnClickListener {
+    appPhotoFile.delete()
+    appBackgroundPhotoView?.setImageDrawable(null)
+    appBackgroundPhotoView?.visibility=android.view.View.GONE
+    appBackgroundPhotoStatus?.text="Фото не выбрано"
+    visibility=android.view.View.GONE
+    Toast.makeText(this@MainActivity,"Фото фона приложения удалено",Toast.LENGTH_SHORT).show()
+   }
+  }
+  panel.addView(clearAppPhoto,LinearLayout.LayoutParams(-1,dp(42)))
   panel.addView(heading("РАЗМЕР ТЕКСТА ПРИЛОЖЕНИЯ"))
   val appTextValue=label("${(appTextScale*100).toInt()}%",13f,Color.WHITE,true)
   val appTextSlider=GlassControls.seekBar(this, uiAccent()).apply{max=30;progress=((appTextScale-0.9f)*100).toInt().coerceIn(0,30);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
