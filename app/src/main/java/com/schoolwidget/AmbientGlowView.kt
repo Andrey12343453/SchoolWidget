@@ -53,7 +53,7 @@ class AmbientGlowView(context: Context, private val glowColor: Int) : View(conte
         val elapsed = (SystemClock.uptimeMillis() - startedAt) / 1000f
         drawOrb(canvas, width * 0.18f, height * 0.58f, elapsed, 0f)
         drawOrb(canvas, width * 0.82f, height * 0.58f, elapsed, 1.7f)
-        postInvalidateOnAnimation()
+        postInvalidateDelayed(42L)
     }
 
     private fun drawOrb(canvas: Canvas, centerX: Float, centerY: Float, time: Float, phase: Float) {
