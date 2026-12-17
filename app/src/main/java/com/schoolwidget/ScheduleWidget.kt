@@ -140,6 +140,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 else -> R.layout.widget_schedule
             }
             val views = RemoteViews(context.packageName, layout)
+            val temporaryVideoBitmaps = mutableListOf<Bitmap>()
             val now = Calendar.getInstance()
             val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1
@@ -385,21 +386,62 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
             val radiusDp = widgetPrefs.getInt("widget_corner_radius",22).coerceIn(0,40)
+            val dim = widgetPrefs.getInt("widget_background_dim", 42).coerceIn(0, 75)
             views.setImageViewBitmap(R.id.widget_surface, WidgetSurface.create(context, widgetPrefs, id, radiusDp, winterStyle))
-            val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
-                WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
-                decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
-            } else null
-            if (backgroundBitmap != null) {
-                val dim = widgetPrefs.getInt("widget_background_dim", 42).coerceIn(0, 75)
-                val roundedPhoto = WidgetSurface.photo(context, backgroundBitmap, id, radiusDp, dim)
-                backgroundBitmap.recycle()
-                views.setImageViewBitmap(R.id.widget_background, roundedPhoto)
-                views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
-                views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
-            } else {
+
+            // A ViewFlipper is one of the RemoteViews-supported widgets. It
+            // animates a small set of decoded video frames locally in the
+            // launcher, without one AppWidgetManager update per frame.
+            views.removeAllViews(R.id.widget_video_flipper)
+            val videoEnabled = widgetPrefs.getBoolean("widget_video_enabled", false)
+            val savedFrameCount = widgetPrefs.getInt(
+                "widget_video_frame_count",
+                WidgetVideoBackground.FRAME_COUNT
+            ).coerceIn(0, WidgetVideoBackground.FRAME_COUNT)
+            var addedVideoFrames = 0
+            if (videoEnabled && WidgetVideoBackground.hasFrames(context, id, savedFrameCount)) {
+                for (frameIndex in 0 until savedFrameCount) {
+                    val sourceFrame = WidgetVideoBackground.decodeFrame(context, id, frameIndex) ?: continue
+                    val displayFrame = try {
+                        WidgetSurface.photo(context, sourceFrame, id, radiusDp, dim)
+                    } finally {
+                        sourceFrame.recycle()
+                    }
+                    val frameViews = RemoteViews(context.packageName, R.layout.widget_video_frame)
+                    frameViews.setImageViewBitmap(R.id.widget_video_frame_image, displayFrame)
+                    views.addView(R.id.widget_video_flipper, frameViews)
+                    temporaryVideoBitmaps.add(displayFrame)
+                    addedVideoFrames++
+                }
+            }
+            val videoApplied = addedVideoFrames >= 2
+            views.setViewVisibility(
+                R.id.widget_video_flipper,
+                if (videoApplied) android.view.View.VISIBLE else android.view.View.GONE
+            )
+
+            if (videoApplied) {
                 views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+                WidgetDebugLog.log(context, "Виджет #$id: подготовлено кадров видео — $addedVideoFrames")
+            } else {
+                if (videoEnabled) {
+                    WidgetDebugLog.log(context, "Виджет #$id: видео не удалось прочитать полностью, используется фото/обычный фон")
+                }
+                val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
+                    WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
+                    decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
+                } else null
+                if (backgroundBitmap != null) {
+                    val roundedPhoto = WidgetSurface.photo(context, backgroundBitmap, id, radiusDp, dim)
+                    backgroundBitmap.recycle()
+                    views.setImageViewBitmap(R.id.widget_background, roundedPhoto)
+                    views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+                } else {
+                    views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
+                    views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+                }
             }
 
             // Apply the user's selected widget theme after choosing the layout.
@@ -480,6 +522,10 @@ class ScheduleWidget : AppWidgetProvider() {
             } catch (e: Exception) {
                 WidgetDebugLog.log(context,"ОШИБКА обновления виджета #$id: ${e.javaClass.simpleName}: ${e.localizedMessage}")
                 showSafeFallback(context, manager, id)
+            } finally {
+                temporaryVideoBitmaps.forEach { bitmap ->
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
             }
         }
 
