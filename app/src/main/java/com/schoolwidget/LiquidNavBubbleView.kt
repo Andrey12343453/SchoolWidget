@@ -42,7 +42,7 @@ class LiquidNavBubbleView(context: Context) : View(context) {
             0xFFB8E5F8.toInt(),
             true
         )
-        elevation = 7f * density
+        elevation = 2f * density
         setLayerType(LAYER_TYPE_HARDWARE, null)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
