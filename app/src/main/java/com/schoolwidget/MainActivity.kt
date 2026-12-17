@@ -473,7 +473,7 @@ class MainActivity:Activity() {
     params.width=bubbleWidth
     bubble.layoutParams=params
    }
-   val targetX=bottomNavRow.x+item.left+(item.width-bubbleWidth)/2f
+   val targetX=item.left+(item.width-bubbleWidth)/2f
    bubble.moveTo(targetX,appAnimations && previousTab!=selectedTab)
   }
  }
