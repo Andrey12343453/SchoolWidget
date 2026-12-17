@@ -63,6 +63,11 @@ class PlannerActivity : Activity() {
         ensureNotificationPermission()
         buildScreen()
         renderTasks()
+        if (intent.getBooleanExtra("quick_add_task", false)) {
+            window.decorView.post {
+                if (!isFinishing) showTaskDialog(null)
+            }
+        }
     }
 
     override fun onDestroy() {
