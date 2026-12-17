@@ -1202,8 +1202,9 @@ class MainActivity:Activity() {
    dayNavVisualSelectedDay=selected
    applyDayNavigationVisualState()
   } else {
-   // Leave the previous circle and all destination labels untouched until
-   // the glass lens physically arrives. This avoids the early dark flash.
+   // While the lens is travelling, no stationary day should look selected:
+   // every target keeps its normal appearance until the lens lands.
+   dayNavVisualSelectedDay=0
    applyDayNavigationVisualState()
   }
 
