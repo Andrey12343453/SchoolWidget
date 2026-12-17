@@ -1453,8 +1453,8 @@ class MainActivity:Activity() {
   val lesson=data[selectedDay]?.getOrNull(index) ?: return
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
   val subject=EditText(this).apply{hint="Название занятия";setSingleLine();setText(lesson.subject)}
-  val useBells=CheckBox(this).apply {
-   text="Автоматически по звонкам школы";setTextColor(Color.WHITE)
+  val useBells=GlassControls.switch(this, uiAccent()).apply {
+   text="Автоматически по звонкам школы";setTextColor(Color.WHITE);textSize=13f
    isChecked=schoolBellPrefs().getBoolean("configured",false) && lesson.start.isNotBlank()
   }
   val start=EditText(this).apply{hint="Начало ЧЧ:ММ";setSingleLine();setText(lesson.start)}
