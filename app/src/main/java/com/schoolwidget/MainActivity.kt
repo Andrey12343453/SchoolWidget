@@ -1361,7 +1361,7 @@ class MainActivity:Activity() {
  }
 
  private fun render(previousDay:Int?=null) {
-  updateDayNavigation()
+  updateDayNavigation(previousDay ?: selectedDay, selectedDay, previousDay != null)
   list.removeAllViews()
   val rawLessons=data[selectedDay]?:mutableListOf()
   val lessons=rawLessons.mapIndexed{index,lesson->index to lesson}.filter{weekMatches(it.second)}
