@@ -362,21 +362,7 @@ class MainActivity:Activity() {
   clipToPadding=false
   if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
- private fun glassButton(textValue:String,accent:Boolean=false)=Button(this).apply {
-  text=textValue;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE)
-  val base=glassBackground(if(accent) uiAccent() else if(winterTheme) 0x554D91A8 else 0x443B4560,17f)
-  background=if(winterTheme) android.graphics.drawable.LayerDrawable(
-   arrayOf(base,WinterSnowCapDrawable(resources.displayMetrics.density,17f))
-  ) else base
-  foreground=android.graphics.drawable.RippleDrawable(
-   android.content.res.ColorStateList.valueOf(0x44FFFFFF),null,null)
-  stateListAnimator=null;elevation=dp(5).toFloat()
-  setPadding(dp(14),dp(8),dp(14),dp(8))
-  setOnTouchListener { view,event ->
-   when(event.action) {
-    android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.975f).scaleY(0.975f).setDuration(90).start()
-    android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
-   }
+ private fun glassButton(textValue:String,accent:Boolean=false)=LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme)
    false
   }
  }
