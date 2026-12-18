@@ -2,154 +2,127 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="dark">
-<title>Liquid Glass Lab</title>
+<title>School Widget · Liquid Glass</title>
+<script src="https://cdn.jsdelivr.net/gh/millkivey/liquid-glass@1/dist/liquid-glass.min.js"></script>
 <style>
-:root{color-scheme:dark;--accent:#a9c8ff}
+:root{color-scheme:dark;--accent:#9b83ff;--glass-accent:var(--accent);--glass-depth:34;--glass-bezel:25;--glass-blur:2;--glass-profile:lip;--glass-drop-zoom:1.16;--glass-drop-grow:.2;--glass-drop-speed:19;--glass-drop-glint:.9;--glass-drop-smear:.9;--glass-shine:.34;--glass-rainbow:.5;--glass-contrast:1.08;--glass-bright:1.08}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;min-height:100%;font-family:Roboto,Arial,sans-serif;background:#121827;color:#f5f7ff}
+html,body{margin:0;min-height:100%;font-family:Roboto,"Arial",sans-serif;background:#101525;color:#f5f6ff}
 body{overflow-x:hidden}
-#root{position:relative;min-height:100vh;padding:28px 20px 36px;overflow:hidden;background:
- radial-gradient(ellipse at 18% 18%,rgba(73,107,173,.58),transparent 40%),
- radial-gradient(ellipse at 86% 32%,rgba(125,77,164,.42),transparent 38%),
- linear-gradient(145deg,#18243a,#111725 58%,#20263a)}
-.ambient{position:absolute;inset:0;pointer-events:none;background:
- radial-gradient(circle at 30% 65%,rgba(83,151,226,.18),transparent 30%),
- radial-gradient(circle at 78% 78%,rgba(191,133,255,.16),transparent 32%)}
-.header,.section,.sample-nav,.glass-switch,.hint{position:relative;z-index:1}
-.header{padding:18px 4px 26px}
-.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#b9c9e8;opacity:.8}
-h1{font-size:28px;line-height:1.12;margin:9px 0 8px;font-weight:750}
-.sub{font-size:14px;line-height:1.45;color:#c3cce0;max-width:330px}
-.section{margin:0 0 18px;padding:17px;border-radius:24px;background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.13);box-shadow:0 12px 35px rgba(0,0,0,.15)}
-.section-title{font-size:15px;font-weight:700;margin-bottom:6px}
-.section-desc{font-size:12px;line-height:1.4;color:#bac6db;margin-bottom:20px}
-.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px}
-.switch-label{font-size:14px;font-weight:600}
-.switch-note{font-size:11px;color:#b5c1d5;margin-top:4px}
-.glass-switch{position:relative;width:76px;height:34px;flex:none;cursor:pointer;touch-action:manipulation;outline:none}
-.rail{position:absolute;inset:2px 0;border-radius:999px;background:#aeb8c6;transition:background .28s ease,filter .28s ease;box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
-.glass-switch[aria-checked=true] .rail{background:#53d77c}
-.glass-switch:focus-visible .rail{outline:2px solid rgba(255,255,255,.7);outline-offset:3px}
-.bubble{position:absolute;left:0;top:0;width:43px;height:40px;border-radius:999px;opacity:0;pointer-events:none;z-index:3;transform:translateX(0) scale(.86);will-change:transform,opacity}
-.bubble[data-glass]{background:rgba(235,246,255,.16)}
-.sample-nav{height:74px;margin-top:10px;padding:8px;display:flex;align-items:center;justify-content:space-around;border-radius:28px;background:rgba(230,239,255,.09);border:1px solid rgba(255,255,255,.17)}
-.nav-item{position:relative;z-index:1;flex:1;text-align:center;font-size:11px;color:#e5eaf6;padding:10px 0}
-.nav-item span{display:block;font-size:19px;margin-bottom:4px}
-.nav-lens{position:absolute;left:0;top:0;width:31%;height:58px;border-radius:22px;opacity:1}
-.hint{font-size:11px;line-height:1.5;color:#aebbd2;padding:8px 4px 0}
-.status{margin-top:10px;font-size:11px;color:#a8e7bf;min-height:16px}
-#root>.glass-switch,#root>.sample-nav{z-index:2}
+#wallpaper{position:fixed;inset:0;z-index:-2;background:radial-gradient(ellipse at 18% 20%,rgba(90,123,202,.72),transparent 40%),radial-gradient(ellipse at 85% 36%,rgba(145,84,184,.48),transparent 39%),linear-gradient(145deg,#19253b,#101525 60%,#22233c);overflow:hidden}
+#wallpaper:before,#wallpaper:after{content:"";position:absolute;width:60vw;height:60vw;border-radius:50%;filter:blur(30px);opacity:.28;animation:float 13s ease-in-out infinite alternate;background:radial-gradient(circle,#8fc8ff,transparent 65%)}
+#wallpaper:before{left:-15vw;top:24vh}#wallpaper:after{right:-20vw;top:55vh;background:radial-gradient(circle,#c18bff,transparent 65%);animation-duration:17s}
+@keyframes float{to{transform:translate(18vw,-12vh) scale(1.2)}}
+#root{position:relative;min-height:100vh;padding:24px 18px 34px}
+header{padding:14px 4px 22px}
+.eyebrow{font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:#c6d5f2;opacity:.82}
+h1{font-size:28px;line-height:1.1;margin:8px 0;font-weight:800}
+.subtitle{font-size:13px;line-height:1.45;color:#c5cee0}
+.card{margin:0 0 16px;padding:17px;border-radius:24px;background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 35px rgba(0,0,0,.13)}
+.card h2{font-size:15px;margin:0 0 6px}
+.note{font-size:12px;line-height:1.4;color:#bdc9df;margin:0 0 17px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.small{font-size:12px;color:#c2cce0}
+nav[data-glass=tabs]{display:flex;gap:4px;padding:6px;border-radius:28px;background:rgba(235,241,255,.13);border:1px solid rgba(255,255,255,.2);box-shadow:0 12px 32px rgba(0,0,0,.18)}
+nav[data-glass=tabs] button{flex:1;min-width:0;border:0;background:transparent;color:#e8edfa;border-radius:22px;padding:11px 3px;font-size:12px;font-weight:600}
+nav[data-glass=tabs] button.active{color:#17223a}
+[data-glass=button]{border:0;border-radius:17px;background:var(--accent);color:white;padding:11px 16px;font-weight:700;font-size:13px}
+[data-glass=clear]{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:white;border-radius:50%;width:42px;height:42px;font-size:18px}
+label[data-glass=switch]{display:inline-flex;align-items:center;justify-content:center;width:68px;height:34px}
+label[data-glass=switch] input{width:100%;height:100%;margin:0;accent-color:var(--accent)}
+[data-glass=slider], [data-glass=scrubber]{display:block;width:100%;padding:8px 0}
+input[type=range]{width:100%;accent-color:var(--accent)}
+[data-glass=text]{display:inline-block;margin:4px 0 12px;font-size:20px;font-weight:800;color:#eaf1ff}
+.footer{font-size:11px;line-height:1.5;color:#aebbd2;padding:4px}
+#status{font-size:12px;color:#b9e8ca;min-height:18px;margin-top:12px}
+.theme-row{display:flex;gap:8px;flex-wrap:wrap}
+.theme-dot{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.5)}
+.theme-dot[data-color="#9b83ff"]{background:#9b83ff}.theme-dot[data-color="#53d77c"]{background:#53d77c}.theme-dot[data-color="#55b9ee"]{background:#55b9ee}.theme-dot[data-color="#ff9b72"]{background:#ff9b72}
 </style>
 </head>
 <body>
-<div id="root">
-  <div class="ambient"></div>
-  <header class="header">
-    <div class="eyebrow">School Widget · эксперимент</div>
-    <h1>Liquid Glass</h1>
-    <div class="sub">Тест оригинального WebGL-эффекта на Android. Здесь можно проверить преломление, размытие и стеклянный пузырь.</div>
-  </header>
+<div id="wallpaper"></div>
+<main id="root">
+<header>
+<div class="eyebrow">School Widget · HTML engine</div>
+<h1 data-glass="text">Liquid Glass</h1>
+<div class="subtitle">Тест оригинальной библиотеки millkivey. Все элементы ниже используют data-glass — без имитации пузыря на CSS.</div>
+</header>
 
-  <section class="section">
-    <div class="section-title">Стеклянный переключатель</div>
-    <div class="section-desc">Цветная дорожка остаётся на месте, а стеклянный пузырь выступает за её края и переезжает при нажатии.</div>
-    <div class="switch-row">
-      <div>
-        <div class="switch-label">Жидкое стекло</div>
-        <div class="switch-note" id="switch-state">Выключено</div>
-      </div>
-      <div class="glass-switch" id="glass-switch" role="switch" aria-checked="false" tabindex="0">
-        <div class="rail"></div>
-        
-      </div>
-    </div>
-    <div class="status" id="library-status">Подключаем оригинальную библиотеку…</div>
-  </section>
+<section class="card">
+<h2>Нижняя панель вкладок</h2>
+<p class="note">Выделение — настоящая стеклянная капля библиотеки. Нажми другую вкладку.</p>
+<nav data-glass="tabs" aria-label="Разделы">
+<button type="button" class="active" aria-current="page">Уроки</button>
+<button type="button">Обзор</button>
+<button type="button">Виджет</button>
+<button type="button">Настройки</button>
+</nav>
+</section>
 
-  <section class="section">
-    <div class="section-title">Нижняя панель</div>
-    <div class="section-desc">Пример стеклянного выделения вкладки поверх фона.</div>
-    <div class="sample-nav" id="sample-nav">
-      
-      <div class="nav-item" data-index="0"><span>▦</span>Уроки</div>
-      <div class="nav-item" data-index="1"><span>⌁</span>Обзор</div>
-      <div class="nav-item" data-index="2"><span>◇</span>Виджет</div>
-    </div>
-  </section>
-  <div class="hint">Проверяется только отдельный тестовый экран. Основной интерфейс и нативные элементы приложения пока не заменяются WebView.</div>
-  <div class="bubble" id="switch-bubble"></div>
-  <div class="nav-lens" id="nav-lens"></div>
+<section class="card">
+<h2>Переключатели</h2>
+<p class="note">Родной компонент библиотеки: цветная дорожка и выступающая стеклянная капля.</p>
+<div class="row"><span>Уведомления</span><label data-glass="switch"><input type="checkbox" checked></label></div>
+<div class="row"><span>Зимнее оформление</span><label data-glass="switch"><input type="checkbox"></label></div>
+<div class="row"><span>Анимации</span><label data-glass="switch"><input type="checkbox" checked></label></div>
+</section>
+
+<section class="card">
+<h2>Кнопки и стеклянная панель</h2>
+<p class="note">Обычная кнопка, прозрачное стекло и стеклянная карточка.</p>
+<div class="row">
+<button data-glass="button" id="action">Проверить эффект</button>
+<button data-glass="clear" aria-label="Закрыть" id="clear">×</button>
 </div>
+<div id="status">WebView готов к проверке.</div>
+</section>
 
-<script type="module">
-const statusEl=document.getElementById('library-status');
-const toggle=document.getElementById('glass-switch');
-const bubble=document.getElementById('switch-bubble');
-const stateLabel=document.getElementById('switch-state');
-const nav=document.getElementById('sample-nav');
-const navLens=document.getElementById('nav-lens');
-const root=document.getElementById('root');
-function placeGlassOverlays(){
-  const rootRect=root.getBoundingClientRect();
-  const switchRect=toggle.getBoundingClientRect();
-  bubble.style.left=(switchRect.left-rootRect.left)+'px';
-  bubble.style.top=(switchRect.top-rootRect.top-3)+'px';
-  const navRect=nav.getBoundingClientRect();
-  navLens.style.left=(navRect.left-rootRect.left+8)+'px';
-  navLens.style.top=(navRect.top-rootRect.top+8)+'px';
-  navLens.style.width=(navRect.width/3-5)+'px';
-  navLens.style.height=(navRect.height-16)+'px';
-}
-window.addEventListener('resize',placeGlassOverlays);
-let enabled=false,glassInstance=null,navIndex=0,animating=false;
+<section class="card">
+<h2>Ползунки</h2>
+<p class="note">Стеклянный регулятор и полоса перемотки.</p>
+<div data-glass="slider"><input id="volume" type="range" min="0" max="100" value="65" aria-label="Интенсивность стекла"></div>
+<div class="small" id="volume-label">Интенсивность: 65%</div>
+<div style="height:12px"></div>
+<div data-glass="scrubber"><input id="scrubber" type="range" min="0" max="100" value="32" aria-label="Перемотка"></div>
+</section>
 
-function config(el,options){el.dataset.config=JSON.stringify(options)}
-config(bubble,{blurAmount:.32,refraction:.88,chromAberration:.055,edgeHighlight:.18,specular:.28,fresnel:1.0,cornerRadius:24,zRadius:17,opacity:.98,tintStrength:.12,brightness:.08,shadowOpacity:.26,shadowSpread:7,shadowOffsetY:2});
-config(navLens,{blurAmount:.28,refraction:.82,chromAberration:.04,edgeHighlight:.12,specular:.2,fresnel:1,cornerRadius:22,zRadius:16,opacity:.9,tintStrength:.1,shadowOpacity:.18});
-
-function moveBubble(target){
-  if(animating)return;
-  animating=true;
-  const from=enabled?0:1;
-  const to=target?1:0;
-  bubble.style.opacity='1';
-  bubble.animate([
-    {transform:`translateX(${from*31}px) scale(.86)`,opacity:0},
-    {transform:`translateX(${from*31}px) scale(1.04)`,opacity:1,offset:.12},
-    {transform:`translateX(${to*31}px) scale(1.04)`,opacity:1,offset:.78},
-    {transform:`translateX(${to*31}px) scale(.9)`,opacity:0}
-  ],{duration:560,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'}).onfinish=()=>{
-    bubble.style.opacity='0';
-    bubble.style.transform=`translateX(${to*31}px) scale(.9)`;
-    animating=false;
-  };
-  enabled=target;
-  toggle.setAttribute('aria-checked',String(enabled));
-  stateLabel.textContent=enabled?'Включено':'Выключено';
-  toggle.querySelector('.rail').style.background=enabled?'#53d77c':'#aeb8c6';
-}
-function toggleSwitch(){moveBubble(!enabled)}
-toggle.addEventListener('click',toggleSwitch);
-toggle.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleSwitch()}});
-nav.querySelectorAll('.nav-item').forEach(item=>item.addEventListener('click',()=>{
-  navIndex=Number(item.dataset.index);
-  const target=item.getBoundingClientRect(),parent=nav.getBoundingClientRect();
-  navLens.style.width=target.width+'px';
-  navLens.style.transform=`translateX(${target.left-parent.left-8}px)`;
-}));
-
-try{
-  const {LiquidGlass}=await import('https://cdn.jsdelivr.net/npm/@ybouane/liquidglass@1.0.3/dist/index.js');
-  placeGlassOverlays();
-  glassInstance=await LiquidGlass.init({root,glassElements:[bubble,navLens],defaults:{blurAmount:.25,refraction:.82,edgeHighlight:.12}});
-  statusEl.textContent='Оригинальная LiquidGlass подключена · WebGL активен';
-}catch(error){
-  console.error(error);
-  statusEl.textContent='Библиотека не загрузилась. Проверьте подключение к интернету и WebGL.';
-}
-window.addEventListener('pagehide',()=>glassInstance?.destroy(),{once:true});
+<section class="card">
+<h2>Цвет оформления</h2>
+<p class="note">Акцент капель и переключателей меняется вместе с выбранным цветом.</p>
+<div class="theme-row">
+<button class="theme-dot" data-color="#9b83ff" aria-label="Фиолетовый"></button>
+<button class="theme-dot" data-color="#53d77c" aria-label="Зелёный"></button>
+<button class="theme-dot" data-color="#55b9ee" aria-label="Голубой"></button>
+<button class="theme-dot" data-color="#ff9b72" aria-label="Персиковый"></button>
+</div>
+</section>
+<div class="footer">Это отдельный HTML-тестовый экран. Следующий этап — перенос реальных экранов и привязка элементов к данным приложения.</div>
+</main>
+<script>
+(function(){
+  const status=document.getElementById('status');
+  if(window.LiquidGlass){
+    LiquidGlass.config.sound=0.6;
+    status.textContent='Liquid Glass загружена · WebGL / SVG активны';
+  }else{
+    status.textContent='Не удалось загрузить библиотеку. Проверь интернет-соединение.';
+  }
+  document.getElementById('action').addEventListener('click',()=>status.textContent='Стеклянная кнопка сработала.');
+  document.getElementById('clear').addEventListener('click',()=>status.textContent='Прозрачная кнопка нажата.');
+  const volume=document.getElementById('volume');
+  volume.addEventListener('input',()=>document.getElementById('volume-label').textContent='Интенсивность: '+volume.value+'%');
+  document.querySelectorAll('.theme-dot').forEach(button=>button.addEventListener('click',()=>{
+    document.documentElement.style.setProperty('--accent',button.dataset.color);
+    document.documentElement.style.setProperty('--glass-accent',button.dataset.color);
+  }));
+  document.querySelectorAll('nav[data-glass=tabs] button').forEach(button=>button.addEventListener('click',()=>{
+    document.querySelectorAll('nav[data-glass=tabs] button').forEach(item=>{item.classList.remove('active');item.removeAttribute('aria-current')});
+    button.classList.add('active');button.setAttribute('aria-current','page');
+  }));
+})();
 </script>
 </body>
 </html>
