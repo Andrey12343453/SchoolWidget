@@ -1789,7 +1789,7 @@ class MainActivity:Activity() {
     override fun onStopTrackingTouch(seekBar:SeekBar?){}
    })
   }
-  panel.addView(widgetOpacityValue);panel.addView(widgetOpacity,LinearLayout.LayoutParams(-1,dp(34)))
+  panel.addView(widgetOpacityValue);panel.addView(widgetOpacity,LinearLayout.LayoutParams(-1,dp(56)))
   val widgetRadiusValue=label("Скругление углов: $radiusPreview dp",11f,0xFFB8B8C8.toInt())
   val widgetRadius=GlassControls.seekBar(this, uiAccent()).apply{
    max=40;progress=radiusPreview
@@ -1799,7 +1799,7 @@ class MainActivity:Activity() {
     override fun onStopTrackingTouch(seekBar:SeekBar?){}
    })
   }
-  panel.addView(widgetRadiusValue);panel.addView(widgetRadius,LinearLayout.LayoutParams(-1,dp(34)))
+  panel.addView(widgetRadiusValue);panel.addView(widgetRadius,LinearLayout.LayoutParams(-1,dp(56)))
   val glassRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(8),dp(8));rounded(this,0xFF1D1D28.toInt(),14f)}
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
   val glass=GlassControls.switch(this, uiAccent()).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
@@ -1814,7 +1814,7 @@ class MainActivity:Activity() {
   panel.addView(photoButton,LinearLayout.LayoutParams(-1,dp(46)))
   val photoOpacity=GlassControls.seekBar(this, uiAccent()).apply{max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)}
   panel.addView(label("Затемнение фото — чтобы расписание оставалось читаемым",11f,0xFFB8B8C8.toInt()))
-  panel.addView(photoOpacity,LinearLayout.LayoutParams(-1,dp(38)))
+  panel.addView(photoOpacity,LinearLayout.LayoutParams(-1,dp(56)))
   val clearPhoto=glassButton("Убрать фото").apply{setOnClickListener{
    val imageName=targetId?.let{"widget_background_image_$it"} ?: "widget_background_image"
    getFileStreamPath(imageName).delete()
@@ -1968,7 +1968,7 @@ class MainActivity:Activity() {
    override fun onStartTrackingTouch(seekBar:SeekBar?){}
    override fun onStopTrackingTouch(seekBar:SeekBar?){}
   })}
-  panel.addView(glassValue);panel.addView(glassSlider)
+  panel.addView(glassValue);panel.addView(glassSlider,LinearLayout.LayoutParams(-1,dp(56)))
   panel.addView(heading("ФОН ПРИЛОЖЕНИЯ"))
   val bgGroup=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
   arrayOf("Ночной космос","Холодный океан","Фиолетовый сумрак").forEachIndexed{idx,t->
@@ -2018,7 +2018,7 @@ class MainActivity:Activity() {
    override fun onStartTrackingTouch(seekBar:SeekBar?){}
    override fun onStopTrackingTouch(seekBar:SeekBar?){}
   })}
-  panel.addView(appTextValue);panel.addView(appTextSlider)
+  panel.addView(appTextValue);panel.addView(appTextSlider,LinearLayout.LayoutParams(-1,dp(56)))
   panel.addView(heading("АНИМАЦИИ"))
   val animationsSwitch=GlassControls.switch(this, uiAccent()).apply{text="Плавные переходы и эффекты";setTextColor(Color.WHITE);isChecked=appAnimations}
   panel.addView(animationsSwitch)

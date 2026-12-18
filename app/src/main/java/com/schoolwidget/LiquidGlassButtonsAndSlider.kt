@@ -71,13 +71,13 @@ class LiquidGlassButton(context: Context, initialText: String, private val accen
               :root { --glass-accent:$accentHex; --glass-tint:$base; --glass-tone:light; --glass-blur:1; }
               * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
               html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
-              body { display:flex;align-items:stretch;justify-content:stretch;padding:4px; }
+              body { display:flex;align-items:stretch;justify-content:stretch;padding:6px;overflow:visible; }
               button[data-glass=button] {
                 position:relative;display:flex;align-items:center;justify-content:center;
                 width:100%;height:100%;min-height:28px;padding:7px 13px;
                 border:1px solid rgba(255,255,255,.24);border-radius:17px;
                 background:$base;color:#FFFFFF;font:600 14px Roboto,Arial,sans-serif;
-                white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;
+                white-space:nowrap;overflow:visible;text-overflow:clip;outline:none;isolation:isolate;
                 box-shadow:0 5px 16px rgba(0,0,0,.13);
               }
               button[data-glass=button].accent { background:color-mix(in srgb,var(--glass-accent) 34%,transparent); }
@@ -86,17 +86,19 @@ class LiquidGlassButton(context: Context, initialText: String, private val accen
                 border-radius:0 0 70% 70%;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));
                 pointer-events:none;
               }
+              #buttonLabel { display:block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;position:relative;z-index:1; }
             </style>
             <script src="liquid-glass.min.js"></script>
             </head><body>
-              <button id="glassButton" type="button" data-glass="button"></button>
+              <button id="glassButton" type="button" data-glass="button"><span id="buttonLabel"></span></button>
               <script>
                 LiquidGlass.config.sound=0.6;
                 const button=document.getElementById('glassButton');
+                const buttonLabel=document.getElementById('buttonLabel');
                 button.addEventListener('click',()=>{if(window.SchoolWidgetButton)SchoolWidgetButton.onClick();});
                 window.setButtonStyle=(text,size,color,accent,active,upper,winter)=>{
-                  button.textContent=upper?text.toUpperCase():text;
-                  button.style.fontSize=size+'px';button.style.color=color;
+                  buttonLabel.textContent=upper?text.toUpperCase():text;
+                  buttonLabel.style.fontSize=size+'px';buttonLabel.style.color=color;
                   button.style.setProperty('--glass-accent',accent);
                   button.classList.toggle('accent',!!active);button.classList.toggle('winter',!!winter);
                 };
@@ -153,7 +155,7 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
         }
         loadDataWithBaseURL("file:///android_asset/", html(), "text/html", "UTF-8", null)
         contentDescription = "Ползунок"
-        minimumHeight = (34 * density).toInt()
+        minimumHeight = (56 * density).toInt()
     }
 
     fun setOnSeekBarChangeListener(listener: SeekBar.OnSeekBarChangeListener?) { changeListener = listener }
@@ -172,8 +174,8 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
               :root { --glass-accent:$color; --glass-track:rgba(140,155,180,.34); --glass-tone:light; }
               * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
               html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
-              body { display:flex;align-items:center;padding:3px 4px; }
-              [data-glass=slider] { position:relative;display:block;width:100%;height:28px;margin:0; }
+              body { display:flex;align-items:center;justify-content:stretch;padding:6px 8px;overflow:visible; }
+              #glassSlider { position:relative;display:block;width:100%;height:44px!important;flex:0 0 44px;overflow:visible!important;margin:0; }
             </style>
             <script src="liquid-glass.min.js"></script>
             </head><body>
