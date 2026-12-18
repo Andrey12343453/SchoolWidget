@@ -19,6 +19,11 @@ import android.provider.Settings
 import androidx.exifinterface.media.ExifInterface
 import android.view.Gravity
 import android.widget.*
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
+import android.annotation.SuppressLint
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -72,6 +77,8 @@ class MainActivity:Activity() {
  private lateinit var bottomBar:FrameLayout
  private lateinit var bottomNavRow:LinearLayout
  private var bottomNavBubble:LiquidNavBubbleView?=null
+ private var bottomGlassWebView:WebView?=null
+ private var bottomGlassReady=false
  private val bottomNavButtons=mutableListOf<LinearLayout>()
  private val bottomNavIcons=mutableListOf<TextView>()
  private val bottomNavLabels=mutableListOf<TextView>()
@@ -426,85 +433,55 @@ class MainActivity:Activity() {
   shell.requestApplyInsets()
   showTab(currentTab)
  }
+ @SuppressLint("SetJavaScriptEnabled")
  private fun buildBottomNavigation() {
-  bottomNavBubble=LiquidNavBubbleView(this).apply { applyGlassStyle(uiAccent(),appGlassOpacity,appGlassEnabled) }
-  bottomBar.addView(bottomNavBubble,FrameLayout.LayoutParams(dp(52),-1,Gravity.TOP or Gravity.LEFT))
+  bottomBar.removeAllViews()
+  bottomBar.background=null
+  bottomBar.setPadding(0,0,0,0)
+  val browser=WebView(this).apply {
+   setBackgroundColor(Color.TRANSPARENT)
+   setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
+   settings.javaScriptEnabled=true
+   settings.domStorageEnabled=true
+   settings.allowFileAccess=true
+   settings.allowContentAccess=false
+   settings.javaScriptCanOpenWindowsAutomatically=false
+   isVerticalScrollBarEnabled=false
+   isHorizontalScrollBarEnabled=false
+   overScrollMode=android.view.View.OVER_SCROLL_NEVER
+   webViewClient=object:WebViewClient(){
+    override fun onPageFinished(view:WebView?,url:String?){
+     bottomGlassReady=true
+     syncBottomGlassSelection(currentTab,false)
+    }
+   }
+   webChromeClient=WebChromeClient()
+   addJavascriptInterface(BottomGlassBridge(),"SchoolWidgetNav")
+  }
+  bottomGlassWebView=browser
+  bottomBar.addView(browser,FrameLayout.LayoutParams(-1,-1))
+  browser.loadUrl("file:///android_asset/bottom_navigation.html")
+ }
 
-  bottomNavRow=LinearLayout(this).apply {
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER
-   clipChildren=false
-   clipToPadding=false
-   elevation=dp(5).toFloat()
+ private inner class BottomGlassBridge {
+  @JavascriptInterface
+  fun selectTab(index:Int) {
+   runOnUiThread {
+    val safe=index.coerceIn(0,bottomNavItems.lastIndex)
+    if(currentTab!=safe) showTab(safe)
+   }
   }
-  bottomNavButtons.clear()
-  bottomNavIcons.clear()
-  bottomNavLabels.clear()
-  bottomNavItems.forEachIndexed { index,item ->
-   val iconView=label(item.second,22f,Color.WHITE,true).apply {
-    gravity=Gravity.CENTER
-    setShadowLayer(dp(3).toFloat(),0f,dp(1).toFloat(),0x99000000.toInt())
-   }
-   val captionView=label(item.first,11.5f,Color.WHITE,true).apply {
-    gravity=Gravity.CENTER
-    includeFontPadding=false
-    maxLines=1
-    setShadowLayer(dp(3).toFloat(),0f,dp(1).toFloat(),0xCC000000.toInt())
-   }
-   val nav=LinearLayout(this).apply {
-    orientation=LinearLayout.VERTICAL
-    gravity=Gravity.CENTER
-    setPadding(dp(2),dp(4),dp(2),dp(4))
-    isClickable=true
-    isFocusable=true
-    // No per-tab ripple or grey press overlay: the glass lens is the only feedback.
-    setOnClickListener { if(currentTab!=index) showTab(index) }
-    addView(iconView)
-    addView(captionView)
-   }
-   bottomNavButtons.add(nav)
-   bottomNavIcons.add(iconView)
-   bottomNavLabels.add(captionView)
-   bottomNavRow.addView(nav,LinearLayout.LayoutParams(0,-1,1f).apply {
-    marginStart=dp(3)
-    marginEnd=dp(3)
-   })
-  }
-  bottomBar.addView(bottomNavRow,FrameLayout.LayoutParams(-1,-1))
-  bottomBar.post { updateBottomNavigation(currentTab,currentTab) }
+ }
+
+ private fun syncBottomGlassSelection(index:Int,animate:Boolean) {
+  val browser=bottomGlassWebView ?: return
+  if(!bottomGlassReady) return
+  val animationValue=if(animate) "true" else "false"
+  browser.evaluateJavascript("window.setSelectedTab && window.setSelectedTab($index,$animationValue);",null)
  }
 
  private fun updateBottomNavigation(previousTab:Int,selectedTab:Int) {
-  bottomNavButtons.forEachIndexed { index,nav ->
-   val active=index==selectedTab
-   nav.alpha=1f
-   bottomNavIcons.getOrNull(index)?.apply {
-    setTextColor(if(active)0xFF173047.toInt() else Color.WHITE)
-    alpha=if(active)1f else 0.98f
-   }
-   bottomNavLabels.getOrNull(index)?.apply {
-    setTextColor(if(active)0xFF173047.toInt() else Color.WHITE)
-    setTypeface(null,android.graphics.Typeface.BOLD)
-    alpha=1f
-    // Keep labels legible over bright photos, animated backgrounds and blur.
-    setShadowLayer(if(active)0f else dp(3).toFloat(),0f,dp(1).toFloat(),if(active)0 else 0xDD000000.toInt())
-   }
-  }
-
-  bottomBar.post {
-   if(selectedTab!=currentTab) return@post
-   val bubble=bottomNavBubble ?: return@post
-   if(bottomNavRow.childCount!=bottomNavItems.size) return@post
-   val item=bottomNavRow.getChildAt(selectedTab.coerceIn(0,bottomNavRow.childCount-1))
-   val bubbleWidth=(item.width-dp(2)).coerceAtLeast(dp(48))
-   val params=bubble.layoutParams as FrameLayout.LayoutParams
-   if(params.width!=bubbleWidth) {
-    params.width=bubbleWidth
-    bubble.layoutParams=params
-   }
-   val targetX=item.left+(item.width-bubbleWidth)/2f
-   bubble.moveTo(targetX,appAnimations && previousTab!=selectedTab)
-  }
+  syncBottomGlassSelection(selectedTab,appAnimations && previousTab!=selectedTab)
  }
 
  private fun showTab(tab:Int) {
