@@ -1,0 +1,220 @@
+package com.schoolwidget
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.SeekBar
+import java.util.Locale
+
+@SuppressLint("SetJavaScriptEnabled")
+class LiquidGlassButton(context: Context, initialText: String, private val accentMode: Boolean, private val accentTint: Int, private val winterMode: Boolean) : WebView(context) {
+    private var ready = false
+    private var labelText = initialText
+    private var labelSize = 14f
+    private var labelColor = Color.WHITE
+
+    var text: CharSequence
+        get() = labelText
+        set(value) { labelText = value.toString(); updateHtml() }
+    var textSize: Float
+        get() = labelSize
+        set(value) { labelSize = value; updateHtml() }
+    var isAllCaps: Boolean = false
+        set(value) { field = value; updateHtml() }
+
+    init {
+        setBackgroundColor(Color.TRANSPARENT)
+        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.allowFileAccess = true
+        settings.allowContentAccess = false
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        isFocusable = true
+        addJavascriptInterface(Bridge(), "SchoolWidgetButton")
+        webChromeClient = WebChromeClient()
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) { ready = true; updateHtml() }
+        }
+        loadDataWithBaseURL("file:///android_asset/", html(), "text/html", "UTF-8", null)
+        contentDescription = initialText
+    }
+
+    fun setTextColor(color: Int) { labelColor = color; updateHtml() }
+
+    private fun updateHtml() {
+        if (!ready) return
+        val safeText = labelText.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
+        val color = String.format(Locale.US, "#%06X", 0xFFFFFF and labelColor)
+        val accentHex = String.format(Locale.US, "#%06X", 0xFFFFFF and accentTint)
+        evaluateJavascript("window.setButtonStyle('$safeText',$labelSize,'$color','$accentHex',$accentMode,$isAllCaps,$winterMode)", null)
+    }
+
+    private fun html(): String {
+        val accentHex = String.format(Locale.US, "#%06X", 0xFFFFFF and accentTint)
+        val base = if (accentMode) "rgba(155,131,255,.30)" else "rgba(70,86,112,.24)"
+        return """
+            <!doctype html><html lang="ru"><head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+            <style>
+              :root { --glass-accent:$accentHex; --glass-tint:$base; --glass-tone:light; --glass-blur:1; }
+              * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+              html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
+              body { display:flex;align-items:stretch;justify-content:stretch;padding:4px; }
+              button[data-glass=button] {
+                position:relative;display:flex;align-items:center;justify-content:center;
+                width:100%;height:100%;min-height:28px;padding:7px 13px;
+                border:1px solid rgba(255,255,255,.24);border-radius:17px;
+                background:$base;color:#FFFFFF;font:600 14px Roboto,Arial,sans-serif;
+                white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;
+                box-shadow:0 5px 16px rgba(0,0,0,.13);
+              }
+              button[data-glass=button].accent { background:rgba(155,131,255,.34); }
+              button[data-glass=button].winter:before {
+                content:"";position:absolute;left:8px;right:8px;top:0;height:5px;
+                border-radius:0 0 70% 70%;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));
+                pointer-events:none;
+              }
+            </style>
+            <script src="liquid-glass.min.js"></script>
+            </head><body>
+              <button id="glassButton" type="button" data-glass="button"></button>
+              <script>
+                LiquidGlass.config.sound=0.6;
+                const button=document.getElementById('glassButton');
+                button.addEventListener('click',()=>{if(window.SchoolWidgetButton)SchoolWidgetButton.onClick();});
+                window.setButtonStyle=(text,size,color,accent,active,upper,winter)=>{
+                  button.textContent=upper?text.toUpperCase():text;
+                  button.style.fontSize=size+'px';button.style.color=color;
+                  button.style.setProperty('--glass-accent',accent);
+                  button.classList.toggle('accent',!!active);button.classList.toggle('winter',!!winter);
+                };
+              </script>
+            </body></html>
+        """.trimIndent()
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface fun onClick() { post { performClick() } }
+    }
+
+    override fun onDetachedFromWindow() {
+        ready = false
+        stopLoading()
+        loadUrl("about:blank")
+        removeJavascriptInterface("SchoolWidgetButton")
+        destroy()
+        super.onDetachedFromWindow()
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebView(context) {
+    private var ready = false
+    private var currentMax = 100
+    private var currentProgress = 0
+    private var changeListener: SeekBar.OnSeekBarChangeListener? = null
+    private val density = resources.displayMetrics.density
+
+    var max: Int
+        get() = currentMax
+        set(value) { currentMax = value.coerceAtLeast(1); syncRange() }
+    var progress: Int
+        get() = currentProgress
+        set(value) { currentProgress = value.coerceIn(0, currentMax); syncRange() }
+
+    init {
+        setBackgroundColor(Color.TRANSPARENT)
+        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.allowFileAccess = true
+        settings.allowContentAccess = false
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        isFocusable = true
+        addJavascriptInterface(Bridge(), "SchoolWidgetSlider")
+        webChromeClient = WebChromeClient()
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) { ready = true; syncRange() }
+        }
+        loadDataWithBaseURL("file:///android_asset/", html(), "text/html", "UTF-8", null)
+        contentDescription = "Ползунок"
+        minimumHeight = (34 * density).toInt()
+    }
+
+    fun setOnSeekBarChangeListener(listener: SeekBar.OnSeekBarChangeListener?) { changeListener = listener }
+
+    private fun syncRange() {
+        if (ready) evaluateJavascript("window.setRangeValue($currentMax,$currentProgress)", null)
+    }
+
+    private fun html(): String {
+        val color = String.format(Locale.US, "#%06X", 0xFFFFFF and accentColor)
+        return """
+            <!doctype html><html lang="ru"><head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+            <style>
+              :root { --glass-accent:$color; --glass-track:rgba(140,155,180,.34); --glass-tone:light; }
+              * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+              html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
+              body { display:flex;align-items:center;padding:3px 4px; }
+              [data-glass=slider] { position:relative;display:block;width:100%;height:28px;margin:0; }
+            </style>
+            <script src="liquid-glass.min.js"></script>
+            </head><body>
+              <div id="glassSlider" data-glass="slider"><input id="range" type="range" min="0" max="100" step="1" value="0" aria-label="Значение"></div>
+              <script>
+                LiquidGlass.config.sound=0.6;
+                const input=document.getElementById('range');let nativeUpdate=false;
+                input.addEventListener('input',()=>{if(!nativeUpdate&&window.SchoolWidgetSlider)SchoolWidgetSlider.onProgressChanged(Number(input.value));});
+                input.addEventListener('pointerdown',()=>{if(window.SchoolWidgetSlider)SchoolWidgetSlider.onStartTracking();});
+                window.addEventListener('pointerup',()=>{if(window.SchoolWidgetSlider)SchoolWidgetSlider.onStopTracking();});
+                window.addEventListener('pointercancel',()=>{if(window.SchoolWidgetSlider)SchoolWidgetSlider.onStopTracking();});
+                window.setRangeValue=(max,value)=>{
+                  nativeUpdate=true;input.max=String(max);input.value=String(value);
+                  input.dispatchEvent(new Event('input',{bubbles:true}));nativeUpdate=false;
+                };
+              </script>
+            </body></html>
+        """.trimIndent()
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface fun onProgressChanged(value: Int) {
+            post {
+                val next=value.coerceIn(0,currentMax)
+                if(next==currentProgress)return@post
+                currentProgress=next
+                changeListener?.onProgressChanged(null,currentProgress,true)
+            }
+        }
+        @JavascriptInterface fun onStartTracking() { post { changeListener?.onStartTrackingTouch(null) } }
+        @JavascriptInterface fun onStopTracking() { post { changeListener?.onStopTrackingTouch(null) } }
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha=if(enabled)1f else .45f
+        val disabledJs=if(enabled)"false" else "true"
+        evaluateJavascript("document.getElementById('range').disabled=$disabledJs",null)
+    }
+
+    override fun onDetachedFromWindow() {
+        ready=false
+        stopLoading()
+        loadUrl("about:blank")
+        removeJavascriptInterface("SchoolWidgetSlider")
+        destroy()
+        super.onDetachedFromWindow()
+    }
+}
