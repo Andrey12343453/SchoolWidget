@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.LinearGradient
+import android.graphics.RadialGradient
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.animation.PathInterpolator
@@ -20,9 +21,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Shared controls. The switch is drawn by GlassSwitch itself instead of
- * Android's OEM Switch widget, so its capsule proportions stay identical
- * on Samsung, Pixel and other Android skins.
+ * Shared controls. The switch is drawn directly instead of using an OEM
+ * Switch drawable, so proportions and the liquid capsule remain consistent.
  */
 object GlassControls {
     fun switch(context: Context, accent: Int): GlassSwitch =
@@ -53,53 +53,43 @@ object GlassControls {
 }
 
 /**
- * Reference-style liquid glass toggle:
- *  - fixed rounded rail;
- *  - wide pearl capsule thumb (~60% of rail width);
- *  - bright green ON / frosted grey OFF;
- *  - subtle upper reflection and a bright glass rim;
- *  - short fluid thumb travel with a small stretch while moving/pressed.
+ * Toggle proportions and visual language are matched to the supplied
+ * reference recording: a ~2.2:1 capsule rail, vivid green active fill,
+ * pearl-white moving capsule and a single fine contour.
  */
 class GlassSwitch(
     context: Context,
     private val accent: Int
 ) : CompoundButton(context) {
     private val density = resources.displayMetrics.density
+
+    // Reference proportions: rail ~68x30dp, thumb ~42x25dp.
     private val railWidth = 68f * density
-    private val railHeight = 20f * density
-    private val thumbWidth = railWidth * 0.60f
-    private val thumbHeight = railHeight * 0.84f
-    private val insetX = 2f * density
-    private val insetY = (railHeight - thumbHeight) / 2f
+    private val railHeight = 30f * density
+    private val thumbWidth = 42f * density
+    private val thumbHeight = 25f * density
+    private val insetX = 2.2f * density
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val railRect = RectF()
     private val thumbRect = RectF()
+
     private var position = 0f
     private var pressAmount = 0f
     private var travelPulse = 0f
+    private var glossPosition = 0.25f
     private var transitionAnimator: ValueAnimator? = null
     private var pressAnimator: ValueAnimator? = null
 
-    private val lime = 0xFF91EA70.toInt()
-    private val activeRail = blend(lime, accent, 0.08f)
-    private val inactiveRail = 0xFFB8C2CE.toInt()
-    // Reuse the same native Liquid Glass material as the bottom navigation.
-    private val inactiveGlass = LiquidGlassDrawable(
-        Color.argb(88, 174, 190, 207), railHeight / 2f, 92, accent, false
-    )
-    private val activeGlass = LiquidGlassDrawable(
-        Color.argb(96, 145, 234, 112), railHeight / 2f, 96, activeRail, false
-    )
-    private val thumbGlass = LiquidGlassDrawable(
-        Color.argb(112, 239, 248, 255), thumbHeight / 2f, 100, accent, false
-    )
+    private val green = blend(0xFF63F13C.toInt(), accent, 0.045f)
+    private val offRail = 0xFF9AA8B8.toInt()
 
     init {
         setButtonDrawable(null as Drawable?)
         buttonTintList = null
         background = null
         foreground = null
-        minHeight = (34f * density).toInt()
+        minHeight = (38f * density).toInt()
         gravity = Gravity.CENTER_VERTICAL
         includeFontPadding = false
         isClickable = true
@@ -109,16 +99,14 @@ class GlassSwitch(
         position = if (isChecked) 1f else 0f
     }
 
-    override fun getCompoundPaddingRight(): Int {
-        return super.getCompoundPaddingRight() + railWidth.toInt() + (12f * density).toInt()
-    }
+    override fun getCompoundPaddingRight(): Int =
+        super.getCompoundPaddingRight() + railWidth.toInt() + (12f * density).toInt()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val minControlHeight = (railHeight + paddingTop + paddingBottom).toInt()
-        val wantedHeight = measuredHeight.coerceAtLeast(minControlHeight)
-        if (wantedHeight != measuredHeight) {
-            setMeasuredDimension(measuredWidth, resolveSize(wantedHeight, heightMeasureSpec))
+        val wanted = (railHeight + paddingTop + paddingBottom).toInt()
+        if (measuredHeight < wanted) {
+            setMeasuredDimension(measuredWidth, resolveSize(wanted, heightMeasureSpec))
         }
     }
 
@@ -131,12 +119,13 @@ class GlassSwitch(
     private fun animatePosition(target: Float) {
         transitionAnimator?.cancel()
         transitionAnimator = ValueAnimator.ofFloat(position, target).apply {
-            duration = 260L
+            duration = 270L
             interpolator = PathInterpolator(0.18f, 0.78f, 0.22f, 1f)
             addUpdateListener {
                 position = it.animatedValue as Float
-                val t = (it.animatedFraction * PI).toFloat()
-                travelPulse = sin(t).coerceAtLeast(0f)
+                val phase = (it.animatedFraction * PI).toFloat()
+                travelPulse = sin(phase).coerceAtLeast(0f)
+                glossPosition = if (target > 0.5f) it.animatedFraction else 1f - it.animatedFraction
                 invalidate()
             }
             start()
@@ -149,7 +138,7 @@ class GlassSwitch(
         if (target != pressAmount) {
             pressAnimator?.cancel()
             pressAnimator = ValueAnimator.ofFloat(pressAmount, target).apply {
-                duration = if (target > 0f) 95L else 155L
+                duration = if (target > 0f) 90L else 180L
                 interpolator = PathInterpolator(0.2f, 0f, 0.2f, 1f)
                 addUpdateListener {
                     pressAmount = it.animatedValue as Float
@@ -161,8 +150,6 @@ class GlassSwitch(
     }
 
     override fun onDraw(canvas: Canvas) {
-        // Draw text/focus state with CompoundButton, but no platform switch
-        // graphic: the glass control below owns the entire toggle rendering.
         super.onDraw(canvas)
 
         val right = (width - paddingRight).toFloat()
@@ -176,115 +163,126 @@ class GlassSwitch(
 
     private fun drawRail(canvas: Canvas) {
         val p = position.coerceIn(0f, 1f)
-        val railColor = blend(inactiveRail, activeRail, p)
-        val topColor = blend(railColor, Color.WHITE, 0.23f)
-        val bottomColor = blend(railColor, Color.BLACK, 0.09f)
+        val base = blend(offRail, green, p)
+        val radius = railHeight / 2f
 
-        // Thin outer shadow separates the glass rail from the card surface.
-        paint.style = Paint.Style.FILL
+        // Soft shadow only; no stacked glass drawables or multiple borders.
         paint.shader = null
-        paint.color = 0x33000A16
+        paint.style = Paint.Style.FILL
+        paint.color = 0x28000A16
         canvas.drawRoundRect(
-            RectF(railRect).apply { offset(0f, 1.1f * density) },
-            railHeight / 2f, railHeight / 2f, paint
+            RectF(railRect).apply { offset(0f, 0.8f * density) },
+            radius, radius, paint
         )
 
+        val top = blend(base, Color.WHITE, 0.17f)
+        val bottom = blend(base, Color.BLACK, 0.12f)
         paint.shader = LinearGradient(
             railRect.left, railRect.top, railRect.left, railRect.bottom,
-            intArrayOf(topColor, railColor, bottomColor),
-            floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(top, base, bottom),
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(railRect, railHeight / 2f, railHeight / 2f, paint)
+        canvas.drawRoundRect(railRect, radius, radius, paint)
         paint.shader = null
 
-        // Layer the same refractive material used by the app's glass tab bar.
-        inactiveGlass.setBounds(
-            railRect.left.toInt(), railRect.top.toInt(),
-            railRect.right.toInt(), railRect.bottom.toInt()
-        )
-        inactiveGlass.alpha = ((1f - p) * 255f).toInt()
-        inactiveGlass.draw(canvas)
-        activeGlass.setBounds(
-            railRect.left.toInt(), railRect.top.toInt(),
-            railRect.right.toInt(), railRect.bottom.toInt()
-        )
-        activeGlass.alpha = (p * 255f).toInt()
-        activeGlass.draw(canvas)
-
-        // Soft highlight across the upper glass edge.
+        // A restrained glass reflection along the top of the rail.
         val upper = RectF(
-            railRect.left + density,
+            railRect.left + 1.5f * density,
             railRect.top + density,
-            railRect.right - density,
-            railRect.centerY() + density * 0.5f
+            railRect.right - 1.5f * density,
+            railRect.centerY() + 1.4f * density
         )
-        paint.color = Color.argb((58 + 28 * p + 18 * pressAmount).toInt(), 255, 255, 255)
-        canvas.drawRoundRect(upper, railHeight / 2f, railHeight / 2f, paint)
+        paint.color = Color.argb((48 + 24 * p + 30 * pressAmount).toInt(), 255, 255, 255)
+        canvas.drawRoundRect(upper, radius, radius, paint)
 
+        // One thin outer line, not the double/triple silver rims from before.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.9f * density
-        paint.color = Color.argb((150 + 45 * p).toInt(), 247, 252, 255)
+        paint.strokeWidth = 0.85f * density
+        paint.color = Color.argb(188, 240, 249, 255)
         canvas.drawRoundRect(
-            RectF(railRect).apply { inset(0.45f * density, 0.45f * density) },
-            railHeight / 2f, railHeight / 2f, paint
+            RectF(railRect).apply { inset(0.4f * density, 0.4f * density) },
+            radius, radius, paint
         )
         paint.style = Paint.Style.FILL
+
+        // Moving highlight remains subtle and travels with the switch change.
+        if (travelPulse > 0.02f) {
+            val x = railRect.left + railRect.width() * glossPosition
+            val band = 10f * density
+            paint.shader = LinearGradient(
+                x - band, 0f, x + band, 0f,
+                intArrayOf(0x00FFFFFF, 0x48FFFFFF, 0x00FFFFFF),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(railRect, radius, radius, paint)
+            paint.shader = null
+        }
     }
 
     private fun drawThumb(canvas: Canvas) {
+        val p = position.coerceIn(0f, 1f)
         val travel = (railWidth - thumbWidth - insetX * 2f).coerceAtLeast(0f)
-        val movingStretch = 1f + 0.045f * travelPulse + 0.035f * pressAmount
-        val w = thumbWidth * movingStretch
+        val stretch = 1f + 0.055f * travelPulse + 0.025f * pressAmount
+        val w = thumbWidth * stretch
         val h = thumbHeight * (1f - 0.025f * pressAmount)
-        val baseLeft = railRect.left + insetX + travel * position
-        val left = (baseLeft - (w - thumbWidth) * 0.5f)
+        val leftAtRest = railRect.left + insetX + travel * p
+        val left = (leftAtRest - (w - thumbWidth) / 2f)
             .coerceIn(railRect.left + insetX, railRect.right - insetX - w)
         val top = railRect.centerY() - h / 2f
         thumbRect.set(left, top, left + w, top + h)
         val radius = h / 2f
 
-        // A single broad pearl capsule glides inside the rail; never a round knob.
-        paint.style = Paint.Style.FILL
+        // During touch, a single coloured glass halo briefly outlines the pill.
+        if (pressAmount > 0.01f || travelPulse > 0.03f) {
+            val halo = RectF(thumbRect).apply { inset(-1.6f * density, -1.2f * density) }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = (1.1f + 0.5f * pressAmount) * density
+            paint.color = Color.argb(
+                (82 + 112 * maxOf(pressAmount, travelPulse)).toInt(),
+                Color.red(green), Color.green(green), Color.blue(green)
+            )
+            canvas.drawRoundRect(halo, halo.height() / 2f, halo.height() / 2f, paint)
+            paint.style = Paint.Style.FILL
+        }
+
+        // Very soft drop shadow under the moving pearl capsule.
         paint.shader = null
-        paint.color = 0x42000A16
+        paint.color = 0x30000A16
         canvas.drawRoundRect(
-            RectF(thumbRect).apply { offset(0f, 1.15f * density) },
+            RectF(thumbRect).apply { offset(0f, 0.75f * density) },
             radius, radius, paint
         )
 
-        val pearlTop = 0xFFFFFFFF.toInt()
-        val pearlMiddle = blend(0xFFF6FAFF.toInt(), activeRail, 0.055f)
-        val pearlBottom = blend(0xFFEAF1F8.toInt(), activeRail, 0.11f)
+        // Smooth pearl surface with a faint cool tint at its lower edge.
+        val pearlTop = 0xFFFFFEFF.toInt()
+        val pearlMiddle = 0xFFF8F6FB.toInt()
+        val pearlBottom = 0xFFE7EAF2.toInt()
         paint.shader = LinearGradient(
             thumbRect.left, thumbRect.top, thumbRect.left, thumbRect.bottom,
             intArrayOf(pearlTop, pearlMiddle, pearlBottom),
-            floatArrayOf(0f, 0.46f, 1f), Shader.TileMode.CLAMP
+            floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(thumbRect, radius, radius, paint)
         paint.shader = null
 
-        // Apply the shared Liquid Glass optics over the pearl capsule.
-        // This adds the bevel, Fresnel edge and specular reflections used
-        // by the lower navigation lens instead of a flat white slider.
-        thumbGlass.setBounds(
-            thumbRect.left.toInt(), thumbRect.top.toInt(),
-            thumbRect.right.toInt(), thumbRect.bottom.toInt()
-        )
-        thumbGlass.alpha = 245
-        thumbGlass.draw(canvas)
-
-        // Glass reflection on top half and the bright refractive rim.
+        // Broad soft reflection: one luminous upper sheen, no extra glass overlay.
         val gloss = RectF(
-            thumbRect.left + density,
-            thumbRect.top + density,
-            thumbRect.right - density,
-            thumbRect.centerY() + density * 0.45f
+            thumbRect.left + 1.2f * density,
+            thumbRect.top + 1f * density,
+            thumbRect.right - 1.2f * density,
+            thumbRect.centerY() + 0.7f * density
         )
-        paint.color = Color.argb((102 + 25 * pressAmount).toInt(), 255, 255, 255)
+        paint.shader = LinearGradient(
+            gloss.left, gloss.top, gloss.left, gloss.bottom,
+            intArrayOf(0xA8FFFFFF.toInt(), 0x48FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.66f, 1f), Shader.TileMode.CLAMP
+        )
         canvas.drawRoundRect(gloss, radius, radius, paint)
+        paint.shader = null
 
+        // Single crisp pearl rim like the white capsule in the reference clip.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.9f * density
+        paint.strokeWidth = 0.85f * density
         paint.color = 0xEFFFFFFF.toInt()
         canvas.drawRoundRect(
             RectF(thumbRect).apply { inset(0.45f * density, 0.45f * density) },
@@ -292,13 +290,13 @@ class GlassSwitch(
         )
         paint.style = Paint.Style.FILL
 
-        // Narrow travelling highlight, only during the state change.
+        // Tiny specular glint which sweeps across the capsule during travel.
         if (travelPulse > 0.02f) {
-            val x = thumbRect.left + thumbRect.width() * (0.18f + 0.64f * position)
-            val band = 4.5f * density
+            val x = thumbRect.left + thumbRect.width() * (0.18f + 0.64f * glossPosition)
+            val band = 5f * density
             paint.shader = LinearGradient(
                 x - band, 0f, x + band, 0f,
-                intArrayOf(0x00FFFFFF, 0x99FFFFFF.toInt(), 0x00FFFFFF),
+                intArrayOf(0x00FFFFFF, 0x72FFFFFF, 0x00FFFFFF),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(thumbRect, radius, radius, paint)
