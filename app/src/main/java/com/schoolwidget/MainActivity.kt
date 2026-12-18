@@ -355,7 +355,8 @@ class MainActivity:Activity() {
    cornerRadius=radius
   }
  }
- private fun glassCard(radius:Float=22f)=LiquidGlassCardLayout(this,radius,uiAccent(),winterTheme).apply {
+ private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
+  orientation=LinearLayout.VERTICAL
   background=glassBackground(0x26FFFFFF,radius)
   elevation=dp(10).toFloat()
   clipToPadding=false
@@ -720,7 +721,7 @@ class MainActivity:Activity() {
   return (p.getOrNull(0)?.toIntOrNull()?:0)*60+(p.getOrNull(1)?.toIntOrNull()?:0)
  }
  private fun buildPlannerShortcutCard():android.view.View {
-  val card=LiquidGlassCardLayout(this,21f,uiAccent(),winterTheme).apply {
+  val card=LinearLayout(this).apply { 
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER_VERTICAL
    setPadding(dp(15),dp(11),dp(13),dp(11))
@@ -846,7 +847,7 @@ class MainActivity:Activity() {
   val stats=glassCard(23f).apply{setPadding(dp(16),dp(15),dp(16),dp(15))}
   val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   fun metric(value:String,caption:String):LinearLayout {
-   val box=LiquidGlassCardLayout(this,16f,uiAccent(),winterTheme).apply{orientation=LinearLayout.VERTICAL;background=glassBackground(0x2EFFFFFF,16f);setPadding(dp(10),dp(12),dp(7),dp(12))}
+   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glassBackground(0x2EFFFFFF,16f);setPadding(dp(10),dp(12),dp(7),dp(12))}
    box.addView(label(value,19f,Color.WHITE,true))
    box.addView(label(caption,10f,0xFFBBC3D5.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(3)})
    return box
@@ -888,7 +889,7 @@ class MainActivity:Activity() {
   val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   val preview=glassCard(25f).apply{setPadding(dp(18),dp(18),dp(18),dp(18))}
   preview.addView(label("ПРЕДПРОСМОТР",10f,0xFFC9BEFF.toInt(),true))
-  val sample=LiquidGlassCardLayout(this,21f,uiAccent(),winterTheme).apply{
+  val sample=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL
    setPadding(dp(17),dp(16),dp(17),dp(16))
    background=glassBackground(if(winterTheme) 0x6647B9D2 else 0x552B2B66,21f)
@@ -1303,7 +1304,7 @@ class MainActivity:Activity() {
   }
   animateEntrance(info,0,220)
   if(lessons.isEmpty()){
-   val empty=LiquidGlassCardLayout(this,20f,uiAccent(),winterTheme).apply{
+   val empty=LinearLayout(this).apply{
     orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
     setPadding(dp(18),dp(28),dp(18),dp(28))
@@ -1319,7 +1320,7 @@ class MainActivity:Activity() {
   lessons.forEachIndexed{idx,pair->
    val originalIndex=pair.first
    val l=pair.second
-   val row=LiquidGlassCardLayout(this,19f,uiAccent(),winterTheme).apply{
+   val row=LinearLayout(this).apply{
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER_VERTICAL
     setPadding(dp(9),dp(if(appCompact)6 else 8),dp(6),dp(if(appCompact)6 else 8))
