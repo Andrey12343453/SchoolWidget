@@ -55,7 +55,7 @@ class LiquidGlassLabActivity : Activity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                    AppLog.log(
+                    AppLog.write(this@LiquidGlassLabActivity,
                         "LiquidGlassLab",
                         "${message.message()} (${message.sourceId()}:${message.lineNumber()})"
                     )
