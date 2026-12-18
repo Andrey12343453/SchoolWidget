@@ -144,7 +144,7 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
         setBackgroundColor(Color.TRANSPARENT)
         setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
         settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
+        settings.domStorageEnabled = false
         settings.allowFileAccess = true
         settings.allowContentAccess = false
         isVerticalScrollBarEnabled = false
