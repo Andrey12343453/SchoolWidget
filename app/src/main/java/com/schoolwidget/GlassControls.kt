@@ -71,15 +71,17 @@ class GlassSwitch(
     private val bubbleRect = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
 
-    private val onColor = 0xFF23443E.toInt()
-    private val offColor = 0xFF314455.toInt()
+    // The track follows the app's selected accent instead of using one fixed
+    // green for every theme. Keep it muted so the raised glass lens stays visible.
+    private val onColor = blend(accent, 0xFF182A35.toInt(), 0.46f)
+    private val offColor = blend(accent, 0xFF26313F.toInt(), 0.82f)
 
     // Pale, cool pearl glass matching the selected bubble in the lower tab bar.
     private val glassBubble = LiquidGlassDrawable(
         Color.argb(190, 137, 153, 180),
         bubbleHeight / 2f,
         100,
-        0xFFCADCF2.toInt(),
+        blend(accent, 0xFFEAF2FF.toInt(), 0.48f),
         false
     )
 
@@ -245,12 +247,15 @@ class GlassSwitch(
             centerY + h / 2f
         )
 
-        val glowAlpha = (bubbleAlpha * 82f).toInt().coerceIn(0, 82)
+        val glowAlpha = (bubbleAlpha * 96f).toInt().coerceIn(0, 96)
         val glowRadius = maxOf(w, h) * 0.92f
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(
             centerX, centerY, glowRadius,
-            intArrayOf(Color.argb(glowAlpha, 220, 236, 255), 0x00DCEBFF),
+            intArrayOf(
+                Color.argb(glowAlpha, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                0x00DCEBFF
+            ),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )
