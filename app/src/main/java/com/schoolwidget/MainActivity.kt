@@ -477,7 +477,7 @@ class MainActivity:Activity() {
   browser.loadUrl("file:///android_asset/bottom_navigation.html")
  }
 
- private inner class BottomGlassBridge {
+ inner class BottomGlassBridge {
   @JavascriptInterface
   fun selectTab(index:Int) {
    runOnUiThread {
