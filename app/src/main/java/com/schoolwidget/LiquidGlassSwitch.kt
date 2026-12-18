@@ -138,7 +138,7 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
                 input.addEventListener('change', () => {
                   if (window.SchoolWidgetSwitch) SchoolWidgetSwitch.onCheckedChanged(input.checked);
                 });
-                window.setSwitchChecked = value => { input.checked = !!value; };
+                window.setSwitchChecked = value => { input.checked = !!value; const control = LiquidGlass.glass.get(input.parentElement); if (control) control.refresh(); };
               </script>
             </body></html>
         """.trimIndent()
