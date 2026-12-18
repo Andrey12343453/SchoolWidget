@@ -30,7 +30,9 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
         get() = labelView.textSize / resources.displayMetrics.scaledDensity
         set(value) { labelView.textSize = value }
 
-    val isChecked: Boolean get() = checked
+    var isChecked: Boolean
+        get() = checked
+        set(value) { setChecked(value) }
 
     init {
         orientation = HORIZONTAL
