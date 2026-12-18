@@ -1,48 +1,32 @@
 package com.schoolwidget
 
-import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.LinearGradient
 import android.graphics.drawable.Drawable
+import android.view.Gravity
 import android.view.animation.PathInterpolator
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.RadioButton
 import android.widget.SeekBar
-import android.widget.Switch
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * Shared liquid-glass controls. The switch uses a wide capsule thumb,
- * a translucent coloured track and animated glass reflections.
+ * Shared controls. The switch is drawn by GlassSwitch itself instead of
+ * Android's OEM Switch widget, so its capsule proportions stay identical
+ * on Samsung, Pixel and other Android skins.
  */
 object GlassControls {
-    fun switch(context: Context, accent: Int): Switch =
-        Switch(context).apply {
-            val density = resources.displayMetrics.density
-            setTrackDrawable(GlassSwitchTrackDrawable(density, accent))
-            setThumbDrawable(GlassSwitchThumbDrawable(density, accent))
-            thumbTintList = null
-            trackTintList = null
-            background = null
-            foreground = null
-            showText = false
-            splitTrack = false
-            switchMinWidth = (78f * density).toInt()
-            thumbTextPadding = 0
-            minimumHeight = (38f * density).toInt()
-            switchPadding = (8f * density).toInt()
-            stateListAnimator = null
-            isHapticFeedbackEnabled = true
-        }
+    fun switch(context: Context, accent: Int): GlassSwitch =
+        GlassSwitch(context, accent)
 
     fun radioButton(context: Context, accent: Int): RadioButton =
         RadioButton(context).apply {
@@ -68,268 +52,222 @@ object GlassControls {
         }
 }
 
-private class GlassSwitchTrackDrawable(
-    private val density: Float,
-    accent: Int
-) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var progress = 0f
-    private var pressed = 0f
-    private var checked = false
+/**
+ * Reference-style liquid glass toggle:
+ *  - fixed rounded rail;
+ *  - wide pearl capsule thumb (~60% of rail width);
+ *  - bright green ON / frosted grey OFF;
+ *  - subtle upper reflection and a bright glass rim;
+ *  - short fluid thumb travel with a small stretch while moving/pressed.
+ */
+class GlassSwitch(
+    context: Context,
+    private val accent: Int
+) : CompoundButton(context) {
+    private val density = resources.displayMetrics.density
+    private val railWidth = 68f * density
+    private val railHeight = 28f * density
+    private val thumbWidth = railWidth * 0.60f
+    private val thumbHeight = railHeight * 0.83f
+    private val insetX = 2.5f * density
+    private val insetY = (railHeight - thumbHeight) / 2f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val railRect = RectF()
+    private val thumbRect = RectF()
+    private var position = 0f
+    private var pressAmount = 0f
+    private var travelPulse = 0f
+    private var transitionAnimator: ValueAnimator? = null
     private var pressAnimator: ValueAnimator? = null
-    private var stateAnimator: ValueAnimator? = null
-    private var shimmerAnimator: ValueAnimator? = null
-    private var shimmer = -1f
-    private val accentTint = blend(0xFF76E65E.toInt(), accent, 0.12f)
 
-    override fun onStateChange(state: IntArray): Boolean {
-        val nextChecked = state.contains(android.R.attr.state_checked)
-        val nextPressed = state.contains(android.R.attr.state_pressed)
-        var changed = false
+    private val lime = 0xFF91EA70.toInt()
+    private val activeRail = blend(lime, accent, 0.10f)
+    private val inactiveRail = 0xFFB8C2CE.toInt()
 
-        if (nextChecked != checked) {
-            checked = nextChecked
-            stateAnimator?.cancel()
-            stateAnimator = ValueAnimator.ofFloat(progress, if (checked) 1f else 0f).apply {
-                duration = 270L
-                interpolator = PathInterpolator(0.18f, 0.82f, 0.22f, 1f)
-                addUpdateListener {
-                    progress = it.animatedValue as Float
-                    invalidateSelf()
-                }
-                start()
-            }
-            shimmerAnimator?.cancel()
-            if (checked) {
-                shimmerAnimator = ValueAnimator.ofFloat(-0.3f, 1.3f).apply {
-                    duration = 520L
-                    addUpdateListener {
-                        shimmer = it.animatedValue as Float
-                        invalidateSelf()
-                    }
-                    start()
-                }
-            } else shimmer = -1f
-            changed = true
-        }
-
-        val targetPress = if (nextPressed) 1f else 0f
-        if (targetPress != pressed) {
-            pressAnimator?.cancel()
-            pressAnimator = ValueAnimator.ofFloat(pressed, targetPress).apply {
-                duration = 150L
-                interpolator = PathInterpolator(0.2f, 0f, 0.2f, 1f)
-                addUpdateListener {
-                    pressed = it.animatedValue as Float
-                    invalidateSelf()
-                }
-                start()
-            }
-            changed = true
-        }
-        return changed
+    init {
+        setButtonDrawable(null as Drawable?)
+        buttonTintList = null
+        background = null
+        foreground = null
+        minHeight = (38f * density).toInt()
+        gravity = Gravity.CENTER_VERTICAL
+        includeFontPadding = false
+        isClickable = true
+        isFocusable = true
+        isHapticFeedbackEnabled = true
+        setPadding(paddingLeft, (4f * density).toInt(), paddingRight, (4f * density).toInt())
+        position = if (isChecked) 1f else 0f
     }
 
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        if (b.isEmpty) return
-        val rect = RectF(b.left + density, b.top + density, b.right - density, b.bottom - density)
-        val radius = rect.height() / 2f
-        val inactive = 0xFFD0D8E2.toInt()
-        val active = accentTint
-        val base = ArgbEvaluator().evaluate(progress, inactive, active) as Int
-        val top = blend(base, Color.WHITE, 0.20f + 0.08f * pressed)
-        val bottom = blend(base, Color.BLACK, 0.10f)
+    override fun getCompoundPaddingRight(): Int {
+        return super.getCompoundPaddingRight() + railWidth.toInt() + (12f * density).toInt()
+    }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val minControlHeight = (railHeight + paddingTop + paddingBottom).toInt()
+        val wantedHeight = measuredHeight.coerceAtLeast(minControlHeight)
+        if (wantedHeight != measuredHeight) {
+            setMeasuredDimension(measuredWidth, resolveSize(wantedHeight, heightMeasureSpec))
+        }
+    }
+
+    override fun setChecked(checked: Boolean) {
+        val old = isChecked
+        super.setChecked(checked)
+        if (old != checked) animatePosition(if (checked) 1f else 0f)
+    }
+
+    private fun animatePosition(target: Float) {
+        transitionAnimator?.cancel()
+        transitionAnimator = ValueAnimator.ofFloat(position, target).apply {
+            duration = 260L
+            interpolator = PathInterpolator(0.18f, 0.78f, 0.22f, 1f)
+            addUpdateListener {
+                position = it.animatedValue as Float
+                val t = (it.animatedFraction * PI).toFloat()
+                travelPulse = sin(t).coerceAtLeast(0f)
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        val target = if (isPressed) 1f else 0f
+        if (target != pressAmount) {
+            pressAnimator?.cancel()
+            pressAnimator = ValueAnimator.ofFloat(pressAmount, target).apply {
+                duration = if (target > 0f) 95L else 155L
+                interpolator = PathInterpolator(0.2f, 0f, 0.2f, 1f)
+                addUpdateListener {
+                    pressAmount = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        // Draw text/focus state with CompoundButton, but no platform switch
+        // graphic: the glass control below owns the entire toggle rendering.
+        super.onDraw(canvas)
+
+        val right = (width - paddingRight).toFloat()
+        val centerY = (height + paddingTop - paddingBottom) * 0.5f
+        val left = right - railWidth
+        railRect.set(left, centerY - railHeight / 2f, right, centerY + railHeight / 2f)
+
+        drawRail(canvas)
+        drawThumb(canvas)
+    }
+
+    private fun drawRail(canvas: Canvas) {
+        val p = position.coerceIn(0f, 1f)
+        val railColor = blend(inactiveRail, activeRail, p)
+        val topColor = blend(railColor, Color.WHITE, 0.23f)
+        val bottomColor = blend(railColor, Color.BLACK, 0.09f)
+
+        // Thin outer shadow separates the glass rail from the card surface.
         paint.style = Paint.Style.FILL
-        paint.alpha = 255
-        paint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(top, base, bottom),
-            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+        paint.shader = null
+        paint.color = 0x33000A16
+        canvas.drawRoundRect(
+            RectF(railRect).apply { offset(0f, 1.1f * density) },
+            railHeight / 2f, railHeight / 2f, paint
         )
-        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        paint.shader = LinearGradient(
+            railRect.left, railRect.top, railRect.left, railRect.bottom,
+            intArrayOf(topColor, railColor, bottomColor),
+            floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(railRect, railHeight / 2f, railHeight / 2f, paint)
         paint.shader = null
 
-        // Translucent upper reflection, matching the long glass tab capsule.
-        val upper = RectF(rect.left + density, rect.top + density,
-            rect.right - density, rect.centerY() + density)
-        paint.color = Color.argb((78 + 24 * progress + 30 * pressed).toInt(), 255, 255, 255)
-        canvas.drawRoundRect(upper, radius, radius, paint)
+        // Soft highlight across the upper glass edge.
+        val upper = RectF(
+            railRect.left + density,
+            railRect.top + density,
+            railRect.right - density,
+            railRect.centerY() + density * 0.5f
+        )
+        paint.color = Color.argb((58 + 28 * p + 18 * pressAmount).toInt(), 255, 255, 255)
+        canvas.drawRoundRect(upper, railHeight / 2f, railHeight / 2f, paint)
 
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.05f * density
-        paint.color = Color.argb((145 + 65 * progress).toInt(), 246, 252, 255)
-        canvas.drawRoundRect(RectF(rect).apply { inset(0.5f * density, 0.5f * density) },
-            radius, radius, paint)
+        paint.strokeWidth = 0.9f * density
+        paint.color = Color.argb((150 + 45 * p).toInt(), 247, 252, 255)
+        canvas.drawRoundRect(
+            RectF(railRect).apply { inset(0.45f * density, 0.45f * density) },
+            railHeight / 2f, railHeight / 2f, paint
+        )
         paint.style = Paint.Style.FILL
-
-        if (checked && shimmer >= -0.3f && shimmer <= 1.3f) {
-            val cx = rect.left + rect.width() * shimmer
-            val band = 8f * density
-            paint.shader = LinearGradient(
-                cx - band, 0f, cx + band, 0f,
-                intArrayOf(0x00FFFFFF, 0x70FFFFFF, 0x00FFFFFF),
-                null, Shader.TileMode.CLAMP
-            )
-            canvas.drawRoundRect(rect, radius, radius, paint)
-            paint.shader = null
-        }
     }
 
-    private fun blend(from: Int, to: Int, amount: Float): Int {
-        val t = amount.coerceIn(0f, 1f)
-        return Color.rgb(
-            (Color.red(from) + (Color.red(to) - Color.red(from)) * t).toInt(),
-            (Color.green(from) + (Color.green(to) - Color.green(from)) * t).toInt(),
-            (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t).toInt()
-        )
-    }
+    private fun drawThumb(canvas: Canvas) {
+        val travel = (railWidth - thumbWidth - insetX * 2f).coerceAtLeast(0f)
+        val movingStretch = 1f + 0.045f * travelPulse + 0.035f * pressAmount
+        val w = thumbWidth * movingStretch
+        val h = thumbHeight * (1f - 0.025f * pressAmount)
+        val baseLeft = railRect.left + insetX + travel * position
+        val left = (baseLeft - (w - thumbWidth) * 0.5f)
+            .coerceIn(railRect.left + insetX, railRect.right - insetX - w)
+        val top = railRect.centerY() - h / 2f
+        thumbRect.set(left, top, left + w, top + h)
+        val radius = h / 2f
 
-    override fun getPadding(padding: Rect): Boolean {
-        padding.set(0, 0, 0, 0)
-        return false
-    }
-
-    override fun getIntrinsicWidth(): Int = (78f * density).toInt()
-    override fun getIntrinsicHeight(): Int = (30f * density).toInt()
-    override fun isStateful(): Boolean = true
-
-    override fun jumpToCurrentState() {
-        stateAnimator?.cancel()
-        pressAnimator?.cancel()
-        shimmerAnimator?.cancel()
-        progress = if (checked) 1f else 0f
-        pressed = 0f
-        shimmer = -1f
-        invalidateSelf()
-    }
-
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
-    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
-    @Deprecated("Deprecated in Android")
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-}
-
-private class GlassSwitchThumbDrawable(
-    private val density: Float,
-    accent: Int
-) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var progress = 0f
-    private var pressed = 0f
-    private var checked = false
-    private var shine = -1f
-    private var stateAnimator: ValueAnimator? = null
-    private var pressAnimator: ValueAnimator? = null
-    private var shineAnimator: ValueAnimator? = null
-    private val accentTint = blend(Color.WHITE, accent, 0.10f)
-
-    override fun onStateChange(state: IntArray): Boolean {
-        val nextChecked = state.contains(android.R.attr.state_checked)
-        val nextPressed = state.contains(android.R.attr.state_pressed)
-        var changed = false
-
-        if (nextChecked != checked) {
-            checked = nextChecked
-            stateAnimator?.cancel()
-            stateAnimator = ValueAnimator.ofFloat(progress, if (checked) 1f else 0f).apply {
-                duration = 280L
-                interpolator = PathInterpolator(0.18f, 0.82f, 0.22f, 1f)
-                addUpdateListener {
-                    progress = it.animatedValue as Float
-                    invalidateSelf()
-                }
-                start()
-            }
-            shineAnimator?.cancel()
-            if (checked) {
-                shineAnimator = ValueAnimator.ofFloat(-0.35f, 1.35f).apply {
-                    duration = 540L
-                    addUpdateListener {
-                        shine = it.animatedValue as Float
-                        invalidateSelf()
-                    }
-                    start()
-                }
-            } else shine = -1f
-            changed = true
-        }
-
-        val targetPress = if (nextPressed) 1f else 0f
-        if (targetPress != pressed) {
-            pressAnimator?.cancel()
-            pressAnimator = ValueAnimator.ofFloat(pressed, targetPress).apply {
-                duration = 130L
-                interpolator = PathInterpolator(0.2f, 0f, 0.2f, 1f)
-                addUpdateListener {
-                    pressed = it.animatedValue as Float
-                    invalidateSelf()
-                }
-                start()
-            }
-            changed = true
-        }
-        return changed
-    }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        if (b.isEmpty) return
-
-        // Deliberately wide capsule thumb (not a round Android-style knob).
-        val verticalInset = density * (1f + 0.35f * pressed)
-        val horizontalGrowth = density * (1.2f * pressed)
-        val rect = RectF(
-            b.left + density - horizontalGrowth,
-            b.top + verticalInset,
-            b.right - density + horizontalGrowth,
-            b.bottom - verticalInset
-        )
-        val radius = rect.height() / 2f
-        val pearl = ArgbEvaluator().evaluate(progress, 0xFFF2F6FA.toInt(), accentTint) as Int
-
-        // Soft shadow underneath the capsule.
+        // A single broad pearl capsule glides inside the rail; never a round knob.
         paint.style = Paint.Style.FILL
         paint.shader = null
-        paint.color = 0x35000A16
-        canvas.drawRoundRect(RectF(rect).apply { offset(0f, density) }, radius, radius, paint)
+        paint.color = 0x42000A16
+        canvas.drawRoundRect(
+            RectF(thumbRect).apply { offset(0f, 1.15f * density) },
+            radius, radius, paint
+        )
 
-        // Pearl body with a slight accent refraction at the lower edge.
+        val pearlTop = 0xFFFFFFFF.toInt()
+        val pearlMiddle = blend(0xFFF6FAFF.toInt(), activeRail, 0.055f)
+        val pearlBottom = blend(0xFFEAF1F8.toInt(), activeRail, 0.11f)
         paint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(
-                blend(pearl, Color.WHITE, 0.18f),
-                pearl,
-                blend(pearl, accentTint, 0.18f)
-            ),
-            floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP
+            thumbRect.left, thumbRect.top, thumbRect.left, thumbRect.bottom,
+            intArrayOf(pearlTop, pearlMiddle, pearlBottom),
+            floatArrayOf(0f, 0.46f, 1f), Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(rect, radius, radius, paint)
+        canvas.drawRoundRect(thumbRect, radius, radius, paint)
         paint.shader = null
 
-        // Broad glossy reflection on the upper half.
-        val gloss = RectF(rect.left + density, rect.top + density,
-            rect.right - density, rect.centerY() + density)
-        paint.color = Color.argb((130 + 35 * pressed).toInt(), 255, 255, 255)
+        // Glass reflection on top half and the bright refractive rim.
+        val gloss = RectF(
+            thumbRect.left + density,
+            thumbRect.top + density,
+            thumbRect.right - density,
+            thumbRect.centerY() + density * 0.45f
+        )
+        paint.color = Color.argb((102 + 25 * pressAmount).toInt(), 255, 255, 255)
         canvas.drawRoundRect(gloss, radius, radius, paint)
 
-        // Bright thin rim, like the moving lens in the bottom navigation.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.15f * density
-        paint.color = Color.argb(230, 255, 255, 255)
-        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.strokeWidth = 0.9f * density
+        paint.color = 0xEFFFFFFF.toInt()
+        canvas.drawRoundRect(
+            RectF(thumbRect).apply { inset(0.45f * density, 0.45f * density) },
+            radius, radius, paint
+        )
         paint.style = Paint.Style.FILL
 
-        if (checked && shine >= -0.35f && shine <= 1.35f) {
-            val cx = rect.left + rect.width() * shine
-            val band = 7f * density
+        // Narrow travelling highlight, only during the state change.
+        if (travelPulse > 0.02f) {
+            val x = thumbRect.left + thumbRect.width() * (0.18f + 0.64f * position)
+            val band = 4.5f * density
             paint.shader = LinearGradient(
-                cx - band, 0f, cx + band, 0f,
-                intArrayOf(0x00FFFFFF, 0xBFFFFFFF.toInt(), 0x00FFFFFF),
+                x - band, 0f, x + band, 0f,
+                intArrayOf(0x00FFFFFF, 0x99FFFFFF.toInt(), 0x00FFFFFF),
                 null, Shader.TileMode.CLAMP
             )
-            canvas.drawRoundRect(rect, radius, radius, paint)
+            canvas.drawRoundRect(thumbRect, radius, radius, paint)
             paint.shader = null
         }
     }
@@ -343,27 +281,19 @@ private class GlassSwitchThumbDrawable(
         )
     }
 
-    override fun getPadding(padding: Rect): Boolean {
-        padding.set(0, 0, 0, 0)
-        return false
-    }
-
-    override fun getIntrinsicWidth(): Int = (44f * density).toInt()
-    override fun getIntrinsicHeight(): Int = (27f * density).toInt()
-    override fun isStateful(): Boolean = true
-
-    override fun jumpToCurrentState() {
-        stateAnimator?.cancel()
+    override fun jumpDrawablesToCurrentState() {
+        super.jumpDrawablesToCurrentState()
+        transitionAnimator?.cancel()
         pressAnimator?.cancel()
-        shineAnimator?.cancel()
-        progress = if (checked) 1f else 0f
-        pressed = 0f
-        shine = -1f
-        invalidateSelf()
+        position = if (isChecked) 1f else 0f
+        pressAmount = 0f
+        travelPulse = 0f
+        invalidate()
     }
 
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
-    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
-    @Deprecated("Deprecated in Android")
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    override fun onDetachedFromWindow() {
+        transitionAnimator?.cancel()
+        pressAnimator?.cancel()
+        super.onDetachedFromWindow()
+    }
 }
