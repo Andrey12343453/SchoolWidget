@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="light dark">
-<script src="https://cdn.jsdelivr.net/gh/millkivey/liquid-glass@1/dist/liquid-glass.min.js"></script>
+<script src="liquid-glass.min.js"></script>
 <style>
 :root{--glass-accent:#9b83ff;--glass-tint:rgba(155,131,255,.25)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -13,8 +13,11 @@ body{font-family:Roboto,"Arial",sans-serif;color:#fff}
 #nav-shell{height:100%;width:100%;padding:5px 3px;display:flex;align-items:stretch}
 nav[data-glass=tabs]{position:relative;display:flex;align-items:center;justify-content:space-between;gap:2px;width:100%;height:100%;padding:5px;border-radius:28px;background:rgba(230,237,255,.12);border:1px solid rgba(255,255,255,.20);box-shadow:0 7px 22px rgba(0,0,0,.16);overflow:visible}
 nav[data-glass=tabs] button{position:relative;z-index:1;flex:1;min-width:0;height:100%;padding:4px 1px;border:0;border-radius:23px;background:transparent;color:rgba(255,255,255,.96);font:600 11px/1.1 Roboto,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;white-space:nowrap;outline:none}
-nav[data-glass=tabs] button .ico{font-size:21px;line-height:22px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.38)}
-nav[data-glass=tabs] button .caption{font-size:10.5px;line-height:13px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+nav[data-glass=tabs] button .ico{position:relative;z-index:5;display:block!important;flex:0 0 auto;opacity:1!important;visibility:visible!important;transform:none!important;font-size:21px;line-height:22px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.38);pointer-events:none}
+nav[data-glass=tabs] button .caption{position:relative;z-index:5;display:block!important;flex:0 0 auto;opacity:1!important;visibility:visible!important;transform:none!important;font-size:10.5px;line-height:13px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
+nav[data-glass=tabs] button{isolation:isolate;overflow:visible!important;transition:background-color .18s ease,color .18s ease!important}
+nav[data-glass=tabs] button[aria-selected=true] .ico,nav[data-glass=tabs] button[aria-selected=true] .caption{opacity:1!important;visibility:visible!important;filter:none!important}
+nav[data-glass=tabs] button[aria-selected=true]{background:rgba(20,25,43,.32)}
 nav[data-glass=tabs] button[aria-selected=true]{color:var(--glass-accent)}
 nav[data-glass=tabs] button[aria-selected=true] .caption{font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.35)}
 </style>
@@ -37,7 +40,20 @@ nav[data-glass=tabs] button[aria-selected=true] .caption{font-weight:800;text-sh
   if(window.SchoolWidgetNav&&window.SchoolWidgetNav.selectTab) window.SchoolWidgetNav.selectTab(index);
  }));
  window.setSelectedTab=function(index,animate){
-  buttons.forEach((button,i)=>button.setAttribute('aria-selected',i===index?'true':'false'));
+  buttons.forEach((button,i)=>{
+   const selected=i===index;
+   button.setAttribute('aria-selected',selected?'true':'false');
+   button.classList.toggle('is-selected',selected);
+   const icon=button.querySelector('.ico');
+   const caption=button.querySelector('.caption');
+   [icon,caption].forEach(node=>{
+    if(!node)return;
+    node.style.setProperty('display','block','important');
+    node.style.setProperty('opacity','1','important');
+    node.style.setProperty('visibility','visible','important');
+    node.style.setProperty('transform','none','important');
+   });
+  });
  };
  window.setGlassAccent=function(color){
   document.documentElement.style.setProperty('--glass-accent',color);
