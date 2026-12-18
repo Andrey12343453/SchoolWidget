@@ -29,8 +29,6 @@ class LiquidGlassCardLayout(
     }
 
     private val surface: WebView
-    private val density = resources.displayMetrics.density
-
     init {
         orientation = VERTICAL
         clipChildren = false
@@ -84,12 +82,12 @@ class LiquidGlassCardLayout(
     }
 
     override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
         (surface.parent as? ViewGroup)?.removeView(surface)
         surface.stopLoading()
         surface.loadUrl("about:blank")
         surface.removeAllViews()
         surface.destroy()
-        super.onDetachedFromWindow()
     }
 
     private fun buildSurfaceHtml(radiusDp: Float, accent: Int, winter: Boolean): String {
