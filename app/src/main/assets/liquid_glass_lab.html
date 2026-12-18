@@ -32,12 +32,12 @@ h1{font-size:28px;line-height:1.12;margin:9px 0 8px;font-weight:750}
 .rail{position:absolute;inset:2px 0;border-radius:999px;background:#aeb8c6;transition:background .28s ease,filter .28s ease;box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
 .glass-switch[aria-checked=true] .rail{background:#53d77c}
 .glass-switch:focus-visible .rail{outline:2px solid rgba(255,255,255,.7);outline-offset:3px}
-.bubble{position:absolute;left:2px;top:-3px;width:43px;height:40px;border-radius:999px;opacity:0;pointer-events:none;z-index:3;transform:translateX(0) scale(.86);will-change:transform,opacity}
+.bubble{position:absolute;left:0;top:0;width:43px;height:40px;border-radius:999px;opacity:0;pointer-events:none;z-index:3;transform:translateX(0) scale(.86);will-change:transform,opacity}
 .bubble[data-glass]{background:rgba(235,246,255,.16)}
 .sample-nav{height:74px;margin-top:10px;padding:8px;display:flex;align-items:center;justify-content:space-around;border-radius:28px;background:rgba(230,239,255,.09);border:1px solid rgba(255,255,255,.17)}
 .nav-item{position:relative;z-index:1;flex:1;text-align:center;font-size:11px;color:#e5eaf6;padding:10px 0}
 .nav-item span{display:block;font-size:19px;margin-bottom:4px}
-.nav-lens{position:absolute;left:8px;top:8px;bottom:8px;width:31%;border-radius:22px;opacity:1}
+.nav-lens{position:absolute;left:0;top:0;width:31%;height:58px;border-radius:22px;opacity:1}
 .hint{font-size:11px;line-height:1.5;color:#aebbd2;padding:8px 4px 0}
 .status{margin-top:10px;font-size:11px;color:#a8e7bf;min-height:16px}
 #root>.glass-switch,#root>.sample-nav{z-index:2}
@@ -62,7 +62,7 @@ h1{font-size:28px;line-height:1.12;margin:9px 0 8px;font-weight:750}
       </div>
       <div class="glass-switch" id="glass-switch" role="switch" aria-checked="false" tabindex="0">
         <div class="rail"></div>
-        <div class="bubble" id="switch-bubble"></div>
+        
       </div>
     </div>
     <div class="status" id="library-status">Подключаем оригинальную библиотеку…</div>
@@ -72,13 +72,15 @@ h1{font-size:28px;line-height:1.12;margin:9px 0 8px;font-weight:750}
     <div class="section-title">Нижняя панель</div>
     <div class="section-desc">Пример стеклянного выделения вкладки поверх фона.</div>
     <div class="sample-nav" id="sample-nav">
-      <div class="nav-lens" id="nav-lens"></div>
+      
       <div class="nav-item" data-index="0"><span>▦</span>Уроки</div>
       <div class="nav-item" data-index="1"><span>⌁</span>Обзор</div>
       <div class="nav-item" data-index="2"><span>◇</span>Виджет</div>
     </div>
   </section>
   <div class="hint">Проверяется только отдельный тестовый экран. Основной интерфейс и нативные элементы приложения пока не заменяются WebView.</div>
+  <div class="bubble" id="switch-bubble"></div>
+  <div class="nav-lens" id="nav-lens"></div>
 </div>
 
 <script type="module">
@@ -88,6 +90,19 @@ const bubble=document.getElementById('switch-bubble');
 const stateLabel=document.getElementById('switch-state');
 const nav=document.getElementById('sample-nav');
 const navLens=document.getElementById('nav-lens');
+const root=document.getElementById('root');
+function placeGlassOverlays(){
+  const rootRect=root.getBoundingClientRect();
+  const switchRect=toggle.getBoundingClientRect();
+  bubble.style.left=(switchRect.left-rootRect.left)+'px';
+  bubble.style.top=(switchRect.top-rootRect.top-3)+'px';
+  const navRect=nav.getBoundingClientRect();
+  navLens.style.left=(navRect.left-rootRect.left+8)+'px';
+  navLens.style.top=(navRect.top-rootRect.top+8)+'px';
+  navLens.style.width=(navRect.width/3-5)+'px';
+  navLens.style.height=(navRect.height-16)+'px';
+}
+window.addEventListener('resize',placeGlassOverlays);
 let enabled=false,glassInstance=null,navIndex=0,animating=false;
 
 function config(el,options){el.dataset.config=JSON.stringify(options)}
@@ -127,7 +142,8 @@ nav.querySelectorAll('.nav-item').forEach(item=>item.addEventListener('click',()
 
 try{
   const {LiquidGlass}=await import('https://cdn.jsdelivr.net/npm/@ybouane/liquidglass@1.0.3/dist/index.js');
-  glassInstance=await LiquidGlass.init({root:document.getElementById('root'),glassElements:[bubble,navLens],defaults:{blurAmount:.25,refraction:.82,edgeHighlight:.12}});
+  placeGlassOverlays();
+  glassInstance=await LiquidGlass.init({root,glassElements:[bubble,navLens],defaults:{blurAmount:.25,refraction:.82,edgeHighlight:.12}});
   statusEl.textContent='Оригинальная LiquidGlass подключена · WebGL активен';
 }catch(error){
   console.error(error);
