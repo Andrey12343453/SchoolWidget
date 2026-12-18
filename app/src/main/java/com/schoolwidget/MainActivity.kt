@@ -363,9 +363,6 @@ class MainActivity:Activity() {
   if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
  private fun glassButton(textValue:String,accent:Boolean=false)=LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme)
-   false
-  }
- }
  private fun buildUi() {
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
