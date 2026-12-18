@@ -23,8 +23,8 @@ import android.widget.SeekBar
  * plus a separate raised Liquid Glass bubble which appears, travels and fades.
  */
 object GlassControls {
-    fun switch(context: Context, accent: Int): GlassSwitch =
-        GlassSwitch(context, accent)
+    fun switch(context: Context, accent: Int): LiquidGlassSwitch =
+        LiquidGlassSwitch(context, accent)
 
     fun radioButton(context: Context, accent: Int): RadioButton =
         RadioButton(context).apply {
