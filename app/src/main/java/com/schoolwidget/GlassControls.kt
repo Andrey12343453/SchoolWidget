@@ -114,11 +114,14 @@ private class GlassSwitchTrackDrawable(
         if (b.isEmpty) return
         val rect = RectF(b)
         val radius = rect.height() / 2f
-        val off = 0xFFC8CBCD.toInt()
-        val on = 0xFF2FCB68.toInt()
+        // The active glass takes its hue from the app's selected accent.
+        // The inactive state stays softly frosted instead of flat grey.
+        val off = 0xFF9AA5B2.toInt()
+        val tintedAccent = blend(accent, Color.WHITE, 0.12f)
+        val on = tintedAccent
         val base = ArgbEvaluator().evaluate(progress, off, on) as Int
-        val top = blend(base, Color.WHITE, 0.22f)
-        val bottom = blend(base, Color.BLACK, 0.08f)
+        val top = blend(base, Color.WHITE, 0.30f)
+        val bottom = blend(base, Color.BLACK, 0.10f)
 
         paint.alpha = drawableAlpha
         paint.style = Paint.Style.FILL
@@ -134,12 +137,12 @@ private class GlassSwitchTrackDrawable(
             rect.left + density, rect.top + density,
             rect.right - density, rect.centerY() + density
         )
-        paint.color = Color.argb((24 + 46 * progress).toInt(), 255, 255, 255)
+        paint.color = Color.argb((34 + 62 * progress).toInt(), 255, 255, 255)
         canvas.drawRoundRect(gloss, radius, radius, paint)
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
-        paint.color = Color.argb((112 + 112 * progress).toInt(), 248, 253, 255)
+        paint.color = Color.argb((132 + 110 * progress).toInt(), 248, 253, 255)
         canvas.drawRoundRect(
             RectF(rect.left + density / 2f, rect.top + density / 2f,
                 rect.right - density / 2f, rect.bottom - density / 2f),
@@ -246,7 +249,7 @@ private class GlassSwitchThumbDrawable(
         val rect = RectF(b.left + density, b.top + density, b.right - density, b.bottom - density)
         val radius = rect.height() / 2f
         val off = 0xFFF7F8F9.toInt()
-        val on = 0xFFFFFFFF.toInt()
+        val on = blend(Color.WHITE, accent, 0.10f)
         val fill = ArgbEvaluator().evaluate(progress, off, on) as Int
 
         paint.style = Paint.Style.FILL
@@ -256,7 +259,7 @@ private class GlassSwitchThumbDrawable(
 
         paint.shader = LinearGradient(
             rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(blend(fill, Color.WHITE, 0.18f), fill, blend(fill, accent, 0.08f + 0.13f * progress)),
+            intArrayOf(blend(fill, Color.WHITE, 0.24f), fill, blend(fill, accent, 0.12f + 0.20f * progress)),
             floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
         paint.alpha = drawableAlpha
