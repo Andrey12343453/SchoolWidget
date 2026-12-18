@@ -66,10 +66,10 @@ class GlassSwitch(
 ) : CompoundButton(context) {
     private val density = resources.displayMetrics.density
     private val railWidth = 68f * density
-    private val railHeight = 28f * density
+    private val railHeight = 20f * density
     private val thumbWidth = railWidth * 0.60f
-    private val thumbHeight = railHeight * 0.83f
-    private val insetX = 2.5f * density
+    private val thumbHeight = railHeight * 0.84f
+    private val insetX = 2f * density
     private val insetY = (railHeight - thumbHeight) / 2f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val railRect = RectF()
@@ -81,15 +81,25 @@ class GlassSwitch(
     private var pressAnimator: ValueAnimator? = null
 
     private val lime = 0xFF91EA70.toInt()
-    private val activeRail = blend(lime, accent, 0.10f)
+    private val activeRail = blend(lime, accent, 0.08f)
     private val inactiveRail = 0xFFB8C2CE.toInt()
+    // Reuse the same native Liquid Glass material as the bottom navigation.
+    private val inactiveGlass = LiquidGlassDrawable(
+        Color.argb(88, 174, 190, 207), railHeight / 2f, 92, accent, false
+    )
+    private val activeGlass = LiquidGlassDrawable(
+        Color.argb(96, 145, 234, 112), railHeight / 2f, 96, activeRail, false
+    )
+    private val thumbGlass = LiquidGlassDrawable(
+        Color.argb(112, 239, 248, 255), thumbHeight / 2f, 100, accent, false
+    )
 
     init {
         setButtonDrawable(null as Drawable?)
         buttonTintList = null
         background = null
         foreground = null
-        minHeight = (38f * density).toInt()
+        minHeight = (34f * density).toInt()
         gravity = Gravity.CENTER_VERTICAL
         includeFontPadding = false
         isClickable = true
@@ -187,6 +197,20 @@ class GlassSwitch(
         canvas.drawRoundRect(railRect, railHeight / 2f, railHeight / 2f, paint)
         paint.shader = null
 
+        // Layer the same refractive material used by the app's glass tab bar.
+        inactiveGlass.setBounds(
+            railRect.left.toInt(), railRect.top.toInt(),
+            railRect.right.toInt(), railRect.bottom.toInt()
+        )
+        inactiveGlass.alpha = ((1f - p) * 255f).toInt()
+        inactiveGlass.draw(canvas)
+        activeGlass.setBounds(
+            railRect.left.toInt(), railRect.top.toInt(),
+            railRect.right.toInt(), railRect.bottom.toInt()
+        )
+        activeGlass.alpha = (p * 255f).toInt()
+        activeGlass.draw(canvas)
+
         // Soft highlight across the upper glass edge.
         val upper = RectF(
             railRect.left + density,
@@ -238,6 +262,16 @@ class GlassSwitch(
         )
         canvas.drawRoundRect(thumbRect, radius, radius, paint)
         paint.shader = null
+
+        // Apply the shared Liquid Glass optics over the pearl capsule.
+        // This adds the bevel, Fresnel edge and specular reflections used
+        // by the lower navigation lens instead of a flat white slider.
+        thumbGlass.setBounds(
+            thumbRect.left.toInt(), thumbRect.top.toInt(),
+            thumbRect.right.toInt(), thumbRect.bottom.toInt()
+        )
+        thumbGlass.alpha = 245
+        thumbGlass.draw(canvas)
 
         // Glass reflection on top half and the bright refractive rim.
         val gloss = RectF(
