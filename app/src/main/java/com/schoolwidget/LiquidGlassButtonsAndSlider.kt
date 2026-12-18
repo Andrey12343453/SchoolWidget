@@ -147,6 +147,9 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
         settings.domStorageEnabled = false
         settings.allowFileAccess = true
         settings.allowContentAccess = false
+        settings.databaseEnabled = false
+        settings.loadsImagesAutomatically = false
+        settings.javaScriptCanOpenWindowsAutomatically = false
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = android.view.View.OVER_SCROLL_NEVER
