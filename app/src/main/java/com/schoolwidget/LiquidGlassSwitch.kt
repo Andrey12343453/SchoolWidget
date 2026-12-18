@@ -54,9 +54,12 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
             setBackgroundColor(Color.TRANSPARENT)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
+            settings.domStorageEnabled = false
             settings.allowFileAccess = true
             settings.allowContentAccess = false
+            settings.databaseEnabled = false
+            settings.loadsImagesAutomatically = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
