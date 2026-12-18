@@ -64,9 +64,9 @@ class GlassSwitch(
 ) : CompoundButton(context) {
     private val density = resources.displayMetrics.density
     private val railWidth = 68f * density
-    private val railHeight = 30f * density
-    private val bubbleWidth = 39f * density
-    private val bubbleHeight = 24f * density
+    private val railHeight = 24f * density
+    private val bubbleWidth = 43f * density
+    private val bubbleHeight = 35f * density
     private val railRect = RectF()
     private val bubbleRect = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
@@ -95,7 +95,7 @@ class GlassSwitch(
         background = null
         foreground = null
         stateListAnimator = null
-        minHeight = (38f * density).toInt()
+        minHeight = (47f * density).toInt()
         gravity = Gravity.CENTER_VERTICAL
         includeFontPadding = false
         isClickable = true
@@ -110,7 +110,7 @@ class GlassSwitch(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val wantedHeight = (railHeight + paddingTop + paddingBottom).toInt()
+        val wantedHeight = (bubbleHeight + 8f * density + paddingTop + paddingBottom).toInt()
         if (measuredHeight < wantedHeight) {
             setMeasuredDimension(measuredWidth, resolveSize(wantedHeight, heightMeasureSpec))
         }
@@ -228,7 +228,7 @@ class GlassSwitch(
     private fun drawRaisedGlassBubble(canvas: Canvas) {
         if (bubbleAlpha <= 0.002f) return
 
-        val inset = 2.2f * density
+        val inset = 2.0f * density
         val travel = (railWidth - bubbleWidth - inset * 2f).coerceAtLeast(0f)
         val left = railRect.left + inset + travel * bubbleTravel.coerceIn(0f, 1f)
         val centerX = left + bubbleWidth / 2f
@@ -246,7 +246,7 @@ class GlassSwitch(
         )
 
         val glowAlpha = (bubbleAlpha * 82f).toInt().coerceIn(0, 82)
-        val glowRadius = maxOf(w, h) * 0.80f
+        val glowRadius = maxOf(w, h) * 0.92f
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(
             centerX, centerY, glowRadius,
@@ -260,8 +260,8 @@ class GlassSwitch(
         // Dark floating shadow below the capsule, visibly outside the rail plane.
         paint.color = Color.argb((92f * bubbleAlpha).toInt(), 0, 7, 18)
         val shadow = RectF(bubbleRect).apply {
-            inset(-1.6f * density, -1.2f * density)
-            offset(0f, 2.2f * density)
+            inset(-3.8f * density, -3.2f * density)
+            offset(0f, 3.0f * density)
         }
         canvas.drawRoundRect(shadow, shadow.height() / 2f, shadow.height() / 2f, paint)
 
