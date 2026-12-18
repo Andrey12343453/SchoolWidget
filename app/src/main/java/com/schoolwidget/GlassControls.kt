@@ -42,12 +42,8 @@ object GlassControls {
             )
         }
 
-    fun seekBar(context: Context, accent: Int): SeekBar =
-        SeekBar(context).apply {
-            progressTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(0x667D8998)
-            thumbTintList = ColorStateList.valueOf(0xFFF4FAFF.toInt())
-        }
+    fun seekBar(context: Context, accent: Int): LiquidGlassSlider =
+        LiquidGlassSlider(context, accent)
 }
 
 /**
