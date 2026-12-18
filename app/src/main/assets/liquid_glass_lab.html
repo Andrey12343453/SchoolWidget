@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Liquid Glass Lab</title>
+<style>
+:root{color-scheme:dark;--accent:#a9c8ff}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;min-height:100%;font-family:Roboto,Arial,sans-serif;background:#121827;color:#f5f7ff}
+body{overflow-x:hidden}
+#root{position:relative;min-height:100vh;padding:28px 20px 36px;overflow:hidden;background:
+ radial-gradient(ellipse at 18% 18%,rgba(73,107,173,.58),transparent 40%),
+ radial-gradient(ellipse at 86% 32%,rgba(125,77,164,.42),transparent 38%),
+ linear-gradient(145deg,#18243a,#111725 58%,#20263a)}
+.ambient{position:absolute;inset:0;pointer-events:none;background:
+ radial-gradient(circle at 30% 65%,rgba(83,151,226,.18),transparent 30%),
+ radial-gradient(circle at 78% 78%,rgba(191,133,255,.16),transparent 32%)}
+.header,.section,.sample-nav,.glass-switch,.hint{position:relative;z-index:1}
+.header{padding:18px 4px 26px}
+.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#b9c9e8;opacity:.8}
+h1{font-size:28px;line-height:1.12;margin:9px 0 8px;font-weight:750}
+.sub{font-size:14px;line-height:1.45;color:#c3cce0;max-width:330px}
+.section{margin:0 0 18px;padding:17px;border-radius:24px;background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.13);box-shadow:0 12px 35px rgba(0,0,0,.15)}
+.section-title{font-size:15px;font-weight:700;margin-bottom:6px}
+.section-desc{font-size:12px;line-height:1.4;color:#bac6db;margin-bottom:20px}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px}
+.switch-label{font-size:14px;font-weight:600}
+.switch-note{font-size:11px;color:#b5c1d5;margin-top:4px}
+.glass-switch{position:relative;width:76px;height:34px;flex:none;cursor:pointer;touch-action:manipulation;outline:none}
+.rail{position:absolute;inset:2px 0;border-radius:999px;background:#aeb8c6;transition:background .28s ease,filter .28s ease;box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
+.glass-switch[aria-checked=true] .rail{background:#53d77c}
+.glass-switch:focus-visible .rail{outline:2px solid rgba(255,255,255,.7);outline-offset:3px}
+.bubble{position:absolute;left:2px;top:-3px;width:43px;height:40px;border-radius:999px;opacity:0;pointer-events:none;z-index:3;transform:translateX(0) scale(.86);will-change:transform,opacity}
+.bubble[data-glass]{background:rgba(235,246,255,.16)}
+.sample-nav{height:74px;margin-top:10px;padding:8px;display:flex;align-items:center;justify-content:space-around;border-radius:28px;background:rgba(230,239,255,.09);border:1px solid rgba(255,255,255,.17)}
+.nav-item{position:relative;z-index:1;flex:1;text-align:center;font-size:11px;color:#e5eaf6;padding:10px 0}
+.nav-item span{display:block;font-size:19px;margin-bottom:4px}
+.nav-lens{position:absolute;left:8px;top:8px;bottom:8px;width:31%;border-radius:22px;opacity:1}
+.hint{font-size:11px;line-height:1.5;color:#aebbd2;padding:8px 4px 0}
+.status{margin-top:10px;font-size:11px;color:#a8e7bf;min-height:16px}
+#root>.glass-switch,#root>.sample-nav{z-index:2}
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="ambient"></div>
+  <header class="header">
+    <div class="eyebrow">School Widget · эксперимент</div>
+    <h1>Liquid Glass</h1>
+    <div class="sub">Тест оригинального WebGL-эффекта на Android. Здесь можно проверить преломление, размытие и стеклянный пузырь.</div>
+  </header>
+
+  <section class="section">
+    <div class="section-title">Стеклянный переключатель</div>
+    <div class="section-desc">Цветная дорожка остаётся на месте, а стеклянный пузырь выступает за её края и переезжает при нажатии.</div>
+    <div class="switch-row">
+      <div>
+        <div class="switch-label">Жидкое стекло</div>
+        <div class="switch-note" id="switch-state">Выключено</div>
+      </div>
+      <div class="glass-switch" id="glass-switch" role="switch" aria-checked="false" tabindex="0">
+        <div class="rail"></div>
+        <div class="bubble" id="switch-bubble"></div>
+      </div>
+    </div>
+    <div class="status" id="library-status">Подключаем оригинальную библиотеку…</div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Нижняя панель</div>
+    <div class="section-desc">Пример стеклянного выделения вкладки поверх фона.</div>
+    <div class="sample-nav" id="sample-nav">
+      <div class="nav-lens" id="nav-lens"></div>
+      <div class="nav-item" data-index="0"><span>▦</span>Уроки</div>
+      <div class="nav-item" data-index="1"><span>⌁</span>Обзор</div>
+      <div class="nav-item" data-index="2"><span>◇</span>Виджет</div>
+    </div>
+  </section>
+  <div class="hint">Проверяется только отдельный тестовый экран. Основной интерфейс и нативные элементы приложения пока не заменяются WebView.</div>
+</div>
+
+<script type="module">
+const statusEl=document.getElementById('library-status');
+const toggle=document.getElementById('glass-switch');
+const bubble=document.getElementById('switch-bubble');
+const stateLabel=document.getElementById('switch-state');
+const nav=document.getElementById('sample-nav');
+const navLens=document.getElementById('nav-lens');
+let enabled=false,glassInstance=null,navIndex=0,animating=false;
+
+function config(el,options){el.dataset.config=JSON.stringify(options)}
+config(bubble,{blurAmount:.32,refraction:.88,chromAberration:.055,edgeHighlight:.18,specular:.28,fresnel:1.0,cornerRadius:24,zRadius:17,opacity:.98,tintStrength:.12,brightness:.08,shadowOpacity:.26,shadowSpread:7,shadowOffsetY:2});
+config(navLens,{blurAmount:.28,refraction:.82,chromAberration:.04,edgeHighlight:.12,specular:.2,fresnel:1,cornerRadius:22,zRadius:16,opacity:.9,tintStrength:.1,shadowOpacity:.18});
+
+function moveBubble(target){
+  if(animating)return;
+  animating=true;
+  const from=enabled?0:1;
+  const to=target?1:0;
+  bubble.style.opacity='1';
+  bubble.animate([
+    {transform:`translateX(${from*31}px) scale(.86)`,opacity:0},
+    {transform:`translateX(${from*31}px) scale(1.04)`,opacity:1,offset:.12},
+    {transform:`translateX(${to*31}px) scale(1.04)`,opacity:1,offset:.78},
+    {transform:`translateX(${to*31}px) scale(.9)`,opacity:0}
+  ],{duration:560,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'}).onfinish=()=>{
+    bubble.style.opacity='0';
+    bubble.style.transform=`translateX(${to*31}px) scale(.9)`;
+    animating=false;
+  };
+  enabled=target;
+  toggle.setAttribute('aria-checked',String(enabled));
+  stateLabel.textContent=enabled?'Включено':'Выключено';
+  toggle.querySelector('.rail').style.background=enabled?'#53d77c':'#aeb8c6';
+}
+function toggleSwitch(){moveBubble(!enabled)}
+toggle.addEventListener('click',toggleSwitch);
+toggle.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleSwitch()}});
+nav.querySelectorAll('.nav-item').forEach(item=>item.addEventListener('click',()=>{
+  navIndex=Number(item.dataset.index);
+  const target=item.getBoundingClientRect(),parent=nav.getBoundingClientRect();
+  navLens.style.width=target.width+'px';
+  navLens.style.transform=`translateX(${target.left-parent.left-8}px)`;
+}));
+
+try{
+  const {LiquidGlass}=await import('https://cdn.jsdelivr.net/npm/@ybouane/liquidglass@1.0.3/dist/index.js');
+  glassInstance=await LiquidGlass.init({root:document.getElementById('root'),glassElements:[bubble,navLens],defaults:{blurAmount:.25,refraction:.82,edgeHighlight:.12}});
+  statusEl.textContent='Оригинальная LiquidGlass подключена · WebGL активен';
+}catch(error){
+  console.error(error);
+  statusEl.textContent='Библиотека не загрузилась. Проверьте подключение к интернету и WebGL.';
+}
+window.addEventListener('pagehide',()=>glassInstance?.destroy(),{once:true});
+</script>
+</body>
+</html>
