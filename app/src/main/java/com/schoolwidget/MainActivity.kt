@@ -97,6 +97,18 @@ class MainActivity:Activity() {
   requestClockPermissionIfNeeded()
   SubscriptionGate.enforce(this) { showFirstLaunchStarDialog() }
  }
+ override fun onDestroy() {
+  bottomGlassReady=false
+  bottomGlassWebView?.apply {
+   stopLoading()
+   removeJavascriptInterface("SchoolWidgetNav")
+   loadUrl("about:blank")
+   removeAllViews()
+   destroy()
+  }
+  bottomGlassWebView=null
+  super.onDestroy()
+ }
  private fun restoreLegacyWidgetGlassOnce() {
   val prefs=getSharedPreferences("school_widget_prefs",MODE_PRIVATE)
   if(!prefs.getBoolean("legacy_glass_restored_v1",false)) {
@@ -453,6 +465,8 @@ class MainActivity:Activity() {
     override fun onPageFinished(view:WebView?,url:String?){
      bottomGlassReady=true
      syncBottomGlassSelection(currentTab,false)
+     val accent=String.format(Locale.US,"#%06X",0xFFFFFF and uiAccent())
+     evaluateJavascript("window.setGlassAccent && window.setGlassAccent('$accent');",null)
     }
    }
    webChromeClient=WebChromeClient()
@@ -482,6 +496,8 @@ class MainActivity:Activity() {
 
  private fun updateBottomNavigation(previousTab:Int,selectedTab:Int) {
   syncBottomGlassSelection(selectedTab,appAnimations && previousTab!=selectedTab)
+  val accent=String.format(Locale.US,"#%06X",0xFFFFFF and uiAccent())
+  bottomGlassWebView?.evaluateJavascript("window.setGlassAccent && window.setGlassAccent('$accent');",null)
  }
 
  private fun showTab(tab:Int) {
