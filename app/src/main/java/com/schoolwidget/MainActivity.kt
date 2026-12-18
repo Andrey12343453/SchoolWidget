@@ -32,6 +32,7 @@ class MainActivity:Activity() {
  private var selectedDay=1
  private lateinit var list:LinearLayout
  private lateinit var dayBar:FrameLayout
+ private var daySelector:LiquidGlassDaySelector?=null
  private lateinit var dayNavRow:LinearLayout
  private var dayNavBubble:LiquidNavBubbleView?=null
  private val dayNavButtons=mutableListOf<FrameLayout>()
@@ -1180,188 +1181,32 @@ class MainActivity:Activity() {
   return page
  }
  private fun buildDayNavigation():FrameLayout {
-  // Keep the original seven separate day bubbles. There is deliberately no
-  // shared capsule behind them, so Monday and Sunday stay inside the layout.
   val container=FrameLayout(this).apply {
    setBackgroundColor(Color.TRANSPARENT)
-   clipChildren=true
-   clipToPadding=true
-  }
-
-  dayNavBubble=LiquidNavBubbleView(this).apply {
-   elevation=dp(2).toFloat()
-  }
-  container.addView(
-   dayNavBubble,
-   FrameLayout.LayoutParams(dp(44),dp(44)).apply {
-    topMargin=dp(9)
-   }
-  )
-
-  dayNavRow=LinearLayout(this).apply {
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER
    clipChildren=false
    clipToPadding=false
-   // Keep the day labels above the moving glass lens.
-   elevation=dp(4).toFloat()
   }
-
-  dayNavButtons.clear()
-  dayNavGlassButtons.clear()
-  dayNavDateLabels.clear()
-  dayNavNameLabels.clear()
-
-  days.forEachIndexed { index,name ->
-   val day=index+1
-   val dateLabel=label(dayDateNumber(day).toString(),14f,0xFFE0E4EF.toInt(),true).apply {
-    gravity=Gravity.CENTER
-    includeFontPadding=false
+  val selector=LiquidGlassDaySelector(this) { day ->
+   if(day in 1..7 && selectedDay!=day) {
+    val previous=selectedDay
+    selectedDay=day
+    render(previous)
    }
-   val nameLabel=label(name.uppercase(Locale("ru")),9f,0xFF9EA8BD.toInt()).apply {
-    gravity=Gravity.CENTER
-    includeFontPadding=false
-   }
-
-   val slot=FrameLayout(this).apply {
-    isClickable=true
-    isFocusable=true
-    setOnClickListener {
-     if(selectedDay!=day) {
-      val previous=selectedDay
-      selectedDay=day
-      render(previous)
-     }
-    }
-   }
-
-   // Each unselected day keeps its own small frosted-glass circle.
-   val glassSurface=android.view.View(this).apply {
-    background=LiquidGlassDrawable(
-     if(winterTheme) 0x3856B8D0 else 0x35FFFFFF,
-     dp(23).toFloat(),
-     62,
-     uiAccent(),
-     winterTheme
-    )
-    alpha=0.62f
-    importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-   }
-   slot.addView(
-    glassSurface,
-    FrameLayout.LayoutParams(dp(44),dp(44),Gravity.CENTER)
-   )
-
-   val stack=LinearLayout(this).apply {
-    orientation=LinearLayout.VERTICAL
-    gravity=Gravity.CENTER
-    addView(dateLabel,LinearLayout.LayoutParams(-1,-2))
-    addView(nameLabel,LinearLayout.LayoutParams(-1,-2).apply {
-     topMargin=dp(2)
-    })
-   }
-   slot.addView(stack,FrameLayout.LayoutParams(-1,-1))
-
-   dayNavButtons.add(slot)
-   dayNavGlassButtons.add(glassSurface)
-   dayNavDateLabels.add(dateLabel)
-   dayNavNameLabels.add(nameLabel)
-   dayNavRow.addView(slot,LinearLayout.LayoutParams(0,-1,1f))
   }
-
-  // The selected lens is a single view that moves between the seven circles.
-  // Its X position is clamped to the day bar, preventing edge overflow.
-  container.addView(dayNavRow,FrameLayout.LayoutParams(-1,-1))
-  container.post { updateDayNavigation(selectedDay,selectedDay,false) }
+  daySelector=selector
+  container.addView(selector,FrameLayout.LayoutParams(-1,-1))
+  container.post { updateDayNavigation() }
   return container
  }
 
- private fun blendDayTextColor(from:Int,to:Int,amount:Float):Int {
-  val t=amount.coerceIn(0f,1f)
-  fun mix(a:Int,b:Int)= (a+(b-a)*t).toInt()
-  return Color.argb(
-   mix(Color.alpha(from),Color.alpha(to)),
-   mix(Color.red(from),Color.red(to)),
-   mix(Color.green(from),Color.green(to)),
-   mix(Color.blue(from),Color.blue(to))
-  )
- }
-
- /**
-  * Blend each day with the glass lens according to its real overlap.
-  * Text gradually darkens only while the moving lens covers that circle;
-  * the circle's own frosted disc fades at the same time.
-  */
- private fun applyDayNavigationCoverage(bubbleLeft:Float,bubbleScaleX:Float) {
-  val bubble=dayNavBubble ?: return
-  if(dayNavRow.childCount!=days.size || bubble.width<=0) return
-
-  val halfStretch=bubble.width*(bubbleScaleX-1f)*0.5f
-  val lensLeft=bubbleLeft-halfStretch
-  val lensRight=bubbleLeft+bubble.width+halfStretch
-  val lensWidth=(lensRight-lensLeft).coerceAtLeast(1f)
-  val rowOffset=dayNavRow.left.toFloat()
-
-  dayNavButtons.forEachIndexed { index,item ->
-   val circleLeft=rowOffset+item.left
-   val circleRight=rowOffset+item.right
-   val overlap=(minOf(lensRight,circleRight)-maxOf(lensLeft,circleLeft))
-    .coerceAtLeast(0f)
-   val maxOverlap=minOf(lensWidth,item.width.toFloat()).coerceAtLeast(1f)
-   val linear=(overlap/maxOverlap).coerceIn(0f,1f)
-   // Smoothstep avoids a visible threshold as the edge passes over a label.
-   val coverage=linear*linear*(3f-2f*linear)
-
-   dayNavDateLabels.getOrNull(index)?.setTextColor(
-    blendDayTextColor(0xFFE0E4EF.toInt(),0xFF234657.toInt(),coverage)
-   )
-   dayNavNameLabels.getOrNull(index)?.setTextColor(
-    blendDayTextColor(0xFF9EA8BD.toInt(),0xFF31586A.toInt(),coverage)
-   )
-   // Reveal the moving lens underneath without a sudden switch in visibility.
-   dayNavGlassButtons.getOrNull(index)?.alpha=0.62f*(1f-coverage)
-  }
- }
-
- private fun updateDayNavigation(previousDay:Int,selected:Int,animate:Boolean) {
-  val shouldAnimate=appAnimations && animate && previousDay!=selected
-
+ private fun updateDayNavigation() {
   dayBar.post {
-   if(selected!=selectedDay) return@post
-   val bubble=dayNavBubble ?: return@post
-   if(dayNavRow.childCount!=days.size || dayBar.width<=0) return@post
-
-   val item=dayNavRow.getChildAt(selected.coerceIn(1,days.size)-1)
-   val bubbleSize=minOf(
-    dp(44),
-    (item.width-dp(4)).coerceAtLeast(dp(28)),
-    (dayBar.width-dp(2)).coerceAtLeast(dp(28))
-   )
-   val params=bubble.layoutParams as FrameLayout.LayoutParams
-   if(params.width!=bubbleSize || params.height!=bubbleSize ||
-      params.topMargin!=(dayBar.height-bubbleSize)/2) {
-    params.width=bubbleSize
-    params.height=bubbleSize
-    params.leftMargin=0
-    params.topMargin=(dayBar.height-bubbleSize)/2
-    params.gravity=Gravity.TOP or Gravity.LEFT
-    bubble.layoutParams=params
-   }
-
-   val targetX=(item.left+(item.width-bubbleSize)/2f)
-    .coerceIn(0f,(dayBar.width-bubbleSize).coerceAtLeast(0).toFloat())
-   val animateThisMove=shouldAnimate && kotlin.math.abs(targetX-bubble.translationX)>1f
-
-   bubble.moveTo(
-    targetX,
-    animateThisMove,
-    onPositionChanged={left,scale->applyDayNavigationCoverage(left,scale)}
-   )
+   daySelector?.setDays((1..7).map { dayDateNumber(it) },selectedDay,appAnimations)
   }
  }
 
  private fun render(previousDay:Int?=null) {
-  updateDayNavigation(previousDay ?: selectedDay,selectedDay,previousDay!=null)
+  updateDayNavigation()
   list.removeAllViews()
   val rawLessons=data[selectedDay]?:mutableListOf()
   val lessons=rawLessons.mapIndexed{index,lesson->index to lesson}.filter{weekMatches(it.second)}
