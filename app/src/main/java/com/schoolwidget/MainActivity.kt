@@ -1145,6 +1145,7 @@ class MainActivity:Activity() {
   setting("Напоминания об уроках","Уведомления за 1 или 2 минуты до начала занятия"){showLessonReminderDialog()}
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
+  setting("Тест Liquid Glass","Проверить оригинальное WebGL-стекло на отдельном экране"){startActivity(Intent(this,LiquidGlassLabActivity::class.java))}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
   content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
   setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
