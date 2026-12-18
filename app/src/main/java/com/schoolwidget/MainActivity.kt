@@ -438,9 +438,12 @@ class MainActivity:Activity() {
    setBackgroundColor(Color.TRANSPARENT)
    setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
    settings.javaScriptEnabled=true
-   settings.domStorageEnabled=true
+   settings.domStorageEnabled=false
    settings.allowFileAccess=true
    settings.allowContentAccess=false
+   settings.databaseEnabled=false
+   settings.loadsImagesAutomatically=false
+   settings.javaScriptCanOpenWindowsAutomatically=false
    settings.javaScriptCanOpenWindowsAutomatically=false
    isVerticalScrollBarEnabled=false
    isHorizontalScrollBarEnabled=false
