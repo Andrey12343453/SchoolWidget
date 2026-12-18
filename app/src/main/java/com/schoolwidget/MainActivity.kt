@@ -355,11 +355,11 @@ class MainActivity:Activity() {
    cornerRadius=radius
   }
  }
- private fun glassCard(radius:Float=22f)=LinearLayout(this).apply {
-  orientation=LinearLayout.VERTICAL
+ private fun glassCard(radius:Float=22f)=LiquidGlassCardLayout(this,radius,uiAccent(),winterTheme).apply {
   background=glassBackground(0x26FFFFFF,radius)
   elevation=dp(10).toFloat()
   clipToPadding=false
+  clipChildren=false
   if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
  private fun glassButton(textValue:String,accent:Boolean=false)=LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme)
