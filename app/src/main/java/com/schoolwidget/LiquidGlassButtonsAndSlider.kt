@@ -130,6 +130,7 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
     var max: Int
         get() = currentMax
         set(value) { currentMax = value.coerceAtLeast(1); syncRange() }
+    @get:JvmName("getSliderProgressValue")
     var progress: Int
         get() = currentProgress
         set(value) { currentProgress = value.coerceIn(0, currentMax); syncRange() }
