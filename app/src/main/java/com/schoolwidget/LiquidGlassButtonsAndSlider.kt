@@ -155,7 +155,7 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
         }
         loadDataWithBaseURL("file:///android_asset/", html(), "text/html", "UTF-8", null)
         contentDescription = "Ползунок"
-        minimumHeight = (56 * density).toInt()
+        minimumHeight = (72 * density).toInt()
     }
 
     fun setOnSeekBarChangeListener(listener: SeekBar.OnSeekBarChangeListener?) { changeListener = listener }
@@ -174,8 +174,8 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
               :root { --glass-accent:$color; --glass-track:rgba(140,155,180,.34); --glass-tone:light; }
               * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
               html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
-              body { display:flex;align-items:center;justify-content:stretch;padding:6px 8px;overflow:visible; }
-              #glassSlider { position:relative;display:block;width:100%;height:44px!important;flex:0 0 44px;overflow:visible!important;margin:0; }
+              body { display:flex;align-items:center;justify-content:stretch;padding:16px 18px;overflow:visible; }
+              #glassSlider { position:relative;display:block;width:100%;height:40px!important;flex:0 0 40px;overflow:visible!important;margin:0; }
             </style>
             <script src="liquid-glass.min.js"></script>
             </head><body>

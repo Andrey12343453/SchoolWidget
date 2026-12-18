@@ -37,7 +37,7 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = (48 * density).toInt()
+        minimumHeight = (68 * density).toInt()
         isClickable = true
         isFocusable = true
         setPadding((2 * density).toInt(), 0, (2 * density).toInt(), 0)
@@ -72,7 +72,7 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
             }
             loadDataWithBaseURL("file:///android_asset/", html(accent), "text/html", "UTF-8", null)
         }
-        addView(glassView, LayoutParams((76 * density).toInt(), (48 * density).toInt()))
+        addView(glassView, LayoutParams((104 * density).toInt(), (68 * density).toInt()))
         setOnClickListener { updateChecked(!checked) }
         contentDescription = "Переключатель"
     }
@@ -124,8 +124,8 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
               <style>
                 :root { --glass-accent: $color; color-scheme: light; }
                 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-                html,body { width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:transparent; }
-                body { display:flex;align-items:center;justify-content:flex-end; }
+                html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
+                body { display:flex;align-items:center;justify-content:center;overflow:visible; }
                 [data-glass=switch] { position:relative;display:inline-block;width:68px;height:36px;margin:0; }
                 [data-glass=switch] input { position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0; }
               </style>
