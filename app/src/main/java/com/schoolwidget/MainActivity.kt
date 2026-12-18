@@ -526,73 +526,30 @@ class MainActivity:Activity() {
   }
   activePageTransitionBitmap=null
 
-  // Keep the previous page as one lightweight image during the transition.
+  // Lightweight page transition: avoid drawing the entire previous screen
+  // into a Bitmap on every tab tap (this caused frame drops on mid-range devices).
   val oldChildren=(0 until pageHost.childCount).map { pageHost.getChildAt(it) }
   oldChildren.forEach { old ->
    old.animate().cancel()
    old.clearAnimation()
+   old.setLayerType(android.view.View.LAYER_TYPE_NONE,null)
   }
-
-  var transitionImage: android.widget.ImageView? = null
-  var transitionBitmap: android.graphics.Bitmap? = null
-  if(appAnimations && pageHost.width>0 && pageHost.height>0 && oldChildren.isNotEmpty()) {
-   val scale=0.55f
-   val bitmap=android.graphics.Bitmap.createBitmap(
-    (pageHost.width*scale).toInt().coerceAtLeast(1),
-    (pageHost.height*scale).toInt().coerceAtLeast(1),
-    android.graphics.Bitmap.Config.ARGB_8888
-   )
-   val snapshotCanvas=android.graphics.Canvas(bitmap)
-   snapshotCanvas.scale(scale,scale)
-   pageHost.draw(snapshotCanvas)
-   transitionBitmap=bitmap
-   transitionImage=android.widget.ImageView(this).apply {
-    setImageBitmap(bitmap)
-    scaleType=android.widget.ImageView.ScaleType.FIT_XY
-    isClickable=false
-    importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-   }
-  }
-
-  oldChildren.forEach { it.setLayerType(android.view.View.LAYER_TYPE_NONE,null) }
   pageHost.removeAllViews()
 
-  page.alpha=if(appAnimations) 0.0f else 1f
-  page.translationX=if(appAnimations) dp(if(nextTab>=previousTab) 16 else -16).toFloat() else 0f
+  page.alpha=if(appAnimations) 0.96f else 1f
+  page.translationX=if(appAnimations) dp(if(nextTab>=previousTab) 10 else -10).toFloat() else 0f
   page.translationY=0f
   page.scaleX=1f
   page.scaleY=1f
   page.setLayerType(if(appAnimations) android.view.View.LAYER_TYPE_HARDWARE else android.view.View.LAYER_TYPE_NONE,null)
   pageHost.addView(page,FrameLayout.LayoutParams(-1,-1))
 
-  val image=transitionImage
-  if(image!=null) {
-   activePageTransitionImage=image
-   activePageTransitionBitmap=transitionBitmap
-   pageHost.addView(image,FrameLayout.LayoutParams(-1,-1))
-   image.alpha=1f
-   image.animate()
-    .alpha(0f)
-    .setDuration(280L)
-    .setInterpolator(android.view.animation.PathInterpolator(0.20f,0.70f,0.25f,1f))
-    .withEndAction {
-     if(image.parent===pageHost) pageHost.removeView(image)
-     image.setImageDrawable(null)
-     if(activePageTransitionImage===image) {
-      activePageTransitionImage=null
-      activePageTransitionBitmap=null
-     }
-     transitionBitmap?.let { if(!it.isRecycled) it.recycle() }
-    }
-    .start()
-  }
-
   if(appAnimations) {
    page.animate().cancel()
    page.animate()
     .alpha(1f)
     .translationX(0f)
-    .setDuration(300L)
+    .setDuration(210L)
     .setInterpolator(android.view.animation.PathInterpolator(0.20f,0.70f,0.25f,1f))
     .withEndAction { page.setLayerType(android.view.View.LAYER_TYPE_NONE,null) }
     .start()
