@@ -1690,7 +1690,7 @@ class MainActivity:Activity() {
  private fun addLesson() {
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
   val subject=EditText(this).apply{hint="Название урока";setSingleLine()}
-  val useBells=CheckBox(this).apply{text="Автоматически по звонкам школы";setTextColor(Color.WHITE);isChecked=schoolBellPrefs().getBoolean("configured",false)}
+  val useBells=GlassControls.switch(this, uiAccent()).apply{text="Автоматически по звонкам школы";setTextColor(Color.WHITE);isChecked=schoolBellPrefs().getBoolean("configured",false)}
   val start=EditText(this).apply{hint="Начало, например 08:30";setSingleLine()}
   val end=EditText(this).apply{hint="Конец, например 09:15";setSingleLine()}
   fun syncTimeFields(){start.visibility=if(useBells.isChecked) android.view.View.GONE else android.view.View.VISIBLE;end.visibility=start.visibility}
