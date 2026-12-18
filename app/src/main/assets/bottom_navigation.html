@@ -37,14 +37,15 @@ nav[data-glass=tabs] button[aria-selected=true] .caption{font-weight:800;text-sh
 <body>
 <div id="nav-shell">
 <nav data-glass="tabs" aria-label="Основная навигация">
-<button type="button" data-tab="0" aria-selected="true"><span class="ico">▦</span><span class="caption">Уроки</span></button>
-<button type="button" data-tab="1" aria-selected="false"><span class="ico">⌁</span><span class="caption">Обзор</span></button>
-<button type="button" data-tab="2" aria-selected="false"><span class="ico">◈</span><span class="caption">Виджет</span></button>
-<button type="button" data-tab="3" aria-selected="false"><span class="ico">⚙</span><span class="caption">Настройки</span></button>
-<button type="button" data-tab="4" aria-selected="false"><span class="ico">⌖</span><span class="caption">Дорога</span></button>
+<button type="button" data-tab="0" aria-label="Уроки" aria-selected="true"></button>
+<button type="button" data-tab="1" aria-label="Обзор" aria-selected="false"></button>
+<button type="button" data-tab="2" aria-label="Виджет" aria-selected="false"></button>
+<button type="button" data-tab="3" aria-label="Настройки" aria-selected="false"></button>
+<button type="button" data-tab="4" aria-label="Дорога" aria-selected="false"></button>
 </nav>
 </div>
 <script>
+LiquidGlass.config.sound = 0.6;
 (function(){
  const buttons=Array.from(document.querySelectorAll('nav[data-glass=tabs] button'));
  buttons.forEach(button=>button.addEventListener('click',()=>{
