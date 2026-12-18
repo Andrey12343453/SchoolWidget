@@ -175,7 +175,7 @@ class LiquidGlassSlider(context: Context, private val accentColor: Int) : WebVie
               * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
               html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
               body { display:flex;align-items:center;justify-content:stretch;padding:16px 18px;overflow:visible; }
-              #glassSlider { position:relative;display:block;width:100%;height:40px!important;flex:0 0 40px;overflow:visible!important;margin:0; }
+              #glassSlider { position:relative;display:block;width:100%;min-width:0;height:40px!important;flex:1 1 auto;overflow:visible!important;margin:0; }
             </style>
             <script src="liquid-glass.min.js"></script>
             </head><body>
