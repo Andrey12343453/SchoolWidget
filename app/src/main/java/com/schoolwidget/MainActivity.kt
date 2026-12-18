@@ -526,7 +526,7 @@ class MainActivity:Activity() {
    bottomNavLabels.getOrNull(index)?.apply {
     setTextColor(color)
     alpha=if(selected) 1f else .96f
-    setTypeface(typeface,if(selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.MEDIUM)
+    setTypeface(if(selected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL))
    }
   }
  }
