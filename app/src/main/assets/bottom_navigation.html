@@ -56,8 +56,21 @@ nav[data-glass=tabs] button{
 }
 nav[data-glass=tabs] button .ico{display:block;flex:0 0 auto;font-size:21px;line-height:22px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.38);pointer-events:none}
 nav[data-glass=tabs] button .caption{display:block;flex:0 0 auto;font-size:10.5px;line-height:13px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
-nav[data-glass=tabs] button[aria-selected=true]{color:var(--glass-accent)}
-nav[data-glass=tabs] button[aria-selected=true] .caption{font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+/* Контраст содержимого выбранной капли: библиотека меняет цвет активного
+   пункта на акцентный, но на светлом стекле он теряется. Оставляем текст белым. */
+nav[data-glass=tabs] button,
+nav[data-glass=tabs] button[aria-selected=true],
+nav[data-glass=tabs][data-lg-accent] button[data-lg-on]{
+ color:#fff!important;
+}
+nav[data-glass=tabs] button[aria-selected=true] .ico,
+nav[data-glass=tabs] button[aria-selected=true] .caption,
+nav[data-glass=tabs][data-lg-accent] button[data-lg-on] .ico,
+nav[data-glass=tabs][data-lg-accent] button[data-lg-on] .caption{
+ color:#fff!important;
+ text-shadow:0 1px 3px rgba(0,0,0,.82),0 0 7px rgba(12,18,35,.48)!important;
+}
+nav[data-glass=tabs] button[aria-selected=true] .caption{font-weight:800}
 </style>
 </head>
 <body>
