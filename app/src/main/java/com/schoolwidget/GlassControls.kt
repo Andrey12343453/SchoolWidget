@@ -1,12 +1,12 @@
 package com.schoolwidget
 
-import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.LinearGradient
@@ -19,8 +19,8 @@ import android.widget.RadioButton
 import android.widget.SeekBar
 
 /**
- * Shared controls. GlassSwitch has a plain coloured rail and a temporary
- * Liquid Glass bubble which travels across the rail and fades away.
+ * Shared controls. The switch has a coloured rail which remains visible,
+ * plus a separate raised Liquid Glass bubble which appears, travels and fades.
  */
 object GlassControls {
     fun switch(context: Context, accent: Int): GlassSwitch =
@@ -51,13 +51,12 @@ object GlassControls {
 }
 
 /**
- * Reference-style toggle:
- *  - only green/grey track remains visible when idle;
- *  - a scaled Liquid Glass capsule appears on the old side;
- *  - the capsule glides to the new side and fades out on arrival.
- *
- * The control deliberately does NOT leave a permanent thumb, so the switch
- * looks clean at rest and the glass lens is the transition itself.
+ * Reference toggle:
+ *  - ON rail is muted deep green (#23443E);
+ *  - OFF rail is slate blue-grey (#314455);
+ *  - no permanent thumb;
+ *  - a raised glass lens appears over the rail, moves to the other side,
+ *    then dissolves. The glow and shadow extend beyond the rail plane.
  */
 class GlassSwitch(
     context: Context,
@@ -66,32 +65,29 @@ class GlassSwitch(
     private val density = resources.displayMetrics.density
     private val railWidth = 68f * density
     private val railHeight = 30f * density
-    private val bubbleWidth = 38f * density
+    private val bubbleWidth = 39f * density
     private val bubbleHeight = 24f * density
-    private val railInset = 1.4f * density
-    private val bubbleInset = 2.4f * density
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val railRect = RectF()
     private val bubbleRect = RectF()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
 
-    private val offColor = 0xFFADB8C6.toInt()
-    private val onColor = 0xFF79E64B.toInt()
+    private val onColor = 0xFF23443E.toInt()
+    private val offColor = 0xFF314455.toInt()
+
+    // Pale, cool pearl glass matching the selected bubble in the lower tab bar.
     private val glassBubble = LiquidGlassDrawable(
-        Color.argb(118, 236, 247, 255),
+        Color.argb(190, 137, 153, 180),
         bubbleHeight / 2f,
         100,
-        accent,
+        0xFFCADCF2.toInt(),
         false
     )
 
-    private var lastChecked = false
     private var ready = false
-    private var railProgress = 0f
     private var bubbleTravel = 0f
     private var bubbleAlpha = 0f
     private var bubbleScale = 1f
-    private var transitionAnimator: ValueAnimator? = null
+    private var travelAnimator: ValueAnimator? = null
 
     init {
         setButtonDrawable(null as Drawable?)
@@ -106,8 +102,6 @@ class GlassSwitch(
         isFocusable = true
         isHapticFeedbackEnabled = true
         setPadding(paddingLeft, (4f * density).toInt(), paddingRight, (4f * density).toInt())
-        lastChecked = isChecked
-        railProgress = if (isChecked) 1f else 0f
         ready = true
     }
 
@@ -122,66 +116,57 @@ class GlassSwitch(
         }
     }
 
-    override fun drawableStateChanged() {
-        super.drawableStateChanged()
-        if (!ready) return
-
-        val checkedNow = isChecked
-        if (checkedNow != lastChecked) {
-            val wasChecked = lastChecked
-            lastChecked = checkedNow
-            startGlassTransition(wasChecked, checkedNow)
+    override fun setChecked(checked: Boolean) {
+        val previous = isChecked
+        super.setChecked(checked)
+        if (ready && previous != checked) {
+            startGlassTransition(previous, checked)
         }
     }
 
     private fun startGlassTransition(fromChecked: Boolean, toChecked: Boolean) {
-        transitionAnimator?.cancel()
+        travelAnimator?.cancel()
 
         val start = if (fromChecked) 1f else 0f
         val end = if (toChecked) 1f else 0f
         bubbleTravel = start
         bubbleAlpha = 0f
-        bubbleScale = 0.86f
+        bubbleScale = 0.90f
 
-        transitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 470L
+        travelAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 500L
             interpolator = PathInterpolator(0.18f, 0.72f, 0.22f, 1f)
             addUpdateListener { animation ->
                 val t = animation.animatedValue as Float
-                railProgress = start + (end - start) * t
                 bubbleTravel = start + (end - start) * t
 
-                // Glass gently appears, remains visible while travelling,
-                // then dissolves as it reaches the opposite edge.
+                // Small lens entrance, full visibility while gliding, soft fade at arrival.
                 bubbleAlpha = when {
-                    t < 0.16f -> (t / 0.16f).coerceIn(0f, 1f)
-                    t > 0.78f -> (1f - (t - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                    t < 0.13f -> (t / 0.13f).coerceIn(0f, 1f)
+                    t > 0.80f -> (1f - (t - 0.80f) / 0.20f).coerceIn(0f, 1f)
                     else -> 1f
                 }
-                val pulse = kotlin.math.sin(t * Math.PI).toFloat().coerceAtLeast(0f)
-                bubbleScale = 0.86f + 0.17f * pulse
+
+                val bulge = kotlin.math.sin(t * Math.PI).toFloat().coerceAtLeast(0f)
+                bubbleScale = 0.92f + 0.16f * bulge
                 invalidate()
             }
-            doOnEnd {
-                railProgress = end
-                bubbleAlpha = 0f
-                bubbleScale = 1f
-                invalidate()
-            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!cancelled) {
+                        bubbleAlpha = 0f
+                        bubbleScale = 1f
+                        bubbleTravel = end
+                        invalidate()
+                    }
+                }
+            })
             start()
         }
-    }
-
-    private fun ValueAnimator.doOnEnd(action: () -> Unit) {
-        addListener(object : android.animation.AnimatorListenerAdapter() {
-            private var cancelled = false
-            override fun onAnimationCancel(animation: android.animation.Animator) {
-                cancelled = true
-            }
-            override fun onAnimationEnd(animation: android.animation.Animator) {
-                if (!cancelled) action()
-            }
-        })
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -192,55 +177,67 @@ class GlassSwitch(
         val left = right - railWidth
         railRect.set(left, centerY - railHeight / 2f, right, centerY + railHeight / 2f)
 
-        drawTrack(canvas)
-        drawTravelingGlassBubble(canvas)
+        drawTrack(canvas, if (isChecked) onColor else offColor)
+        drawRaisedGlassBubble(canvas)
     }
 
-    private fun drawTrack(canvas: Canvas) {
-        val p = railProgress.coerceIn(0f, 1f)
-        val base = ArgbEvaluator().evaluate(p, offColor, onColor) as Int
-        val top = blend(base, Color.WHITE, 0.20f)
-        val bottom = blend(base, Color.BLACK, 0.10f)
+    private fun drawTrack(canvas: Canvas, color: Int) {
         val radius = railHeight / 2f
+        val top = blend(color, Color.WHITE, 0.12f)
+        val bottom = blend(color, Color.BLACK, 0.12f)
 
-        // Plain two-state rail: green when ON and soft grey when OFF.
+        // The rail takes its final state colour immediately; the bubble is
+        // a separate moving object and never replaces or recolours the rail.
         paint.style = Paint.Style.FILL
         paint.shader = null
-        paint.color = 0x26000A16
+        paint.color = 0x36000A16
         canvas.drawRoundRect(
-            RectF(railRect).apply { offset(0f, 0.8f * density) },
+            RectF(railRect).apply { offset(0f, 1.2f * density) },
             radius, radius, paint
         )
+
         paint.shader = LinearGradient(
             railRect.left, railRect.top, railRect.left, railRect.bottom,
-            intArrayOf(top, base, bottom),
-            floatArrayOf(0f, 0.50f, 1f),
+            intArrayOf(top, color, bottom),
+            floatArrayOf(0f, 0.52f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(railRect, radius, radius, paint)
         paint.shader = null
 
-        // Only one discreet contour. No fixed white thumb or stacked rims.
+        // One fine contour and a small upper-edge reflection.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.85f * density
-        paint.color = Color.argb(112, 247, 252, 255)
+        paint.strokeWidth = 0.9f * density
+        paint.color = 0x997D9BAA.toInt()
         canvas.drawRoundRect(
             RectF(railRect).apply { inset(0.45f * density, 0.45f * density) },
             radius, radius, paint
         )
         paint.style = Paint.Style.FILL
+
+        val sheen = RectF(
+            railRect.left + 2f * density,
+            railRect.top + density,
+            railRect.right - 2f * density,
+            railRect.centerY() + density
+        )
+        paint.color = 0x24FFFFFF
+        canvas.drawRoundRect(sheen, radius, radius, paint)
     }
 
-    private fun drawTravelingGlassBubble(canvas: Canvas) {
+    private fun drawRaisedGlassBubble(canvas: Canvas) {
         if (bubbleAlpha <= 0.002f) return
 
-        val available = (railWidth - bubbleWidth - bubbleInset * 2f).coerceAtLeast(0f)
-        val x = railRect.left + bubbleInset + available * bubbleTravel.coerceIn(0f, 1f)
-        val centerX = x + bubbleWidth / 2f
+        val inset = 2.2f * density
+        val travel = (railWidth - bubbleWidth - inset * 2f).coerceAtLeast(0f)
+        val left = railRect.left + inset + travel * bubbleTravel.coerceIn(0f, 1f)
+        val centerX = left + bubbleWidth / 2f
         val centerY = railRect.centerY()
-        val w = bubbleWidth * bubbleScale
-        val h = bubbleHeight * (0.98f + 0.02f * bubbleScale)
 
+        // Slightly larger than the rail's inner height. The halo also extends
+        // outside the pill, making the lens look raised above the coloured track.
+        val w = bubbleWidth * bubbleScale
+        val h = bubbleHeight * (1f + 0.05f * (bubbleScale - 1f))
         bubbleRect.set(
             centerX - w / 2f,
             centerY - h / 2f,
@@ -248,16 +245,27 @@ class GlassSwitch(
             centerY + h / 2f
         )
 
-        val save = canvas.save()
-        val alpha = (bubbleAlpha * 255f).toInt().coerceIn(0, 255)
+        val glowAlpha = (bubbleAlpha * 82f).toInt().coerceIn(0, 82)
+        val glowRadius = maxOf(w, h) * 0.80f
         paint.style = Paint.Style.FILL
-        paint.shader = null
-        paint.color = Color.argb((48f * bubbleAlpha).toInt(), 0, 8, 18)
-        canvas.drawRoundRect(
-            RectF(bubbleRect).apply { offset(0f, 0.8f * density) },
-            h / 2f, h / 2f, paint
+        paint.shader = RadialGradient(
+            centerX, centerY, glowRadius,
+            intArrayOf(Color.argb(glowAlpha, 220, 236, 255), 0x00DCEBFF),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
         )
+        canvas.drawCircle(centerX, centerY, glowRadius, paint)
+        paint.shader = null
 
+        // Dark floating shadow below the capsule, visibly outside the rail plane.
+        paint.color = Color.argb((92f * bubbleAlpha).toInt(), 0, 7, 18)
+        val shadow = RectF(bubbleRect).apply {
+            inset(-1.6f * density, -1.2f * density)
+            offset(0f, 2.2f * density)
+        }
+        canvas.drawRoundRect(shadow, shadow.height() / 2f, shadow.height() / 2f, paint)
+
+        val alpha = (bubbleAlpha * 255f).toInt().coerceIn(0, 255)
         glassBubble.setBounds(
             bubbleRect.left.toInt(),
             bubbleRect.top.toInt(),
@@ -266,7 +274,22 @@ class GlassSwitch(
         )
         glassBubble.alpha = alpha
         glassBubble.draw(canvas)
-        canvas.restoreToCount(save)
+
+        // A clear pearl glint on top of the elevated bubble.
+        val highlight = RectF(
+            bubbleRect.left + 1.4f * density,
+            bubbleRect.top + 1.1f * density,
+            bubbleRect.right - 1.4f * density,
+            bubbleRect.centerY() + density * 0.6f
+        )
+        paint.shader = LinearGradient(
+            highlight.left, highlight.top, highlight.left, highlight.bottom,
+            intArrayOf(0xAFFFFFFF.toInt(), 0x42FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.62f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(highlight, bubbleHeight / 2f, bubbleHeight / 2f, paint)
+        paint.shader = null
     }
 
     private fun blend(from: Int, to: Int, amount: Float): Int {
@@ -280,17 +303,16 @@ class GlassSwitch(
 
     override fun jumpDrawablesToCurrentState() {
         super.jumpDrawablesToCurrentState()
-        transitionAnimator?.cancel()
-        railProgress = if (isChecked) 1f else 0f
+        travelAnimator?.cancel()
         bubbleAlpha = 0f
         bubbleScale = 1f
-        lastChecked = isChecked
+        bubbleTravel = if (isChecked) 1f else 0f
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
-        transitionAnimator?.cancel()
-        transitionAnimator = null
+        travelAnimator?.cancel()
+        travelAnimator = null
         super.onDetachedFromWindow()
     }
 }
