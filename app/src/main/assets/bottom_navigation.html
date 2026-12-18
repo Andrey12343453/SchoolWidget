@@ -36,17 +36,12 @@ nav[data-glass=tabs]{
  background:rgba(205,216,245,.105);
  border:1px solid rgba(245,248,255,.38);
  box-shadow:0 7px 24px rgba(0,0,0,.22),inset 0 1px 1px rgba(255,255,255,.24);
- --glass-pill:rgba(205,216,255,.27);
  overflow:visible;
 }
-/* Усиливаем именно выбранную стеклянную каплю библиотеки:
-   полупрозрачная заливка, мягкое внутреннее свечение и контрастный кант. */
+/* Сохраняем оригинальную прозрачность и материал капли библиотеки.
+   Добавляем только тонкую границу, не подменяя её заливку и блики. */
 nav[data-glass=tabs]>.lg-pill{
- background:var(--glass-pill,rgba(205,216,255,.27))!important;
- -webkit-backdrop-filter:blur(13px) saturate(1.65);
- backdrop-filter:blur(13px) saturate(1.65);
- border:1px solid rgba(248,250,255,.48);
- box-shadow:0 2px 12px rgba(0,0,0,.16),inset 0 1px 1px rgba(255,255,255,.48),inset 0 -1px 1px rgba(255,255,255,.18);
+ border:1px solid rgba(248,250,255,.42);
 }
 nav[data-glass=tabs] button{
  position:relative;flex:1;min-width:0;height:100%;padding:4px 1px;
