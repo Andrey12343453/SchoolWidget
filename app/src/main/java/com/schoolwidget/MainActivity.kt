@@ -434,6 +434,10 @@ class MainActivity:Activity() {
   bottomBar.removeAllViews()
   bottomBar.background=null
   bottomBar.setPadding(0,0,0,0)
+  bottomNavButtons.clear()
+  bottomNavIcons.clear()
+  bottomNavLabels.clear()
+
   val browser=WebView(this).apply {
    setBackgroundColor(Color.TRANSPARENT)
    setLayerType(android.view.View.LAYER_TYPE_HARDWARE,null)
@@ -444,7 +448,6 @@ class MainActivity:Activity() {
    settings.databaseEnabled=false
    settings.loadsImagesAutomatically=false
    settings.javaScriptCanOpenWindowsAutomatically=false
-   settings.javaScriptCanOpenWindowsAutomatically=false
    isVerticalScrollBarEnabled=false
    isHorizontalScrollBarEnabled=false
    overScrollMode=android.view.View.OVER_SCROLL_NEVER
@@ -454,6 +457,7 @@ class MainActivity:Activity() {
      syncBottomGlassSelection(currentTab,false)
      val accent=String.format(Locale.US,"#%06X",0xFFFFFF and uiAccent())
      evaluateJavascript("window.setGlassAccent && window.setGlassAccent('$accent');",null)
+     applyBottomNavigationLabels(currentTab)
     }
    }
    webChromeClient=WebChromeClient()
@@ -461,7 +465,70 @@ class MainActivity:Activity() {
   }
   bottomGlassWebView=browser
   bottomBar.addView(browser,FrameLayout.LayoutParams(-1,-1))
+
+  // Text and icons are native siblings above WebView. The Liquid Glass tab lens
+  // clips its own HTML tab contents while moving; native labels remain crisp.
+  val labels=LinearLayout(this).apply {
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER
+   setPadding(dp(8),dp(5),dp(8),dp(5))
+   clipChildren=false
+   clipToPadding=false
+   isClickable=false
+   isFocusable=false
+  }
+  bottomNavItems.forEach { (title,glyph) ->
+   val item=LinearLayout(this).apply {
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
+    isClickable=false
+    isFocusable=false
+    contentDescription=title
+   }
+   val icon=TextView(this).apply {
+    text=glyph
+    textSize=21f
+    gravity=Gravity.CENTER
+    setTextColor(Color.WHITE)
+    includeFontPadding=false
+    isClickable=false
+    isFocusable=false
+   }
+   val caption=TextView(this).apply {
+    text=title
+    textSize=10.5f
+    gravity=Gravity.CENTER
+    setTextColor(Color.WHITE)
+    setTypeface(typeface,android.graphics.Typeface.BOLD)
+    includeFontPadding=false
+    isClickable=false
+    isFocusable=false
+   }
+   item.addView(icon,LinearLayout.LayoutParams(-2,dp(25)))
+   item.addView(caption,LinearLayout.LayoutParams(-2,dp(16)))
+   labels.addView(item,LinearLayout.LayoutParams(0,-1,1f))
+   bottomNavButtons.add(item)
+   bottomNavIcons.add(icon)
+   bottomNavLabels.add(caption)
+  }
+  bottomBar.addView(labels,FrameLayout.LayoutParams(-1,-1))
+  applyBottomNavigationLabels(currentTab)
   browser.loadUrl("file:///android_asset/bottom_navigation.html")
+ }
+
+ private fun applyBottomNavigationLabels(selectedTab:Int) {
+  val accent=uiAccent()
+  bottomNavButtons.forEachIndexed { index,item ->
+   val selected=index==selectedTab
+   item.isSelected=selected
+   val color=if(selected) accent else Color.WHITE
+   bottomNavIcons.getOrNull(index)?.setTextColor(color)
+   bottomNavLabels.getOrNull(index)?.apply {
+    setTextColor(color)
+    alpha=if(selected) 1f else .96f
+    setTypeface(typeface,if(selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.MEDIUM)
+   }
+  }
  }
 
  inner class BottomGlassBridge {
@@ -483,6 +550,7 @@ class MainActivity:Activity() {
 
  private fun updateBottomNavigation(previousTab:Int,selectedTab:Int) {
   syncBottomGlassSelection(selectedTab,appAnimations && previousTab!=selectedTab)
+  applyBottomNavigationLabels(selectedTab)
   val accent=String.format(Locale.US,"#%06X",0xFFFFFF and uiAccent())
   bottomGlassWebView?.evaluateJavascript("window.setGlassAccent && window.setGlassAccent('$accent');",null)
  }
