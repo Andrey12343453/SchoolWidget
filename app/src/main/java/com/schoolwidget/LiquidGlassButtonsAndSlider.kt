@@ -26,6 +26,10 @@ class LiquidGlassButton(context: Context, initialText: String, private val accen
     var isAllCaps: Boolean = false
         set(value) { field = value; updateHtml() }
 
+    var minWidth: Int
+        get() = minimumWidth
+        set(value) { minimumWidth = value }
+
     init {
         setBackgroundColor(Color.TRANSPARENT)
         setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
