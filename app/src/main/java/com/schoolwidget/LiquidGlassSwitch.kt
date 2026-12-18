@@ -32,7 +32,7 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
 
     var isChecked: Boolean
         get() = checked
-        set(value) { setChecked(value) }
+        set(value) { updateChecked(value) }
 
     init {
         orientation = HORIZONTAL
@@ -73,20 +73,20 @@ class LiquidGlassSwitch(context: Context, accent: Int) : LinearLayout(context) {
             loadDataWithBaseURL("file:///android_asset/", html(accent), "text/html", "UTF-8", null)
         }
         addView(glassView, LayoutParams((76 * density).toInt(), (48 * density).toInt()))
-        setOnClickListener { setChecked(!checked) }
+        setOnClickListener { updateChecked(!checked) }
         contentDescription = "Переключатель"
     }
 
     fun setTextColor(color: Int) { labelView.setTextColor(color) }
 
-    fun setChecked(value: Boolean) {
+    private fun updateChecked(value: Boolean) {
         if (checked == value) return
         checked = value
         syncHtmlState()
         listener?.invoke(this, checked)
     }
 
-    fun toggle() = setChecked(!checked)
+    fun toggle() = updateChecked(!checked)
 
     fun setOnCheckedChangeListener(callback: ((LiquidGlassSwitch, Boolean) -> Unit)?) {
         listener = callback
