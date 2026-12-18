@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -45,6 +46,158 @@ class LiquidGlassDrawable(
     private var drawableAlpha = 255
     private var colorFilter: ColorFilter? = null
 
+    // Gradient objects are expensive to allocate repeatedly during scrolling.
+    // Rebuild them only when Drawable bounds change; all material parameters
+    // are immutable for this Drawable instance.
+    private val shaderCacheBounds = Rect()
+    private var shaderCacheValid = false
+    private var baseMaterialShader: Shader? = null
+    private var accentGlowShader: Shader? = null
+    private var surfaceShineShader: Shader? = null
+    private var upperRefractionShader: Shader? = null
+    private var lowerRefractionShader: Shader? = null
+    private var outerRimShader: Shader? = null
+    private var innerRimShader: Shader? = null
+    private var fallbackEdgeShader: Shader? = null
+    private var fallbackSpecularOneShader: Shader? = null
+    private var fallbackSpecularTwoShader: Shader? = null
+    private var fallbackBevelShader: Shader? = null
+
+    override fun onBoundsChange(bounds: Rect) {
+        shaderCacheValid = false
+        super.onBoundsChange(bounds)
+    }
+
+    private fun ensureShaderCache(width: Float, height: Float, alpha: Int, source: Int, materialStrength: Float) {
+        if (shaderCacheValid && shaderCacheBounds == bounds) return
+
+        shaderCacheBounds.set(bounds)
+        val accentGlow = Color.argb(48, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val clearAccent = Color.argb(0, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val bandHeight = (height * .14f).coerceAtLeast(2f)
+
+        baseMaterialShader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(
+                Color.argb((alpha * .86f).toInt(), Color.red(source), Color.green(source), Color.blue(source)),
+                Color.argb(alpha, Color.red(source), Color.green(source), Color.blue(source)),
+                Color.argb((alpha * .68f).toInt(), Color.red(source), Color.green(source), Color.blue(source))
+            ),
+            floatArrayOf(0f, .48f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        accentGlowShader = RadialGradient(
+            rect.left + width * .16f,
+            rect.top + height * .08f,
+            maxOf(width, height) * .9f,
+            intArrayOf(accentGlow, clearAccent),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        surfaceShineShader = LinearGradient(
+            rect.left, rect.top, rect.left + width * .08f, rect.top + height * .78f,
+            intArrayOf(
+                Color.argb(84, 255, 255, 255),
+                Color.argb(28, 255, 255, 255),
+                Color.argb(0, 255, 255, 255)
+            ),
+            floatArrayOf(0f, .22f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        upperRefractionShader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.top + bandHeight,
+            intArrayOf(
+                Color.argb(66, 255, 255, 255),
+                Color.argb(20, 255, 255, 255),
+                Color.argb(0, 255, 255, 255)
+            ),
+            floatArrayOf(0f, .3f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        lowerRefractionShader = LinearGradient(
+            rect.left, rect.bottom - bandHeight * 1.8f,
+            rect.right, rect.bottom,
+            intArrayOf(
+                Color.argb(0, 220, 244, 255),
+                Color.argb(24, 220, 244, 255),
+                Color.argb(34, 255, 255, 255)
+            ),
+            floatArrayOf(0f, .72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        outerRimShader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(
+                Color.argb(224, 255, 255, 255),
+                Color.argb(82, 226, 244, 255),
+                Color.argb(158, 255, 255, 255),
+                Color.argb(78, 190, 218, 255)
+            ),
+            floatArrayOf(0f, .34f, .7f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        innerRimShader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(
+                Color.argb(104, 255, 255, 255),
+                Color.argb(24, 255, 255, 255),
+                Color.argb(58, 222, 243, 255),
+                Color.argb(18, 255, 255, 255)
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+
+        // Cached Canvas fallback for devices without the AGSL renderer.
+        val spotRadius = maxOf(width, height) * .34f
+        fallbackEdgeShader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.bottom,
+            intArrayOf(
+                Color.argb(78, 255, 255, 255),
+                Color.argb(18, 255, 255, 255),
+                Color.argb(0, 255, 255, 255),
+                Color.argb(24, 207, 235, 255)
+            ),
+            floatArrayOf(0f, .18f, .72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        fallbackSpecularOneShader = RadialGradient(
+            rect.left + width * .23f,
+            rect.top + height * .12f,
+            spotRadius,
+            intArrayOf(
+                Color.argb((48f + materialStrength * 22f).toInt(), 255, 255, 255),
+                Color.argb(12, 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, .4f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        fallbackSpecularTwoShader = RadialGradient(
+            rect.right - width * .18f,
+            rect.bottom - height * .12f,
+            spotRadius * .72f,
+            intArrayOf(
+                Color.argb(25, 218, 242, 255),
+                Color.argb(8, 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, .46f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        fallbackBevelShader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.top + height * .08f,
+            intArrayOf(
+                Color.argb(0, 255, 255, 255),
+                Color.argb((58f + materialStrength * 34f).toInt(), 255, 255, 255),
+                Color.argb(0, 255, 255, 255)
+            ),
+            floatArrayOf(0f, .5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        shaderCacheValid = true
+    }
+
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.isEmpty) return
@@ -69,71 +222,33 @@ class LiquidGlassDrawable(
             Color.rgb(Color.red(fill), Color.green(fill), Color.blue(fill))
         }
 
-        val top = Color.argb((alpha * .86f).toInt(), Color.red(source), Color.green(source), Color.blue(source))
-        val middle = Color.argb(alpha, Color.red(source), Color.green(source), Color.blue(source))
-        val bottom = Color.argb((alpha * .68f).toInt(), Color.red(source), Color.green(source), Color.blue(source))
+        ensureShaderCache(width, height, alpha, source, materialStrength)
 
         canvas.save()
         canvas.clipPath(path)
 
         // Base translucent material: keep the underlying app scene visible.
-        basePaint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(top, middle, bottom),
-            floatArrayOf(0f, .48f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        basePaint.shader = baseMaterialShader
         applyPaint(basePaint)
         canvas.drawRect(rect, basePaint)
         basePaint.shader = null
 
         // Soft accent light, similar to the colored environment reflection
         // used by the source WebGL shader.
-        val accentGlow = Color.argb(
-            48,
-            Color.red(accent),
-            Color.green(accent),
-            Color.blue(accent)
-        )
-        glowPaint.shader = RadialGradient(
-            rect.left + width * .16f,
-            rect.top + height * .08f,
-            maxOf(width, height) * .9f,
-            intArrayOf(accentGlow, Color.argb(0, Color.red(accent), Color.green(accent), Color.blue(accent))),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        glowPaint.shader = accentGlowShader
         applyPaint(glowPaint)
         canvas.drawRect(rect, glowPaint)
         glowPaint.shader = null
 
         // Two broad reflections create a curved, two-surface glass impression.
-        shinePaint.shader = LinearGradient(
-            rect.left, rect.top, rect.left + width * .08f, rect.top + height * .78f,
-            intArrayOf(
-                Color.argb(84, 255, 255, 255),
-                Color.argb(28, 255, 255, 255),
-                Color.argb(0, 255, 255, 255)
-            ),
-            floatArrayOf(0f, .22f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        shinePaint.shader = surfaceShineShader
         applyPaint(shinePaint)
         canvas.drawRect(rect, shinePaint)
         shinePaint.shader = null
 
         // A narrow upper glint and a softer lower reflection.
         val bandHeight = (height * .14f).coerceAtLeast(2f)
-        refractionPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.top + bandHeight,
-            intArrayOf(
-                Color.argb(66, 255, 255, 255),
-                Color.argb(20, 255, 255, 255),
-                Color.argb(0, 255, 255, 255)
-            ),
-            floatArrayOf(0f, .3f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        refractionPaint.shader = upperRefractionShader
         applyPaint(refractionPaint)
         canvas.drawRoundRect(
             rect.left + 1f, rect.top + 1f, rect.right - 1f,
@@ -141,17 +256,7 @@ class LiquidGlassDrawable(
         )
         refractionPaint.shader = null
 
-        refractionPaint.shader = LinearGradient(
-            rect.left, rect.bottom - bandHeight * 1.8f,
-            rect.right, rect.bottom,
-            intArrayOf(
-                Color.argb(0, 220, 244, 255),
-                Color.argb(24, 220, 244, 255),
-                Color.argb(34, 255, 255, 255)
-            ),
-            floatArrayOf(0f, .72f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        refractionPaint.shader = lowerRefractionShader
         applyPaint(refractionPaint)
         canvas.drawRect(
             rect.left, rect.bottom - bandHeight * 1.8f,
@@ -170,17 +275,7 @@ class LiquidGlassDrawable(
 
         // Bright outer rim: the slight color shift suggests light dispersion
         // without making the whole panel look like a neon border.
-        rimPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(
-                Color.argb(224, 255, 255, 255),
-                Color.argb(82, 226, 244, 255),
-                Color.argb(158, 255, 255, 255),
-                Color.argb(78, 190, 218, 255)
-            ),
-            floatArrayOf(0f, .34f, .7f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        rimPaint.shader = outerRimShader
         rimPaint.strokeWidth = 1.15f
         applyPaint(rimPaint)
         canvas.drawRoundRect(
@@ -191,17 +286,7 @@ class LiquidGlassDrawable(
         rimPaint.shader = null
 
         // Fine inner stroke gives the material a glass-sheet boundary.
-        innerPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(
-                Color.argb(104, 255, 255, 255),
-                Color.argb(24, 255, 255, 255),
-                Color.argb(58, 222, 243, 255),
-                Color.argb(18, 255, 255, 255)
-            ),
-            null,
-            Shader.TileMode.CLAMP
-        )
+        innerPaint.shader = innerRimShader
         innerPaint.strokeWidth = .8f
         applyPaint(innerPaint)
         canvas.drawRoundRect(
@@ -255,67 +340,25 @@ class LiquidGlassDrawable(
         val edgeAlpha = (32f + materialStrength * 34f).toInt()
         val softWhite = Color.argb(edgeAlpha, 255, 255, 255)
 
-        // Fresnel-like edge glow: strongest at the rim, quickly fading inward.
-        glowPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(
-                Color.argb(78, 255, 255, 255),
-                Color.argb(18, 255, 255, 255),
-                Color.argb(0, 255, 255, 255),
-                Color.argb(24, 207, 235, 255)
-            ),
-            floatArrayOf(0f, .18f, .72f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        // Cached Fresnel-like edge glow.
+        glowPaint.shader = fallbackEdgeShader
         applyPaint(glowPaint)
         canvas.drawRect(rect, glowPaint)
         glowPaint.shader = null
 
         // Multi-light specular spots; deliberately broad and low contrast.
-        val spotRadius = maxOf(width, height) * .34f
-        shinePaint.shader = RadialGradient(
-            rect.left + width * .23f,
-            rect.top + height * .12f,
-            spotRadius,
-            intArrayOf(
-                Color.argb((48f + materialStrength * 22f).toInt(), 255, 255, 255),
-                Color.argb(12, 255, 255, 255),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0f, .4f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        shinePaint.shader = fallbackSpecularOneShader
         applyPaint(shinePaint)
         canvas.drawRect(rect, shinePaint)
         shinePaint.shader = null
 
-        shinePaint.shader = RadialGradient(
-            rect.right - width * .18f,
-            rect.bottom - height * .12f,
-            spotRadius * .72f,
-            intArrayOf(
-                Color.argb(25, 218, 242, 255),
-                Color.argb(8, 255, 255, 255),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0f, .46f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        shinePaint.shader = fallbackSpecularTwoShader
         applyPaint(shinePaint)
         canvas.drawRect(rect, shinePaint)
         shinePaint.shader = null
 
         // A narrow bright line follows the upper bevel.
-        refractionPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.top + height * .08f,
-            intArrayOf(
-                Color.argb(0, 255, 255, 255),
-                Color.argb((58f + materialStrength * 34f).toInt(), 255, 255, 255),
-                Color.argb(0, 255, 255, 255)
-            ),
-            floatArrayOf(0f, .5f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        refractionPaint.shader = fallbackBevelShader
         applyPaint(refractionPaint)
         canvas.drawRoundRect(
             rect.left + cornerRadius * .45f, rect.top + 1f,
