@@ -95,12 +95,13 @@ class PlannerActivity : Activity() {
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
-    private fun card(padding: Int = 16) = LinearLayout(this).apply {
+    private fun card(padding: Int = 16) = LiquidGlassCardLayout(this, 22f, accent, false).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
         background = glass(22, 38)
         elevation = dp(9).toFloat()
         clipToPadding = false
+        clipChildren = false
     }
 
     private fun button(label: String, primary: Boolean = false) = Button(this).apply {
@@ -368,7 +369,7 @@ class PlannerActivity : Activity() {
             })
         } else {
             notes.take(3).forEach { note ->
-                val row = LinearLayout(this).apply {
+                val row = LiquidGlassCardLayout(this, 16f, accent, false).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     background = glass(16, 24)
