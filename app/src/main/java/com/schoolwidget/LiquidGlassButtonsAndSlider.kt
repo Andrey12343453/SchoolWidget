@@ -76,7 +76,7 @@ class LiquidGlassButton(context: Context, initialText: String, private val accen
                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;
                 box-shadow:0 5px 16px rgba(0,0,0,.13);
               }
-              button[data-glass=button].accent { background:rgba(155,131,255,.34); }
+              button[data-glass=button].accent { background:color-mix(in srgb,var(--glass-accent) 34%,transparent); }
               button[data-glass=button].winter:before {
                 content:"";position:absolute;left:8px;right:8px;top:0;height:5px;
                 border-radius:0 0 70% 70%;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));
