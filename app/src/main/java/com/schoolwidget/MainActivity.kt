@@ -848,9 +848,17 @@ class MainActivity:Activity() {
   actions.addView(glassButton("＋ ДЗ",true).apply{setOnClickListener{startActivity(Intent(this@MainActivity,PlannerActivity::class.java).putExtra("quick_add_task",true))}},LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(5)})
   actions.addView(glassButton("Ещё").apply{setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(0,dp(40),0.72f))
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
-  val scroll=ScrollView(this).apply{clipToPadding=false;isFillViewport=false}
+  // The bottom navigation overlays the page by design. Keep enough scrollable
+  // space after the last lesson so it can always be moved fully above the nav.
+  val scroll=ScrollView(this).apply{
+   clipToPadding=false
+   isFillViewport=false
+   isVerticalScrollBarEnabled=false
+   overScrollMode=android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+   setPadding(0,0,0,dp(104))
+  }
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8));layoutTransition=null}
-  scroll.addView(list)
+  scroll.addView(list,ScrollView.LayoutParams(-1,-2))
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   render()
   return page
