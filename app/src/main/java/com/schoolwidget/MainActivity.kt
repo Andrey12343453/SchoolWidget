@@ -850,9 +850,39 @@ class MainActivity:Activity() {
   page.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   // The bottom navigation overlays the page by design. Keep enough scrollable
   // space after the last lesson so it can always be moved fully above the nav.
-  val scroll=ScrollView(this).apply{
+  val scroll=object:ScrollView(this@MainActivity) {
+   private val dragSlop=android.view.ViewConfiguration.get(this@MainActivity).scaledTouchSlop
+   private var downX=0f
+   private var downY=0f
+
+   override fun onInterceptTouchEvent(event:android.view.MotionEvent):Boolean {
+    val interceptedByScroll=super.onInterceptTouchEvent(event)
+    if(interceptedByScroll) return true
+
+    when(event.actionMasked) {
+     android.view.MotionEvent.ACTION_DOWN -> {
+      downX=event.x
+      downY=event.y
+     }
+     android.view.MotionEvent.ACTION_MOVE -> {
+      val dx=kotlin.math.abs(event.x-downX)
+      val dy=kotlin.math.abs(event.y-downY)
+      // Lesson cards are clickable and draggable, so explicitly give a clear
+      // vertical swipe to the list as soon as it passes Android's touch slop.
+      if(dy>dragSlop && dy>dx*1.15f) {
+       parent?.requestDisallowInterceptTouchEvent(true)
+       return true
+      }
+     }
+     android.view.MotionEvent.ACTION_UP,
+     android.view.MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+    }
+    return false
+   }
+  }.apply{
    clipToPadding=false
    isFillViewport=false
+   isNestedScrollingEnabled=false
    isVerticalScrollBarEnabled=false
    overScrollMode=android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
    setPadding(0,0,0,dp(104))
