@@ -858,7 +858,7 @@ class MainActivity:Activity() {
    setPadding(0,0,0,dp(104))
   }
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(1),0,dp(8));layoutTransition=null}
-  scroll.addView(list,ScrollView.LayoutParams(-1,-2))
+  scroll.addView(list,android.view.ViewGroup.LayoutParams(-1,-2))
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   render()
   return page
