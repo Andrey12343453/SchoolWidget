@@ -397,7 +397,7 @@ async function checkAppSession(env, body) {
       }
 
       if (now - Number(legacySession.last_check || 0) < RECHECK_SECONDS) {
-        return json({ ok: true, authorized: true });
+        return json({ ok: true, authorized: true, user_id: String(legacySession.user_id) });
       }
 
       try {
@@ -415,7 +415,7 @@ async function checkAppSession(env, body) {
           { expirationTtl: SESSION_TTL }
         );
 
-        return json({ ok: true, authorized: true });
+        return json({ ok: true, authorized: true, user_id: String(legacySession.user_id) });
       } catch (error) {
         console.error("Legacy session re-check failed:", error);
         return json({
@@ -463,7 +463,7 @@ async function checkAppSession(env, body) {
       ).bind(now, tokenHash).run();
     }
 
-    return json({ ok: true, authorized: true });
+    return json({ ok: true, authorized: true, user_id: String(session.telegram_id) });
   } catch (error) {
     console.error("App session check failed:", error);
 
