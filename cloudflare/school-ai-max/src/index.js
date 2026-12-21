@@ -37,32 +37,55 @@ async function authenticate(request, env) {
   const match = authorization.match(/^Bearer ([A-Za-z0-9_-]{40,100})$/);
   if (!match) return null;
 
-  // Verify against the existing subscription Worker. Its D1/KV storage is
-  // separate from the School AI database, so never query its session tables here.
-  try {
-    // Use the same session-check endpoint as the Android app.
-    // The subscription Worker returns the Telegram user ID for valid sessions.
-    const response = await fetch("https://schoolwidget-subscribe.barysnikov4321.workers.dev/auth/check", {
-      method: "POST",
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
-      body: JSON.stringify({ token: match[1] })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.ok || !result.authorized || !result.user_id) {
-      console.error("School AI session was not accepted by subscription Worker:", {
-        status: response.status,
-        ok: Boolean(result.ok),
-        authorized: Boolean(result.authorized),
-        hasUserId: Boolean(result.user_id),
-        error: result.error || null
+  // The subscription Worker owns the Telegram sessions. Do not query its D1
+  // tables from this Worker because the two Workers can use different databases.
+  const token = match[1];
+  const base = "https://schoolwidget-subscribe.barysnikov4321.workers.dev";
+  const requestOptions = {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store"
+    },
+    body: JSON.stringify({ token })
+  };
+
+  // Prefer the endpoint that resolves the Telegram ID. Older deployed versions
+  // may expose only /auth/check, which can confirm authorization without user_id.
+  for (const endpoint of ["/auth/verify", "/auth/check"]) {
+    try {
+      const response = await fetch(base + endpoint, requestOptions);
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.ok || !result.authorized) {
+        console.error("School AI session check rejected:", {
+          endpoint,
+          status: response.status,
+          ok: Boolean(result.ok),
+          authorized: Boolean(result.authorized),
+          error: result.error || null
+        });
+        continue;
+      }
+
+      if (result.user_id !== undefined && result.user_id !== null &&
+          String(result.user_id).trim() !== "") {
+        return String(result.user_id);
+      }
+
+      // Backward compatibility: some already-deployed /auth/check versions
+      // return authorized=true but do not include user_id. Keep authorization
+      // enforced and derive a stable pseudonymous account key from the token.
+      return "telegram-session:" + await hashToken(token);
+    } catch (error) {
+      console.error("School AI session endpoint failed:", {
+        endpoint,
+        message: String(error).slice(0, 180)
       });
-      return null;
     }
-    return String(result.user_id);
-  } catch (error) {
-    console.error("School Widget session verification failed:", error);
-    return null;
   }
+
+  return null;
 }
 
 async function ensureUser(env, userId) {
