@@ -758,33 +758,31 @@ object WidgetClock {
     }
 
     /**
-     * Schedule only the next meaningful timetable change. Unlike a repeating
-     * one-minute setExactAndAllowWhileIdle alarm, this does not hit Android's
-     * strict allow-while-idle delivery quota.
+     * Schedule only the next meaningful timetable change. With exact-alarm
+     * access use RTC (non-wakeup): it avoids the shared allow-while-idle quota
+     * used by lesson notifications and never wakes the phone just for a widget.
      */
     private fun scheduleNextTransition(context: Context) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pending = eventPendingIntent(context)
         val nextTransition = nextTransitionMillis(context)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (canUseExactAlarms(alarm)) {
-                    alarm.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, nextTransition, pending
-                    )
-                } else {
-                    alarm.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, nextTransition, pending
-                    )
-                }
+            if (canUseExactAlarms(alarm)) {
+                alarm.setExact(AlarmManager.RTC, nextTransition, pending)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                // Inexact fallback can still fire during idle, but Android may
+                // batch it. Unlock and the 30-minute widget update are recovery paths.
+                alarm.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, nextTransition, pending
+                )
             } else {
-                alarm.setExact(AlarmManager.RTC_WAKEUP, nextTransition, pending)
+                alarm.set(AlarmManager.RTC, nextTransition, pending)
             }
         } catch (_: SecurityException) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTransition, pending)
             } else {
-                alarm.set(AlarmManager.RTC_WAKEUP, nextTransition, pending)
+                alarm.set(AlarmManager.RTC, nextTransition, pending)
             }
         }
     }
