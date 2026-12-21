@@ -126,7 +126,7 @@ class SchoolAiActivity : Activity() {
         }
         send = text("➤", 21f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            background = surface(0xFF657DDA, 19)
+            background = surface(0xFF657DDA.toInt(), 19)
             setPadding(dp(15), dp(10), dp(15), dp(10))
             setOnClickListener { sendMessage() }
         }
