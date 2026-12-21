@@ -1043,6 +1043,24 @@ export default {
       });
     }
 
+    // Public, non-sensitive deployment check. Open /health in a browser to
+    // verify that the expected Worker build and authorization routes are live.
+    if (path === "/health" && request.method === "GET") {
+      return json({
+        ok: true,
+        service: "School Widget Subscribe",
+        build: "telegram-auth-routes-2026-12-21-v1",
+        databaseConfigured: Boolean(env.DB),
+        legacySessionStoreConfigured: Boolean(env.AUTH_KV),
+        routes: {
+          redeem: "POST /auth/redeem",
+          check: "POST /auth/check",
+          verify: "POST /auth/verify",
+          telegramWebhook: "POST /telegram/webhook"
+        }
+      });
+    }
+
     if (path === "/setup-webhook" && request.method === "GET") {
       return setupPage();
     }
