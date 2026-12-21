@@ -37,22 +37,22 @@ async function authenticate(request, env) {
   const match = authorization.match(/^Bearer ([A-Za-z0-9_-]{40,100})$/);
   if (!match) return null;
 
-  const tokenHash = await hashToken(match[1]);
-  const session = await env.DB.prepare(
-    "SELECT telegram_id, expires_at, last_checked_at, revoked_at FROM sw_telegram_login_sessions_v1 WHERE token_hash = ? LIMIT 1"
-  ).bind(tokenHash).first();
-
-  if (!session || session.revoked_at !== null || Number(session.expires_at) <= nowSeconds()) {
+  // Verify against the existing subscription Worker. Its D1/KV storage is
+  // separate from the School AI database, so never query its session tables here.
+  try {
+    const response = await fetch("https://schoolwidget-subscribe.barysnikov4321.workers.dev/auth/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+      body: JSON.stringify({ token: match[1] })
+    });
+    if (!response.ok) return null;
+    const result = await response.json();
+    if (!result.ok || !result.authorized || !result.user_id) return null;
+    return String(result.user_id);
+  } catch (error) {
+    console.error("School Widget session verification failed:", error);
     return null;
   }
-
-  // The existing login service re-checks Telegram membership every 3 days.
-  // Expired verification requires the user to sign in again via the existing app flow.
-  if (nowSeconds() - Number(session.last_checked_at) > SESSION_RECHECK_SECONDS) {
-    return null;
-  }
-
-  return String(session.telegram_id);
 }
 
 async function ensureUser(env, userId) {
