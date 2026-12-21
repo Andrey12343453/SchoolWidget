@@ -123,8 +123,29 @@ async function hashAppToken(token) {
   ).join("");
 }
 
-async function showAppCodeMenu(env, chatId) {
+async function showAppCodeMenu(env, chatId, telegramId) {
   const channel = String(env.CHANNEL || CHANNEL).replace(/^@/, "");
+
+  // Не предлагаем повторный вход пользователю, у которого уже есть
+  // действующая D1-сессия приложения.
+  try {
+    await ensureAppCodeSchema(env);
+    const activeSession = await env.DB.prepare(
+      "SELECT token_hash FROM sw_telegram_login_sessions_v1 WHERE telegram_id = ? AND expires_at > ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1"
+    ).bind(String(telegramId), appNow()).first();
+
+    if (activeSession) {
+      await sendMessage(
+        env,
+        chatId,
+        "✅ Ты уже вошёл в School Widget через Telegram.\n\nПовторно получать код не нужно. Просто вернись в приложение и открой School AI MAX."
+      );
+      return;
+    }
+  } catch (error) {
+    // Если проверка статуса временно недоступна, не блокируем саму страницу входа.
+    console.error("Could not check existing Telegram app session:", error);
+  }
 
   await sendMessage(
     env,
@@ -853,69 +874,106 @@ async function handleTelegram(request, env) {
 
   const update = await request.json();
 
-  if (update.message) {
-    const message = update.message;
-    const text = message.text || "";
-    const match = text.match(
-      /^\/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?/
-    );
+  // Telegram повторяет webhook update, если обработчик отвечает ошибкой.
+  // Регистрируем update_id атомарно в D1 до отправки сообщений, чтобы один
+  // и тот же /start или callback никогда не породил повторные сообщения.
+  if (update.update_id !== undefined && update.update_id !== null) {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS sw_telegram_processed_updates_v1 (update_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL)"
+    ).run();
 
-    if (match) {
-      const deepLinkCode = match[1];
+    const claimed = await env.DB.prepare(
+      "INSERT OR IGNORE INTO sw_telegram_processed_updates_v1 (update_id, created_at) VALUES (?, ?)"
+    ).bind(String(update.update_id), appNow()).run();
 
-      if (deepLinkCode) {
-        // Совместимость с ранее выданными ссылками входа.
-        await completeLogin(
-          env,
-          deepLinkCode,
-          message.from.id,
-          message.chat.id
-        );
-      } else {
-        await showAppCodeMenu(env, message.chat.id);
-      }
-    } else if (/^\/(code|check)(?:@\w+)?(?:\s|$)/i.test(text)) {
-      await issueAppCode(env, message.chat.id, message.from.id);
+    if (Number(claimed.meta?.changes || 0) !== 1) {
+      return json({ ok: true, duplicate: true });
     }
 
-    // Команды владельца /publish, /cancel и предпросмотр не затрагиваются.
-    await handlePublishMessage(env, message);
+    // Периодически удаляем старые отметки, чтобы таблица не росла бесконечно.
+    if (Number(update.update_id) % 200 === 0) {
+      try {
+        await env.DB.prepare(
+          "DELETE FROM sw_telegram_processed_updates_v1 WHERE created_at < ?"
+        ).bind(appNow() - 7 * 24 * 60 * 60).run();
+      } catch (cleanupError) {
+        console.error("Could not clean old Telegram update markers:", cleanupError);
+      }
+    }
   }
 
-  if (update.callback_query) {
-    const callback = update.callback_query;
-    const data = callback.data || "";
+  try {
+    if (update.message) {
+      const message = update.message;
+      const text = message.text || "";
+      const match = text.match(
+        /^\/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?/
+      );
 
-    if (data.startsWith("publish:")) {
-      await handlePublishCallback(env, callback);
-    } else if (data === "swsub:issue") {
-      try {
+      if (match) {
+        const deepLinkCode = match[1];
+
+        if (deepLinkCode) {
+          // Совместимость с ранее выданными ссылками входа.
+          await completeLogin(
+            env,
+            deepLinkCode,
+            message.from.id,
+            message.chat.id
+          );
+        } else {
+          await showAppCodeMenu(env, message.chat.id, message.from.id);
+        }
+      } else if (/^\/(code|check)(?:@\w+)?(?:\s|$)/i.test(text)) {
+        await issueAppCode(env, message.chat.id, message.from.id);
+      }
+
+      // Команды владельца /publish, /cancel и предпросмотр не затрагиваются.
+      await handlePublishMessage(env, message);
+    }
+
+    if (update.callback_query) {
+      const callback = update.callback_query;
+      const data = callback.data || "";
+
+      if (data.startsWith("publish:")) {
+        await handlePublishCallback(env, callback);
+      } else if (data === "swsub:issue") {
+        try {
+          await telegram(env, "answerCallbackQuery", {
+            callback_query_id: callback.id,
+            text: "Проверяю подписку..."
+          });
+        } catch (error) {
+          console.error("Could not answer code callback:", error);
+        }
+
+        if (callback.message?.chat?.type === "private" && callback.from?.id) {
+          await issueAppCode(env, callback.message.chat.id, callback.from.id);
+        }
+      } else if (data.startsWith("check:")) {
+        const code = data.slice(6);
+
         await telegram(env, "answerCallbackQuery", {
           callback_query_id: callback.id,
           text: "Проверяю подписку..."
         });
-      } catch (error) {
-        console.error("Could not answer code callback:", error);
+
+        await completeLogin(
+          env,
+          code,
+          callback.from.id,
+          callback.message.chat.id
+        );
       }
-
-      if (callback.message?.chat?.type === "private" && callback.from?.id) {
-        await issueAppCode(env, callback.message.chat.id, callback.from.id);
-      }
-    } else if (data.startsWith("check:")) {
-      const code = data.slice(6);
-
-      await telegram(env, "answerCallbackQuery", {
-        callback_query_id: callback.id,
-        text: "Проверяю подписку..."
-      });
-
-      await completeLogin(
-        env,
-        code,
-        callback.from.id,
-        callback.message.chat.id
-      );
     }
+  } catch (error) {
+    // Update уже помечен как обработанный. Возвращаем Telegram 200, иначе
+    // при повторной доставке webhook пользователь получит дубли сообщений.
+    console.error("Telegram update processing failed after update was claimed:", {
+      update_id: update.update_id,
+      error: String(error).slice(0, 300)
+    });
   }
 
   return json({ ok: true });
