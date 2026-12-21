@@ -35,7 +35,12 @@ async function hashToken(token) {
 async function authenticate(request, env) {
   const authorization = request.headers.get("authorization") || "";
   const match = authorization.match(/^Bearer ([A-Za-z0-9_-]{40,100})$/);
-  if (!match) return null;
+  if (!match) {
+    return {
+      userId: null,
+      message: "Приложение не передало действующую Telegram-сессию. Нажми «Переподключить Telegram»."
+    };
+  }
 
   // The subscription Worker owns the Telegram sessions. Do not query its D1
   // tables from this Worker because the two Workers can use different databases.
@@ -49,6 +54,7 @@ async function authenticate(request, env) {
     },
     body: JSON.stringify({ token })
   };
+  const failures = [];
 
   // Prefer the endpoint that resolves the Telegram ID. Older deployed versions
   // may expose only /auth/check, which can confirm authorization without user_id.
@@ -58,7 +64,10 @@ async function authenticate(request, env) {
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok || !result.ok || !result.authorized) {
-        console.error("School AI session check rejected:", {
+        failures.push(endpoint + ": HTTP " + response.status +
+          ", authorized=" + Boolean(result.authorized) +
+          (result.error ? ", error=" + String(result.error).slice(0, 100) : ""));
+        console.error("School AI Telegram session rejected:", {
           endpoint,
           status: response.status,
           ok: Boolean(result.ok),
@@ -70,24 +79,32 @@ async function authenticate(request, env) {
 
       if (result.user_id !== undefined && result.user_id !== null &&
           String(result.user_id).trim() !== "") {
-        return String(result.user_id);
+        return { userId: String(result.user_id), message: null };
       }
 
-      // Backward compatibility: some already-deployed /auth/check versions
-      // return authorized=true but do not include user_id. Keep authorization
-      // enforced and derive a stable pseudonymous account key from the token.
-      return "telegram-session:" + await hashToken(token);
+      // Backward compatibility: old /auth/check versions may confirm the
+      // session without returning user_id. Keep authorization enforced and
+      // derive a stable pseudonymous account key from the verified token.
+      return {
+        userId: "telegram-session:" + await hashToken(token),
+        message: null
+      };
     } catch (error) {
-      console.error("School AI session endpoint failed:", {
+      failures.push(endpoint + ": нет ответа (" + String(error).slice(0, 100) + ")");
+      console.error("School AI Telegram session endpoint failed:", {
         endpoint,
         message: String(error).slice(0, 180)
       });
     }
   }
 
-  return null;
+  return {
+    userId: null,
+    message: "Сервер Telegram не подтвердил сессию. " +
+      (failures.length ? failures.join(" | ") : "Проверь публикацию Worker schoolwidget-subscribe.") +
+      ". Токен не принят."
+  };
 }
-
 async function ensureUser(env, userId) {
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS ai_generation_locks (user_id TEXT PRIMARY KEY, request_id TEXT NOT NULL, expires_at INTEGER NOT NULL)"
@@ -351,31 +368,35 @@ export default {
 
     if (url.pathname === "/v1/chat" && request.method === "POST") {
       if (!env.DB || !env.AI) return json({ ok: false, error: "SERVICE_NOT_CONFIGURED" }, 503);
-      const userId = await authenticate(request, env);
-      if (!userId) return json({ ok: false, error: "UNAUTHORIZED", message: "Войди в School Widget заново через Telegram." }, 401);
+      const auth = await authenticate(request, env);
+      if (!auth.userId) return json({ ok: false, error: "UNAUTHORIZED", message: auth.message }, 401);
+      const userId = auth.userId;
       return handleChat(request, env, userId);
     }
 
     if (url.pathname === "/v1/me" && request.method === "GET") {
       if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
-      const userId = await authenticate(request, env);
-      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      const auth = await authenticate(request, env);
+      if (!auth.userId) return json({ ok: false, error: "UNAUTHORIZED", message: auth.message }, 401);
+      const userId = auth.userId;
       if (!await ensureUser(env, userId)) return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
       return json({ ok: true, usage: await getUsage(env, userId), model: MODEL });
     }
 
     if (url.pathname === "/v1/conversations" && request.method === "GET") {
       if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
-      const userId = await authenticate(request, env);
-      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      const auth = await authenticate(request, env);
+      if (!auth.userId) return json({ ok: false, error: "UNAUTHORIZED", message: auth.message }, 401);
+      const userId = auth.userId;
       if (!await ensureUser(env, userId)) return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
       return json({ ok: true, conversations: await listConversations(env, userId) });
     }
 
     if (url.pathname === "/v1/conversations" && request.method === "POST") {
       if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
-      const userId = await authenticate(request, env);
-      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      const auth = await authenticate(request, env);
+      if (!auth.userId) return json({ ok: false, error: "UNAUTHORIZED", message: auth.message }, 401);
+      const userId = auth.userId;
       if (!await ensureUser(env, userId)) return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
       let body;
       try { body = await request.json(); } catch { return json({ ok: false, error: "INVALID_JSON" }, 400); }
@@ -385,8 +406,9 @@ export default {
 
     if (url.pathname === "/v1/messages" && request.method === "GET") {
       if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
-      const userId = await authenticate(request, env);
-      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      const auth = await authenticate(request, env);
+      if (!auth.userId) return json({ ok: false, error: "UNAUTHORIZED", message: auth.message }, 401);
+      const userId = auth.userId;
       const conversationId = url.searchParams.get("conversation_id") || "";
       if (!conversationId) return json({ ok: false, error: "CONVERSATION_ID_REQUIRED" }, 400);
       const owned = await env.DB.prepare(
