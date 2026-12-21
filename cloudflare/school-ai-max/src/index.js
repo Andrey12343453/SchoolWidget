@@ -1,3 +1,8 @@
+const MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+const DAILY_MESSAGE_LIMIT = 30;
+const MAX_INPUT_CHARS = 8000;
+const MAX_OUTPUT_TOKENS = 700;
+const SESSION_RECHECK_SECONDS = 3 * 24 * 60 * 60;
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store"
@@ -5,6 +10,240 @@ const JSON_HEADERS = {
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+function nowSeconds() {
+  return Math.floor(Date.now() / 1000);
+}
+
+function utcDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function makeId() {
+  return crypto.randomUUID();
+}
+
+async function hashToken(token) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token)
+  );
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function authenticate(request, env) {
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer ([A-Za-z0-9_-]{40,100})$/);
+  if (!match) return null;
+
+  const tokenHash = await hashToken(match[1]);
+  const session = await env.DB.prepare(
+    "SELECT telegram_id, expires_at, last_checked_at, revoked_at FROM sw_telegram_login_sessions_v1 WHERE token_hash = ? LIMIT 1"
+  ).bind(tokenHash).first();
+
+  if (!session || session.revoked_at !== null || Number(session.expires_at) <= nowSeconds()) {
+    return null;
+  }
+
+  // The existing login service re-checks Telegram membership every 3 days.
+  // Expired verification requires the user to sign in again via the existing app flow.
+  if (nowSeconds() - Number(session.last_checked_at) > SESSION_RECHECK_SECONDS) {
+    return null;
+  }
+
+  return String(session.telegram_id);
+}
+
+async function ensureUser(env, userId) {
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO ai_users (id, auth_subject, timezone) VALUES (?, ?, 'UTC')"
+  ).bind(userId, userId).run();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO ai_preferences (user_id) VALUES (?)"
+  ).bind(userId).run();
+  const user = await env.DB.prepare(
+    "SELECT disabled FROM ai_users WHERE id = ?"
+  ).bind(userId).first();
+  return user && Number(user.disabled) === 0;
+}
+
+async function getUsage(env, userId) {
+  const date = utcDate();
+  const row = await env.DB.prepare(
+    "SELECT messages_used FROM ai_usage_daily WHERE user_id = ? AND usage_date = ?"
+  ).bind(userId, date).first();
+  const used = Number(row?.messages_used || 0);
+  return { date, used, limit: DAILY_MESSAGE_LIMIT, remaining: Math.max(0, DAILY_MESSAGE_LIMIT - used) };
+}
+
+async function createConversation(env, userId, title) {
+  const id = makeId();
+  await env.DB.prepare(
+    "INSERT INTO ai_conversations (id, user_id, title) VALUES (?, ?, ?)"
+  ).bind(id, userId, (title || "Новый чат").slice(0, 80)).run();
+  return id;
+}
+
+async function listConversations(env, userId) {
+  const result = await env.DB.prepare(
+    "SELECT id, title, created_at, updated_at FROM ai_conversations WHERE user_id = ? AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 50"
+  ).bind(userId).all();
+  return result.results || [];
+}
+
+async function reserveMessage(env, userId, requestId, conversationId) {
+  const now = nowSeconds();
+  const date = utcDate();
+
+  // The unique request row prevents a repeated client request_id from being charged twice.
+  const inserted = await env.DB.prepare(
+    "INSERT OR IGNORE INTO ai_requests (request_id, user_id, conversation_id, status, quota_date, reserved_messages, created_at) VALUES (?, ?, ?, 'reserved', ?, 1, ?)"
+  ).bind(requestId, userId, conversationId, date, now).run();
+
+  if (Number(inserted.meta?.changes || 0) !== 1) {
+    return { ok: false, duplicate: true };
+  }
+
+  const charged = await env.DB.prepare(
+    "INSERT INTO ai_usage_daily (user_id, usage_date, messages_used, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(user_id, usage_date) DO UPDATE SET messages_used = messages_used + 1, updated_at = excluded.updated_at WHERE ai_usage_daily.messages_used < ?"
+  ).bind(userId, date, now, DAILY_MESSAGE_LIMIT).run();
+
+  if (Number(charged.meta?.changes || 0) !== 1) {
+    await env.DB.prepare(
+      "UPDATE ai_requests SET status = 'refunded', error_code = 'DAILY_LIMIT', finished_at = ? WHERE request_id = ? AND status = 'reserved'"
+    ).bind(now, requestId).run();
+    return { ok: false, limit: true };
+  }
+
+  await env.DB.prepare(
+    "UPDATE ai_requests SET status = 'running' WHERE request_id = ? AND status = 'reserved'"
+  ).bind(requestId).run();
+
+  return { ok: true, date };
+}
+
+async function refundMessage(env, userId, requestId, date, errorCode) {
+  const now = nowSeconds();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE ai_usage_daily SET messages_used = CASE WHEN messages_used > 0 THEN messages_used - 1 ELSE 0 END, updated_at = ? WHERE user_id = ? AND usage_date = ?"
+    ).bind(now, userId, date),
+    env.DB.prepare(
+      "UPDATE ai_requests SET status = 'refunded', error_code = ?, finished_at = ? WHERE request_id = ? AND status = 'running'"
+    ).bind(errorCode, now, requestId)
+  ]);
+}
+
+async function handleChat(request, env, userId) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "INVALID_JSON" }, 400);
+  }
+
+  const text = typeof body.message === "string" ? body.message.trim() : "";
+  const requestId = typeof body.request_id === "string" ? body.request_id.trim() : "";
+  let conversationId = typeof body.conversation_id === "string" ? body.conversation_id.trim() : "";
+
+  if (!text || text.length > MAX_INPUT_CHARS) {
+    return json({ ok: false, error: "INVALID_MESSAGE", message: "Сообщение должно содержать от 1 до 8000 символов." }, 400);
+  }
+  if (!/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) {
+    return json({ ok: false, error: "INVALID_REQUEST_ID", message: "Передай уникальный request_id." }, 400);
+  }
+
+  if (!await ensureUser(env, userId)) {
+    return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
+  }
+
+  if (conversationId) {
+    const conversation = await env.DB.prepare(
+      "SELECT id FROM ai_conversations WHERE id = ? AND user_id = ? AND archived_at IS NULL"
+    ).bind(conversationId, userId).first();
+    if (!conversation) return json({ ok: false, error: "CONVERSATION_NOT_FOUND" }, 404);
+  } else {
+    conversationId = await createConversation(env, userId, text.slice(0, 64));
+  }
+
+  const reservation = await reserveMessage(env, userId, requestId, conversationId);
+  if (!reservation.ok) {
+    if (reservation.duplicate) {
+      return json({ ok: false, error: "DUPLICATE_REQUEST", message: "Этот запрос уже был принят. Создай новый request_id." }, 409);
+    }
+    const usage = await getUsage(env, userId);
+    return json({ ok: false, error: "DAILY_LIMIT_REACHED", usage }, 429);
+  }
+
+  try {
+    const previous = await env.DB.prepare(
+      "SELECT role, content FROM ai_messages WHERE conversation_id = ? AND user_id = ? AND status = 'complete' ORDER BY created_at DESC LIMIT 12"
+    ).bind(conversationId, userId).all();
+
+    const history = (previous.results || []).reverse().map(row => ({
+      role: row.role === "assistant" ? "assistant" : "user",
+      content: String(row.content).slice(0, MAX_INPUT_CHARS)
+    }));
+
+    const messages = [
+      {
+        role: "system",
+        content: "Ты — School AI MAX, безопасный и доброжелательный помощник для школьников. Отвечай по-русски, если пользователь пишет по-русски. Объясняй понятно и по шагам, помогай учиться, но не выполняй опасные просьбы. Не проси личные данные, пароли, адрес или контакты. Если вопрос связан с опасностью или здоровьем, отвечай осторожно и советуй обратиться к доверенному взрослому или специалисту. Не выдумывай факты."
+      },
+      ...history,
+      { role: "user", content: text }
+    ];
+
+    const result = await env.AI.run(MODEL, {
+      messages,
+      max_tokens: MAX_OUTPUT_TOKENS,
+      temperature: 0.6
+    });
+
+    const answer = typeof result?.response === "string"
+      ? result.response.trim()
+      : typeof result?.choices?.[0]?.message?.content === "string"
+        ? result.choices[0].message.content.trim()
+        : "";
+
+    if (!answer) throw new Error("EMPTY_MODEL_RESPONSE");
+
+    const userMessageId = makeId();
+    const assistantMessageId = makeId();
+    const now = nowSeconds();
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO ai_messages (id, conversation_id, user_id, role, content, status, created_at) VALUES (?, ?, ?, 'user', ?, 'complete', ?)"
+      ).bind(userMessageId, conversationId, userId, text, now),
+      env.DB.prepare(
+        "INSERT INTO ai_messages (id, conversation_id, user_id, role, content, status, created_at) VALUES (?, ?, ?, 'assistant', ?, 'complete', ?)"
+      ).bind(assistantMessageId, conversationId, userId, answer, now),
+      env.DB.prepare(
+        "UPDATE ai_conversations SET updated_at = ?, title = CASE WHEN title = 'Новый чат' THEN ? ELSE title END WHERE id = ? AND user_id = ?"
+      ).bind(now, text.slice(0, 64), conversationId, userId),
+      env.DB.prepare(
+        "UPDATE ai_requests SET status = 'succeeded', finished_at = ? WHERE request_id = ? AND status = 'running'"
+      ).bind(now, requestId)
+    ]);
+
+    return json({
+      ok: true,
+      conversation_id: conversationId,
+      request_id: requestId,
+      message: { id: assistantMessageId, role: "assistant", content: answer },
+      usage: await getUsage(env, userId)
+    });
+  } catch (error) {
+    console.error("School AI inference failed:", error);
+    await refundMessage(env, userId, requestId, reservation.date, "AI_PROVIDER_ERROR");
+    return json({
+      ok: false,
+      error: "AI_TEMPORARILY_UNAVAILABLE",
+      message: "Сейчас бесплатная модель недоступна. Сообщение не списано из дневного лимита."
+    }, 503);
+  }
 }
 
 export default {
@@ -24,7 +263,6 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       let databaseReachable = false;
-
       if (env.DB) {
         try {
           await env.DB.prepare("SELECT 1 AS ok").first();
@@ -33,26 +271,67 @@ export default {
           databaseReachable = false;
         }
       }
-
       return json({
         ok: true,
         service: "school-ai-max",
-        stage: "preparation",
+        stage: "api-ready",
         databaseConfigured: Boolean(env.DB),
         databaseReachable,
         workersAiConfigured: Boolean(env.AI),
-        chatEnabled: false
+        authentication: "telegram-d1-session",
+        dailyMessageLimit: DAILY_MESSAGE_LIMIT,
+        chatEnabled: Boolean(env.DB && env.AI)
       });
     }
 
     if (url.pathname === "/v1/chat" && request.method === "POST") {
-      // Chat stays disabled until server-side authentication, atomic quota
-      // reservation/refunds, request idempotency, and safety controls are ready.
-      return json({
-        ok: false,
-        error: "AI_NOT_CONFIGURED",
-        message: "School AI MAX пока находится на этапе подготовки."
-      }, 503);
+      if (!env.DB || !env.AI) return json({ ok: false, error: "SERVICE_NOT_CONFIGURED" }, 503);
+      const userId = await authenticate(request, env);
+      if (!userId) return json({ ok: false, error: "UNAUTHORIZED", message: "Войди в School Widget заново через Telegram." }, 401);
+      return handleChat(request, env, userId);
+    }
+
+    if (url.pathname === "/v1/me" && request.method === "GET") {
+      if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
+      const userId = await authenticate(request, env);
+      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      if (!await ensureUser(env, userId)) return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
+      return json({ ok: true, usage: await getUsage(env, userId), model: MODEL });
+    }
+
+    if (url.pathname === "/v1/conversations" && request.method === "GET") {
+      if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
+      const userId = await authenticate(request, env);
+      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      if (!await ensureUser(env, userId)) return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
+      return json({ ok: true, conversations: await listConversations(env, userId) });
+    }
+
+    if (url.pathname === "/v1/conversations" && request.method === "POST") {
+      if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
+      const userId = await authenticate(request, env);
+      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      if (!await ensureUser(env, userId)) return json({ ok: false, error: "ACCOUNT_DISABLED" }, 403);
+      let body;
+      try { body = await request.json(); } catch { return json({ ok: false, error: "INVALID_JSON" }, 400); }
+      const id = await createConversation(env, userId, typeof body.title === "string" ? body.title : "Новый чат");
+      return json({ ok: true, conversation_id: id }, 201);
+    }
+
+    if (url.pathname === "/v1/messages" && request.method === "GET") {
+      if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
+      const userId = await authenticate(request, env);
+      if (!userId) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+      const conversationId = url.searchParams.get("conversation_id") || "";
+      if (!conversationId) return json({ ok: false, error: "CONVERSATION_ID_REQUIRED" }, 400);
+      const owned = await env.DB.prepare(
+        "SELECT id FROM ai_conversations WHERE id = ? AND user_id = ?"
+      ).bind(conversationId, userId).first();
+      if (!owned) return json({ ok: false, error: "CONVERSATION_NOT_FOUND" }, 404);
+      const result = await env.DB.prepare(
+        "SELECT id, role, content, created_at FROM ai_messages WHERE conversation_id = ? AND user_id = ? AND status = 'complete' ORDER BY created_at ASC LIMIT 200"
+      ).bind(conversationId, userId).all();
+      return json({ ok: true, messages: result.results || [] });
     }
 
     return json({ ok: false, error: "NOT_FOUND" }, 404);
