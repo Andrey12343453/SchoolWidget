@@ -57,6 +57,9 @@ async function authenticate(request, env) {
 
 async function ensureUser(env, userId) {
   await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS ai_generation_locks (user_id TEXT PRIMARY KEY, request_id TEXT NOT NULL, expires_at INTEGER NOT NULL)"
+  ).run();
+  await env.DB.prepare(
     "INSERT OR IGNORE INTO ai_users (id, auth_subject, timezone) VALUES (?, ?, 'UTC')"
   ).bind(userId, userId).run();
   await env.DB.prepare(
@@ -90,6 +93,20 @@ async function listConversations(env, userId) {
     "SELECT id, title, created_at, updated_at FROM ai_conversations WHERE user_id = ? AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 50"
   ).bind(userId).all();
   return result.results || [];
+}
+
+async function acquireGenerationLock(env, userId, requestId) {
+  const now = nowSeconds();
+  const result = await env.DB.prepare(
+    "INSERT INTO ai_generation_locks (user_id, request_id, expires_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET request_id = excluded.request_id, expires_at = excluded.expires_at WHERE ai_generation_locks.expires_at <= ?"
+  ).bind(userId, requestId, now + 180, now).run();
+  return Number(result.meta?.changes || 0) === 1;
+}
+
+async function releaseGenerationLock(env, userId, requestId) {
+  await env.DB.prepare(
+    "DELETE FROM ai_generation_locks WHERE user_id = ? AND request_id = ?"
+  ).bind(userId, requestId).run();
 }
 
 async function reserveMessage(env, userId, requestId, conversationId) {
@@ -167,8 +184,21 @@ async function handleChat(request, env, userId) {
     conversationId = await createConversation(env, userId, text.slice(0, 64));
   }
 
-  const reservation = await reserveMessage(env, userId, requestId, conversationId);
+  if (!await acquireGenerationLock(env, userId, requestId)) {
+    return json({ ok: false, error: "GENERATION_IN_PROGRESS", message: "Дождись завершения предыдущего ответа." }, 409);
+  }
+
+  let reservation;
+  try {
+    reservation = await reserveMessage(env, userId, requestId, conversationId);
+  } catch (error) {
+    await releaseGenerationLock(env, userId, requestId);
+    console.error("School AI quota reservation failed:", error);
+    return json({ ok: false, error: "QUOTA_SERVICE_UNAVAILABLE" }, 503);
+  }
+
   if (!reservation.ok) {
+    await releaseGenerationLock(env, userId, requestId);
     if (reservation.duplicate) {
       return json({ ok: false, error: "DUPLICATE_REQUEST", message: "Этот запрос уже был принят. Создай новый request_id." }, 409);
     }
@@ -243,6 +273,8 @@ async function handleChat(request, env, userId) {
       error: "AI_TEMPORARILY_UNAVAILABLE",
       message: "Сейчас бесплатная модель недоступна. Сообщение не списано из дневного лимита."
     }, 503);
+  } finally {
+    await releaseGenerationLock(env, userId, requestId);
   }
 }
 
