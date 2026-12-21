@@ -10,7 +10,6 @@ const APP_CODE_TTL = 10 * 60;
 const APP_RATE_WINDOW = 10 * 60;
 const APP_RATE_LIMIT = 100;
 const APP_SESSION_TTL = 90 * 24 * 60 * 60;
-const APP_MEMBERSHIP_RECHECK = 3 * 24 * 60 * 60;
 
 
 function json(data, status = 200) {
@@ -397,7 +396,7 @@ async function checkAppSession(env, body) {
         return json({ ok: true, authorized: false });
       }
 
-      if (now - Number(legacySession.last_check || 0) < APP_MEMBERSHIP_RECHECK) {
+      if (now - Number(legacySession.last_check || 0) < RECHECK_SECONDS) {
         return json({ ok: true, authorized: true });
       }
 
@@ -433,7 +432,7 @@ async function checkAppSession(env, body) {
       return json({ ok: true, authorized: false });
     }
 
-    if (now - Number(session.last_checked_at) >= APP_MEMBERSHIP_RECHECK) {
+    if (now - Number(session.last_checked_at) >= RECHECK_SECONDS) {
       let subscribed;
 
       try {
