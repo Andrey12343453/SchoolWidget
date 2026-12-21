@@ -6,7 +6,7 @@
     android:minResizeHeight="70dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_schedule_initial"
     android:previewLayout="@layout/widget_schedule_initial"
     android:resizeMode="horizontal|vertical"
