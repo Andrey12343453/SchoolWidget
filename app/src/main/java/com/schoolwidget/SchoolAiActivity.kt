@@ -105,6 +105,27 @@ class SchoolAiActivity : Activity() {
         actions.addView(history)
         root.addView(actions)
 
+        val login = text(
+            if (sessionToken().isNullOrBlank()) "↗  Войти через Telegram" else "↻  Переподключить Telegram",
+            13f,
+            0xFFBDEBFF.toInt(),
+            true
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = surface(0x443D6688, 16)
+            setOnClickListener {
+                SubscriptionGate.openLogin(this@SchoolAiActivity) {
+                    quota.text = "…/30"
+                    loadUsage()
+                }
+            }
+        }
+        root.addView(login, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(8)
+        })
+
         scroll = ScrollView(this).apply { clipToPadding = false; isFillViewport = true }
         messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
