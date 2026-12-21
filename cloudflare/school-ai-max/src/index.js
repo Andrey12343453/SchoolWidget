@@ -40,14 +40,24 @@ async function authenticate(request, env) {
   // Verify against the existing subscription Worker. Its D1/KV storage is
   // separate from the School AI database, so never query its session tables here.
   try {
-    const response = await fetch("https://schoolwidget-subscribe.barysnikov4321.workers.dev/auth/verify", {
+    // Use the same session-check endpoint as the Android app.
+    // The subscription Worker returns the Telegram user ID for valid sessions.
+    const response = await fetch("https://schoolwidget-subscribe.barysnikov4321.workers.dev/auth/check", {
       method: "POST",
       headers: { "content-type": "application/json", "cache-control": "no-store" },
       body: JSON.stringify({ token: match[1] })
     });
-    if (!response.ok) return null;
-    const result = await response.json();
-    if (!result.ok || !result.authorized || !result.user_id) return null;
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok || !result.authorized || !result.user_id) {
+      console.error("School AI session was not accepted by subscription Worker:", {
+        status: response.status,
+        ok: Boolean(result.ok),
+        authorized: Boolean(result.authorized),
+        hasUserId: Boolean(result.user_id),
+        error: result.error || null
+      });
+      return null;
+    }
     return String(result.user_id);
   } catch (error) {
     console.error("School Widget session verification failed:", error);
