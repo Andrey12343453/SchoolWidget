@@ -65,13 +65,17 @@ class ScheduleWidget : AppWidgetProvider() {
             "", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
         )
 
-        fun updateAll(context: Context) {
+        fun updateAll(context: Context, rescheduleClock: Boolean = true) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) {
+                if (rescheduleClock) WidgetClock.cancel(context)
+                return
+            }
             // Parse and sort the timetable once per refresh, not once per widget instance.
             val schedule = ScheduleStore.load(context)
             ids.forEach { updateSafely(context, manager, it, schedule) }
+            if (rescheduleClock) WidgetClock.schedule(context)
         }
 
         private fun updateSafely(
@@ -689,83 +693,222 @@ class ScheduleWidget : AppWidgetProvider() {
 /** Keeps the launcher widget synchronized with the phone's local clock. */
 object WidgetClock {
     private const val ACTION_MINUTE_TICK = "com.schoolwidget.ACTION_MINUTE_TICK"
-    // Request a refresh every minute for countdowns and lesson transitions.
-    // Android may defer these alarms during deep idle; TextClock keeps the actual
-    // clock display live independently in the launcher.
-    private const val INTERVAL = 60_000L
+    private const val ACTION_SCHEDULE_EVENT = "com.schoolwidget.ACTION_SCHEDULE_EVENT"
+    private const val MINUTE_INTERVAL = 60_000L
+    private const val MINUTE_REQUEST_CODE = 7102
+    private const val EVENT_REQUEST_CODE = 7103
 
+    /**
+     * Keep lightweight minute refreshes while the device is active, but do not
+     * wake a sleeping phone every minute. Important lesson transitions use a
+     * separate exact allow-while-idle alarm.
+     */
     fun schedule(context: Context) {
-        // Do not keep a minute-by-minute alarm running when no widget is installed.
-        val widgetIds = AppWidgetManager.getInstance(context)
-            .getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-        if (widgetIds.isEmpty()) {
+        if (!hasWidgets(context)) {
             cancel(context)
             return
         }
+        scheduleMinuteTick(context)
+        scheduleNextTransition(context)
+    }
 
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_MINUTE_TICK)
-        val pending = PendingIntent.getBroadcast(
-            context, 7102, intent,
+    private fun hasWidgets(context: Context): Boolean =
+        AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
+            .isNotEmpty()
+
+    private fun canUseExactAlarms(alarm: AlarmManager): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()
+
+    private fun minutePendingIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            MINUTE_REQUEST_CODE,
+            Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_MINUTE_TICK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val nextUpdate = ((System.currentTimeMillis() / INTERVAL) + 1) * INTERVAL
+
+    private fun eventPendingIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            EVENT_REQUEST_CODE,
+            Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_SCHEDULE_EVENT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /**
+     * RTC (not RTC_WAKEUP) means the minute timer does not wake the CPU.
+     * Android may defer it during Doze; the event alarm below covers lesson
+     * starts/ends while idle, and USER_PRESENT refreshes when the user returns.
+     */
+    fun scheduleMinuteTick(context: Context) {
+        if (!hasWidgets(context)) return
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = minutePendingIntent(context)
+        val nextUpdate = ((System.currentTimeMillis() / MINUTE_INTERVAL) + 1) * MINUTE_INTERVAL
+        try {
+            if (canUseExactAlarms(alarm)) {
+                alarm.setExact(AlarmManager.RTC, nextUpdate, pending)
+            } else {
+                alarm.set(AlarmManager.RTC, nextUpdate, pending)
+            }
+        } catch (_: SecurityException) {
+            alarm.set(AlarmManager.RTC, nextUpdate, pending)
+        }
+    }
+
+    /**
+     * Schedule only the next meaningful timetable change. Unlike a repeating
+     * one-minute setExactAndAllowWhileIdle alarm, this does not hit Android's
+     * strict allow-while-idle delivery quota.
+     */
+    private fun scheduleNextTransition(context: Context) {
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = eventPendingIntent(context)
+        val nextTransition = nextTransitionMillis(context)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                // Prefer an exact tick when Android grants exact-alarm access.
-                // This keeps countdowns and lesson-state transitions aligned while
-                // the device is active. Android can still throttle idle alarms.
-                val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    alarm.canScheduleExactAlarms()
-                if (exactAllowed) {
+                if (canUseExactAlarms(alarm)) {
                     alarm.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, nextUpdate, pending
+                        AlarmManager.RTC_WAKEUP, nextTransition, pending
                     )
                 } else {
                     alarm.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, nextUpdate, pending
+                        AlarmManager.RTC_WAKEUP, nextTransition, pending
                     )
                 }
             } else {
-                alarm.setExact(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
+                alarm.setExact(AlarmManager.RTC_WAKEUP, nextTransition, pending)
             }
         } catch (_: SecurityException) {
-            // Exact-alarm access may be revoked between the permission check
-            // and scheduling. Keep a working inexact fallback.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTransition, pending)
             } else {
-                alarm.set(AlarmManager.RTC_WAKEUP, nextUpdate, pending)
+                alarm.set(AlarmManager.RTC_WAKEUP, nextTransition, pending)
             }
         }
+    }
+
+    private fun nextTransitionMillis(context: Context): Long {
+        val now = Calendar.getInstance()
+        val nowMillis = now.timeInMillis
+        val candidates = mutableListOf<Long>()
+
+        // The widget intentionally changes to the new day's schedule at 06:00.
+        val morningSwitch = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 6)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= nowMillis) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        candidates.add(morningSwitch.timeInMillis)
+
+        // Before 06:00 the widget keeps yesterday's finished timetable visible.
+        if (now.get(Calendar.HOUR_OF_DAY) >= 6) {
+            val day = when (now.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.MONDAY -> 1
+                Calendar.TUESDAY -> 2
+                Calendar.WEDNESDAY -> 3
+                Calendar.THURSDAY -> 4
+                Calendar.FRIDAY -> 5
+                Calendar.SATURDAY -> 6
+                else -> 7
+            }
+            val activeWeekType = context.getSharedPreferences(
+                "school_study_mode", Context.MODE_PRIVATE
+            ).getString("week_type", "numerator")
+                ?.takeIf { it in setOf("all", "numerator", "denominator") } ?: "numerator"
+            val allLessons = ScheduleStore.load(context)[day].orEmpty().filter {
+                activeWeekType == "all" || it.weekType == "all" || it.weekType == activeWeekType
+            }
+
+            fun addAtMinute(minute: Int?) {
+                if (minute == null || minute !in 0 until 24 * 60) return
+                val event = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, minute / 60)
+                    set(Calendar.MINUTE, minute % 60)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                if (event > nowMillis + 500L) candidates.add(event)
+            }
+
+            fun parseMinute(value: String): Int? {
+                val parts = value.split(":")
+                if (parts.size != 2) return null
+                val hour = parts[0].toIntOrNull() ?: return null
+                val minute = parts[1].toIntOrNull() ?: return null
+                if (hour !in 0..23 || minute !in 0..59) return null
+                return hour * 60 + minute
+            }
+
+            allLessons.forEach { lesson ->
+                addAtMinute(parseMinute(lesson.start))
+                if (lesson.status != "cancelled") addAtMinute(parseMinute(lesson.end))
+            }
+
+            // Refresh once more when the estimated trip home ends.
+            val timedLessons = allLessons.filter {
+                it.status != "cancelled" && it.start.isNotBlank() && it.end.isNotBlank()
+            }
+            val lastEnd = timedLessons.mapNotNull { parseMinute(it.end) }.maxOrNull()
+            val commutePrefs = context.getSharedPreferences("school_commute_prefs", Context.MODE_PRIVATE)
+            if (commutePrefs.getBoolean("auto_after_last_lesson", true) && lastEnd != null) {
+                fun configuredMinutes(key: String, fallback: Int): Int =
+                    commutePrefs.getString(key, null)?.toIntOrNull()?.coerceIn(0, 300) ?: fallback
+                val mode = commutePrefs.getString("travel_mode", "Пешком") ?: "Пешком"
+                val duration = when (mode) {
+                    "Автобус" -> configuredMinutes("bus_walk_minutes", 5) +
+                        configuredMinutes("bus_wait_minutes", 7) +
+                        configuredMinutes("bus_ride_minutes", 18) +
+                        configuredMinutes("bus_final_walk_minutes", 4)
+                    "Другой транспорт" -> configuredMinutes("other_minutes", 12)
+                    else -> configuredMinutes("walk_home_minutes", 15)
+                }
+                addAtMinute(lastEnd + duration)
+            }
+        }
+
+        return candidates.filter { it > nowMillis }.minOrNull() ?: morningSwitch.timeInMillis
     }
 
     fun cancel(context: Context) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_MINUTE_TICK)
-        val pending = PendingIntent.getBroadcast(
-            context, 7102, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        alarm.cancel(pending)
-        pending.cancel()
+        val minute = minutePendingIntent(context)
+        val event = eventPendingIntent(context)
+        alarm.cancel(minute)
+        alarm.cancel(event)
+        minute.cancel()
+        event.cancel()
     }
 
     fun isMinuteAction(action: String?): Boolean = action == ACTION_MINUTE_TICK
+    fun isScheduleEventAction(action: String?): Boolean = action == ACTION_SCHEDULE_EVENT
 }
 
 class ClockUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (WidgetClock.isMinuteAction(intent.action) ||
-            intent.action == Intent.ACTION_TIME_CHANGED ||
-            intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
-            intent.action == Intent.ACTION_DATE_CHANGED ||
-            intent.action == Intent.ACTION_USER_PRESENT ||
-            intent.action == Intent.ACTION_SCREEN_ON ||
-            intent.action == Intent.ACTION_BOOT_COMPLETED
-        ) {
-            ScheduleWidget.updateAll(context)
-            WidgetClock.schedule(context)
+        when {
+            WidgetClock.isMinuteAction(intent.action) -> {
+                // Refresh the progress and countdown while the device is awake.
+                ScheduleWidget.updateAll(context, rescheduleClock = false)
+                WidgetClock.scheduleMinuteTick(context)
+            }
+            WidgetClock.isScheduleEventAction(intent.action) ||
+                intent.action == Intent.ACTION_TIME_CHANGED ||
+                intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+                intent.action == Intent.ACTION_DATE_CHANGED ||
+                intent.action == Intent.ACTION_USER_PRESENT ||
+                intent.action == Intent.ACTION_SCREEN_ON ||
+                intent.action == Intent.ACTION_BOOT_COMPLETED ||
+                intent.action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+                intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
+                // Recalculate the next lesson boundary after clock, boot,
+                // installation, permission, or user-unlock events.
+                ScheduleWidget.updateAll(context, rescheduleClock = false)
+                WidgetClock.schedule(context)
+            }
         }
     }
 }
