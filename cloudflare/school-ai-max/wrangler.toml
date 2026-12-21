@@ -1,0 +1,12 @@
+name = "school-ai-max"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+
+# После создания D1 замени REPLACE_WITH_D1_DATABASE_ID на настоящий ID.
+# Затем раскомментируй блок. Пока блок выключен, Worker можно развернуть
+# только как health-check заглушку.
+#
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "school-ai-max-db"
+# database_id = "REPLACE_WITH_D1_DATABASE_ID"
