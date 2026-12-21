@@ -477,6 +477,32 @@ async function checkAppSession(env, body) {
 
 // ===== Конец нового входа по коду =====
 
+async function verifyAppSession(env, body) {
+  const checkedResponse = await checkAppSession(env, body);
+  const checked = await checkedResponse.json();
+  if (!checked.ok || !checked.authorized) return json(checked, checkedResponse.status);
+
+  const token = String(body.token || "").trim();
+  if (!token || token.length > 200) return json({ ok: true, authorized: false });
+
+  await ensureAppCodeSchema(env);
+  const tokenHash = await hashAppToken(token);
+  const session = await env.DB.prepare(
+    "SELECT telegram_id FROM sw_telegram_login_sessions_v1 WHERE token_hash = ? LIMIT 1"
+  ).bind(tokenHash).first();
+
+  if (session?.telegram_id) {
+    return json({ ok: true, authorized: true, user_id: String(session.telegram_id) });
+  }
+
+  const legacySession = await env.AUTH_KV.get("session:" + token, "json");
+  if (legacySession?.user_id) {
+    return json({ ok: true, authorized: true, user_id: String(legacySession.user_id) });
+  }
+
+  return json({ ok: true, authorized: false });
+}
+
 function isPublisher(env, userId) {
   return Boolean(env.ADMIN_ID) &&
     String(userId) === String(env.ADMIN_ID);
@@ -1050,6 +1076,21 @@ export default {
           ? login.token
           : undefined
       });
+    }
+
+    if (path === "/auth/verify" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ ok: false, error: "Invalid JSON" }, 400);
+      }
+      try {
+        return await verifyAppSession(env, body);
+      } catch (error) {
+        console.error("App session verification failed:", error);
+        return json({ ok: false, authorized: false, error: "Не удалось проверить доступ." }, 503);
+      }
     }
 
     if (path === "/auth/check" && request.method === "POST") {
