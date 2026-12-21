@@ -23,19 +23,31 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
+      let databaseReachable = false;
+
+      if (env.DB) {
+        try {
+          await env.DB.prepare("SELECT 1 AS ok").first();
+          databaseReachable = true;
+        } catch {
+          databaseReachable = false;
+        }
+      }
+
       return json({
         ok: true,
         service: "school-ai-max",
         stage: "preparation",
         databaseConfigured: Boolean(env.DB),
-        providerConfigured: Boolean(env.AI_PROVIDER_URL && env.AI_PROVIDER_KEY),
+        databaseReachable,
+        workersAiConfigured: Boolean(env.AI),
         chatEnabled: false
       });
     }
 
     if (url.pathname === "/v1/chat" && request.method === "POST") {
-      // Chat stays disabled until real server-side user authentication,
-      // atomic quota reservation/refunds, and a provider adapter are installed.
+      // Chat stays disabled until server-side authentication, atomic quota
+      // reservation/refunds, request idempotency, and safety controls are ready.
       return json({
         ok: false,
         error: "AI_NOT_CONFIGURED",
