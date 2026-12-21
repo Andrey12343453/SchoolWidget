@@ -39,7 +39,13 @@ class SchoolAiActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 18, 35)
         window.navigationBarColor = Color.rgb(8, 18, 35)
         buildScreen()
-        loadUsage()
+
+        // School AI MAX must use the same Telegram authorization gate as the main app.
+        // If the session is missing or expired, SubscriptionGate opens the existing
+        // Telegram login flow and resumes loading quota only after authorization.
+        SubscriptionGate.enforce(this) {
+            loadUsage()
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
