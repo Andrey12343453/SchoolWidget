@@ -3,6 +3,11 @@ name: Build School Widget APK
 on:
   push:
     branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle.properties'
   workflow_dispatch:
 
 permissions:
