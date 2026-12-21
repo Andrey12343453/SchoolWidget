@@ -99,6 +99,18 @@ object SubscriptionGate {
         }
     }
 
+    /**
+     * Открывает экран входа через Telegram по запросу пользователя.
+     * Используется кнопкой внутри School AI MAX.
+     */
+    fun openLogin(activity: Activity, onAuthorized: (() -> Unit)? = null) {
+        if (activity.isFinishing) return
+        if (dialog?.isShowing == true) {
+            dialog?.dismiss()
+        }
+        showGate(activity, onAuthorized)
+    }
+
     private fun showGate(activity: Activity, onAuthorized: (() -> Unit)?) {
         if (activity.isFinishing || dialog?.isShowing == true) return
 
