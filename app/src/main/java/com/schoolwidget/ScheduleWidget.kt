@@ -131,12 +131,20 @@ class ScheduleWidget : AppWidgetProvider() {
             val widgetVideoScope: Int? = if(hasInstanceSettings) id else null
             val widgetPrefs = if(hasInstanceSettings) instanceWidgetPrefs else globalWidgetPrefs
             val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
-            val hostCategory = manager.getAppWidgetOptions(id).getInt(
+            val widgetOptions = manager.getAppWidgetOptions(id)
+            val hostCategory = widgetOptions.getInt(
                 AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
                 1 // WIDGET_CATEGORY_HOME_SCREEN
             )
             val keyguardStyle = hostCategory == 2 // WIDGET_CATEGORY_KEYGUARD
-            val compactStyle = widgetStyle == "compact"
+            // Some launchers (including compact home-screen grids) report a very
+            // narrow widget area. The two-column classic card cannot fit there:
+            // its lesson time gets ellipsized. Switch to the single-column layout
+            // automatically while preserving the user's selected style on larger sizes.
+            val minWidthDp = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val minHeightDp = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            val autoCompact = !keyguardStyle && (minWidthDp in 1..239 || minHeightDp in 1..99)
+            val compactStyle = widgetStyle == "compact" || autoCompact
             val focusStyle = keyguardStyle || widgetStyle == "focus" || widgetStyle == "winter" || compactStyle
             val winterStyle = widgetStyle == "winter"
             val layout = when {
