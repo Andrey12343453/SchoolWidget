@@ -236,8 +236,8 @@ class ScheduleWidget : AppWidgetProvider() {
             val holidayDaysLeft = HolidayStore.remainingDays(context, now)
             val holidayDetails = buildString {
                 append(HolidayStore.rangeLabel(context))
-                append("\\nУроки не проводятся")
-                if (holidayDaysLeft > 0) append("\\nДо конца каникул: $holidayDaysLeft дн.")
+                append("\nУроки не проводятся")
+                if (holidayDaysLeft > 0) append("\nДо конца каникул: $holidayDaysLeft дн.")
             }
             val routeProgress=if(showCommute && totalMinutes>0) (routeElapsed*100/totalMinutes).coerceIn(0,100) else null
             val routeStage=when(mode) {
@@ -789,17 +789,27 @@ object WidgetClock {
     private fun scheduleNextNewYear(context: Context) {
         if (!hasWidgets(context)) return
         val now = Calendar.getInstance()
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = newYearPendingIntent(context, ACTION_NEW_YEAR, NEW_YEAR_REQUEST_CODE)
+        // This animation is specifically the 2027 welcome. Do not schedule
+        // a stale "2027" screen again in later years.
+        if (now.get(Calendar.YEAR) >= 2027) {
+            alarm.cancel(pending)
+            return
+        }
         val newYear = Calendar.getInstance().apply {
+            set(Calendar.YEAR, 2027)
             set(Calendar.MONTH, Calendar.JANUARY)
             set(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= now.timeInMillis) add(Calendar.YEAR, 1)
         }
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pending = newYearPendingIntent(context, ACTION_NEW_YEAR, NEW_YEAR_REQUEST_CODE)
+        if (newYear.timeInMillis <= now.timeInMillis) {
+            alarm.cancel(pending)
+            return
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
                 alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, newYear.timeInMillis, pending)
@@ -819,8 +829,13 @@ object WidgetClock {
             schedule(context)
             return
         }
+        val newYearPrefs = context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE)
+        if (newYearPrefs.getInt("last_shown_year", 0) == now.get(Calendar.YEAR)) {
+            schedule(context)
+            return
+        }
         val until = System.currentTimeMillis() + 15_000L
-        context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE).edit()
+        newYearPrefs.edit()
             .putLong("celebration_until", until)
             .putInt("last_shown_year", now.get(Calendar.YEAR))
             .apply()
@@ -839,7 +854,7 @@ object WidgetClock {
         } catch (_: SecurityException) {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
         }
-        scheduleNextNewYear(context)
+        schedule(context)
     }
 
     fun finishNewYearCelebration(context: Context) {
