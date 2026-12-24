@@ -6,5 +6,5 @@
     android:background="@drawable/widget_newyear_overlay_bg"
     android:visibility="gone"
     android:autoStart="true"
-    android:flipInterval="90"
+    android:flipInterval="33"
     android:animateFirstView="false" />
