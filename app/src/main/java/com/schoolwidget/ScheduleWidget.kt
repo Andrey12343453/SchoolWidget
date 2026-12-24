@@ -908,6 +908,49 @@ object WidgetClock {
         schedule(context)
     }
 
+    /**
+     * Manual preview for Settings. Does not check the calendar date and never
+     * writes last_shown_year, so it cannot consume or suppress the real Jan 1 event.
+     */
+    fun startNewYearTest(context: Context) {
+        val until = System.currentTimeMillis() + 15_000L
+        context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE).edit()
+            .putLong("celebration_until", until)
+            .putBoolean("animation_complete", false)
+            .apply()
+
+        ScheduleWidget.updateAll(context, rescheduleClock = false)
+
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val holdAt = System.currentTimeMillis() +
+            NewYearAnimation.FRAME_COUNT * NewYearAnimation.FLIP_INTERVAL_MS.toLong()
+        val holdPending = newYearPendingIntent(context, ACTION_NEW_YEAR_HOLD, NEW_YEAR_HOLD_REQUEST_CODE)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+            } else {
+                alarm.setExact(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+            }
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+        }
+
+        val endPending = newYearPendingIntent(context, ACTION_NEW_YEAR_END, NEW_YEAR_END_REQUEST_CODE)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
+            } else {
+                alarm.setExact(AlarmManager.RTC_WAKEUP, until, endPending)
+            }
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
+        }
+    }
+
     fun finishNewYearAnimation(context: Context) {
         val prefs = context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE)
         if (prefs.getLong("celebration_until", 0L) <= System.currentTimeMillis()) return
