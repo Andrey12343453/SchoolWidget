@@ -365,7 +365,7 @@ class MainActivity:Activity() {
   clipChildren=false
   if(winterTheme && appGlassEnabled) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
- private fun glassButton(textValue:String,accent:Boolean=false):TextView = if(appGlassEnabled) LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme) else TextView(this).apply {
+ private fun glassButton(textValue:String,accent:Boolean=false):android.view.View = if(appGlassEnabled) LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme) else TextView(this).apply {
    text=textValue; textSize=13f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; minHeight=dp(42); setPadding(dp(14),dp(8),dp(14),dp(8))
    background=GradientDrawable().apply { setColor(if(accent) 0xFF35465D.toInt() else 0xFF252D3D.toInt()); cornerRadius=dp(14).toFloat(); setStroke(dp(1),0xFF46536A.toInt()) }
   }
