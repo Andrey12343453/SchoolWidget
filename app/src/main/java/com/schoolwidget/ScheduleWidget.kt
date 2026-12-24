@@ -561,13 +561,13 @@ class ScheduleWidget : AppWidgetProvider() {
             views.removeAllViews(R.id.widget_newyear_flipper)
             if (showNewYearCelebration) {
                 val animationFrames = if (newYearAnimationComplete) {
-                    listOf(NewYearAnimation.finalFrame())
+                    intArrayOf(NewYearAnimation.finalFrame())
                 } else {
-                    NewYearAnimation.frames()
+                    NewYearAnimation.frameResources()
                 }
-                animationFrames.forEach { bitmap ->
+                animationFrames.forEach { drawableRes ->
                     val frameViews = RemoteViews(context.packageName, R.layout.widget_video_frame)
-                    frameViews.setImageViewBitmap(R.id.widget_video_frame_image, bitmap)
+                    frameViews.setImageViewResource(R.id.widget_video_frame_image, drawableRes)
                     views.addView(R.id.widget_newyear_flipper, frameViews)
                 }
                 // During the final hold only one child remains, so the flipper
