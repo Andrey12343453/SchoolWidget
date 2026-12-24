@@ -232,6 +232,13 @@ class ScheduleWidget : AppWidgetProvider() {
                 !beforeMorningSwitch && lessons.isNotEmpty() && current == null &&
                 future.isEmpty() && nowMinutes >= lastLessonEnd && nowMinutes < arrivalMinute
             val routeElapsed=(nowMinutes-lastLessonEnd).coerceIn(0,totalMinutes.coerceAtLeast(0))
+            val onHoliday = HolidayStore.isHoliday(context, now)
+            val holidayDaysLeft = HolidayStore.remainingDays(context, now)
+            val holidayDetails = buildString {
+                append(HolidayStore.rangeLabel(context))
+                append("\\nУроки не проводятся")
+                if (holidayDaysLeft > 0) append("\\nДо конца каникул: $holidayDaysLeft дн.")
+            }
             val routeProgress=if(showCommute && totalMinutes>0) (routeElapsed*100/totalMinutes).coerceIn(0,100) else null
             val routeStage=when(mode) {
                 "Автобус" -> {
@@ -284,7 +291,21 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_later_subject, "Время в пути")
                 views.setTextViewText(R.id.widget_later_time, "$totalMinutes мин · прибытие $arrivalText")
             }
-            if (showCommute) {
+            if (onHoliday) {
+                views.setTextViewText(R.id.widget_title, "КАНИКУЛЫ")
+                views.setTextViewText(R.id.widget_icon, "❄️")
+                views.setTextViewText(R.id.widget_next_subject, "Каникулы")
+                views.setTextViewText(R.id.widget_next_day, "Отдыхай и набирайся сил")
+                views.setTextViewText(R.id.widget_main_time, "❄  БЕЗ УРОКОВ  ❄")
+                views.setTextViewText(
+                    R.id.widget_countdown,
+                    if (holidayDaysLeft == 0) "ПОСЛЕДНИЙ ДЕНЬ КАНИКУЛ" else "ЕЩЁ $holidayDaysLeft ДН."
+                )
+                views.setTextViewText(R.id.widget_now_subject, "Сейчас каникулы")
+                views.setTextViewText(R.id.widget_now_time, "Занятий сегодня нет")
+                views.setTextViewText(R.id.widget_later_subject, "Возвращение к урокам")
+                views.setTextViewText(R.id.widget_later_time, "После ${HolidayStore.formatDate(HolidayStore.endDate(context))}")
+            } else if (showCommute) {
                 // Commute view replaces the finished-school rest state.
             } else if (main == null && allLessons.isNotEmpty() && allLessons.all { it.status == "cancelled" }) {
                 views.setTextViewText(R.id.widget_title, "УРОКИ ОТМЕНЕНЫ")
@@ -377,7 +398,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
-            val activeProgress = current?.lesson?.let { lesson ->
+            val activeProgress = if (onHoliday) null else current?.lesson?.let { lesson ->
                 val start = toMinutes(lesson.start)
                 val end = toMinutes(lesson.end)
                 (((nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 100)
@@ -498,14 +519,14 @@ class ScheduleWidget : AppWidgetProvider() {
             }
 
             if (focusStyle) {
-                views.setTextViewText(R.id.widget_date, if (showCommute) "ДОРОГА ДОМОЙ" else fullDayNames[scheduleDay])
+                views.setTextViewText(R.id.widget_date, when { onHoliday -> "КАНИКУЛЫ"; showCommute -> "ДОРОГА ДОМОЙ"; else -> fullDayNames[scheduleDay] })
                 views.setViewVisibility(R.id.widget_next_day, android.view.View.GONE)
                 val upcoming = if (current != null) future else future.drop(1)
                 val cancelledEntries = cancelledUpcoming.map { Entry(it, 0, scheduleDay) }
                 val upcomingText = buildUpcomingText((upcoming + cancelledEntries).sortedBy { toMinutes(it.lesson.start) }.take(5))
                 views.setTextViewText(
                     R.id.widget_upcoming_list,
-                    if (showCommute) commuteDetails else if (upcomingText.isEmpty()) "На сегодня больше нет занятий" else upcomingText
+                    if (onHoliday) holidayDetails else if (showCommute) commuteDetails else if (upcomingText.isEmpty()) "На сегодня больше нет занятий" else upcomingText
                 )
                 views.setViewVisibility(R.id.widget_countdown, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_day_dots, android.view.View.GONE)
@@ -520,6 +541,13 @@ class ScheduleWidget : AppWidgetProvider() {
                 if (day == scheduleDay) "●" else "·"
             }
             views.setTextViewText(R.id.widget_day_dots, dots)
+            val celebrationUntil = context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE)
+                .getLong("celebration_until", 0L)
+            val showNewYearCelebration = celebrationUntil > System.currentTimeMillis()
+            views.setViewVisibility(
+                R.id.widget_newyear_flipper,
+                if (showNewYearCelebration) android.view.View.VISIBLE else android.view.View.GONE
+            )
 
             val openIntent = Intent(context, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) }
             val pendingIntent = PendingIntent.getActivity(
@@ -705,6 +733,10 @@ object WidgetClock {
     private const val MINUTE_INTERVAL = 60_000L
     private const val MINUTE_REQUEST_CODE = 7102
     private const val EVENT_REQUEST_CODE = 7103
+    private const val NEW_YEAR_REQUEST_CODE = 7104
+    private const val NEW_YEAR_END_REQUEST_CODE = 7105
+    private const val ACTION_NEW_YEAR = "com.schoolwidget.ACTION_NEW_YEAR"
+    private const val ACTION_NEW_YEAR_END = "com.schoolwidget.ACTION_NEW_YEAR_END"
 
     /**
      * Keep lightweight minute refreshes while the device is active, but do not
@@ -718,6 +750,7 @@ object WidgetClock {
         }
         scheduleMinuteTick(context)
         scheduleNextTransition(context)
+        scheduleNextNewYear(context)
     }
 
     private fun hasWidgets(context: Context): Boolean =
@@ -743,6 +776,79 @@ object WidgetClock {
             Intent(context, ClockUpdateReceiver::class.java).setAction(ACTION_SCHEDULE_EVENT),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+    private fun newYearPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            Intent(context, ClockUpdateReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /** Schedule one precise local-time celebration per year. */
+    private fun scheduleNextNewYear(context: Context) {
+        if (!hasWidgets(context)) return
+        val now = Calendar.getInstance()
+        val newYear = Calendar.getInstance().apply {
+            set(Calendar.MONTH, Calendar.JANUARY)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now.timeInMillis) add(Calendar.YEAR, 1)
+        }
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = newYearPendingIntent(context, ACTION_NEW_YEAR, NEW_YEAR_REQUEST_CODE)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, newYear.timeInMillis, pending)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, newYear.timeInMillis, pending)
+            } else {
+                alarm.setExact(AlarmManager.RTC_WAKEUP, newYear.timeInMillis, pending)
+            }
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, newYear.timeInMillis, pending)
+        }
+    }
+
+    fun startNewYearCelebration(context: Context) {
+        val now = Calendar.getInstance()
+        if (now.get(Calendar.MONTH) != Calendar.JANUARY || now.get(Calendar.DAY_OF_MONTH) != 1) {
+            schedule(context)
+            return
+        }
+        val until = System.currentTimeMillis() + 15_000L
+        context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE).edit()
+            .putLong("celebration_until", until)
+            .putInt("last_shown_year", now.get(Calendar.YEAR))
+            .apply()
+        ScheduleWidget.updateAll(context, rescheduleClock = false)
+
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val endPending = newYearPendingIntent(context, ACTION_NEW_YEAR_END, NEW_YEAR_END_REQUEST_CODE)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
+            } else {
+                alarm.setExact(AlarmManager.RTC_WAKEUP, until, endPending)
+            }
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endPending)
+        }
+        scheduleNextNewYear(context)
+    }
+
+    fun finishNewYearCelebration(context: Context) {
+        context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE).edit()
+            .putLong("celebration_until", 0L)
+            .apply()
+        ScheduleWidget.updateAll(context, rescheduleClock = false)
+        schedule(context)
+    }
 
     /**
      * RTC (not RTC_WAKEUP) means the minute timer does not wake the CPU.
@@ -883,10 +989,16 @@ object WidgetClock {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val minute = minutePendingIntent(context)
         val event = eventPendingIntent(context)
+        val newYear = newYearPendingIntent(context, ACTION_NEW_YEAR, NEW_YEAR_REQUEST_CODE)
+        val newYearEnd = newYearPendingIntent(context, ACTION_NEW_YEAR_END, NEW_YEAR_END_REQUEST_CODE)
         alarm.cancel(minute)
         alarm.cancel(event)
+        alarm.cancel(newYear)
+        alarm.cancel(newYearEnd)
         minute.cancel()
         event.cancel()
+        newYear.cancel()
+        newYearEnd.cancel()
     }
 
     fun isMinuteAction(action: String?): Boolean = action == ACTION_MINUTE_TICK
@@ -896,6 +1008,12 @@ object WidgetClock {
 class ClockUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when {
+            intent.action == "com.schoolwidget.ACTION_NEW_YEAR" -> {
+                WidgetClock.startNewYearCelebration(context)
+            }
+            intent.action == "com.schoolwidget.ACTION_NEW_YEAR_END" -> {
+                WidgetClock.finishNewYearCelebration(context)
+            }
             WidgetClock.isMinuteAction(intent.action) -> {
                 // Refresh the progress and countdown while the device is awake.
                 ScheduleWidget.updateAll(context, rescheduleClock = false)
