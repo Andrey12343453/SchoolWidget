@@ -6,7 +6,7 @@
     android:background="@drawable/widget_newyear_overlay_bg"
     android:visibility="gone"
     android:autoStart="true"
-    android:flipInterval="420"
+    android:flipInterval="1000"
     android:animateFirstView="true"
     android:inAnimation="@android:anim/fade_in"
     android:outAnimation="@android:anim/fade_out">
@@ -14,159 +14,568 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
-        <LinearLayout
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="✦      ·       ✧      ·      ✦"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
             android:gravity="center"
-            android:orientation="vertical"
-            android:padding="8dp">
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="🎆   ❄   ✨   ❄   🎇"
-                android:textColor="#FFFFFFFF"
-                android:textSize="17sp"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="2dp"
-                android:text="2027"
-                android:textColor="#FFFFE8A6"
-                android:textSize="38sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.04"
-                android:shadowColor="#FF5D87D8"
-                android:shadowRadius="18"
-                android:shadowDx="0"
-                android:shadowDy="0"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="3dp"
-                android:text="С НОВЫМ ГОДОМ!"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.12" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="7dp"
-                android:text="❄   ✦   ❄   ✦   ❄"
-                android:textColor="#FFBDEEFF"
-                android:textSize="13sp" />
-        </LinearLayout>
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="2"
+            android:textColor="#FFF9FFFF"
+            android:textSize="62sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✧ ✦ ✧ ✦"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_margin="28dp,0dp,0dp,40dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="❄     ✧     ❄     ✧     ❄"
+            android:textColor="#FFBDEEFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        
     </FrameLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
-        <LinearLayout
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="·      ✧      ·       ✦      ·"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
             android:gravity="center"
-            android:orientation="vertical"
-            android:padding="8dp">
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="✨   🎇   ❄   🎆   ✨"
-                android:textColor="#FFFFFFFF"
-                android:textSize="17sp"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="2dp"
-                android:text="2027"
-                android:textColor="#FFFFE8A6"
-                android:textSize="38sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.04"
-                android:shadowColor="#FF5D87D8"
-                android:shadowRadius="18"
-                android:shadowDx="0"
-                android:shadowDy="0"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="3dp"
-                android:text="С НОВЫМ ГОДОМ!"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.12" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="7dp"
-                android:text="✦   ❄   ✧   ❄   ✦"
-                android:textColor="#FFBDEEFF"
-                android:textSize="13sp" />
-        </LinearLayout>
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="20"
+            android:textColor="#FFF9FFFF"
+            android:textSize="58sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✧ ✦ ✧ ✦ ✧"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="0dp,30dp,42dp,0dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="❄     ✧     ❄     ✧     ❄"
+            android:textColor="#FFBDEEFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        
     </FrameLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
-        <LinearLayout
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="✦      ·       ✧      ·      ✦"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
             android:gravity="center"
-            android:orientation="vertical"
-            android:padding="8dp">
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="🎇   ❄   ✨   ❄   🎆"
-                android:textColor="#FFFFFFFF"
-                android:textSize="17sp"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="2dp"
-                android:text="2027"
-                android:textColor="#FFFFE8A6"
-                android:textSize="38sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.04"
-                android:shadowColor="#FF5D87D8"
-                android:shadowRadius="18"
-                android:shadowDx="0"
-                android:shadowDy="0"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="3dp"
-                android:text="С НОВЫМ ГОДОМ!"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.12" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layout_marginTop="7dp"
-                android:text="❄   ✦   ❄   ✧   ❄"
-                android:textColor="#FFBDEEFF"
-                android:textSize="13sp" />
-        </LinearLayout>
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="202"
+            android:textColor="#FFF9FFFF"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✦ ✧ ✦ ✧ ✦"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center|end"
+            android:layout_margin="0dp,0dp,30dp,0dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="❄     ✧     ❄     ✧     ❄"
+            android:textColor="#FFBDEEFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="·      ✧      ·       ✦      ·"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="202"
+            android:textColor="#FFF9FFFF"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✧ ✦ ✧ ✦ ✧"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="0dp,0dp,24dp,32dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="❄     ✧     ❄     ✧     ❄"
+            android:textColor="#FFBDEEFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="✦      ·       ✧      ·      ✦"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="2027"
+            android:textColor="#FFF9FFFF"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✧ ✦ ✧ ✦ ✧"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="0dp,28dp,30dp,0dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="С НОВЫМ ГОДОМ!"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="·      ✧      ·       ✦      ·"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="2027"
+            android:textColor="#FFF9FFFF"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✧ ✦ ✧"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center|end"
+            android:layout_margin="0dp,0dp,18dp,0dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="С НОВЫМ ГОДОМ!"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="3dp" android:layout_marginBottom="-5dp" android:text="☁" android:textSize="39sp" android:textColor="#FFE8F6FF" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="✦      ·       ✧      ·      ✦"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="2027"
+            android:textColor="#FFF9FFFF"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✦ ✧ ✦"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="0dp,18dp,8dp,0dp"
+            android:text="✈"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="С НОВЫМ ГОДОМ!"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="3dp" android:layout_marginBottom="-5dp" android:text="☁" android:textSize="39sp" android:textColor="#FFE8F6FF" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="15dp"
+            android:text="·      ✧      ·       ✦      ·"
+            android:textColor="#DFFFFFFF"
+            android:textSize="13sp"
+            android:letterSpacing="0.14" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="2027"
+            android:textColor="#FFF9FFFF"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.035"
+            android:shadowColor="#FFBDEEFF"
+            android:shadowRadius="17"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="68dp"
+            android:gravity="center"
+            android:text="✧ ✦ ✧"
+            android:textColor="#FFBDEEFF"
+            android:textSize="15sp"
+            android:letterSpacing="0.18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="10"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="0dp,18dp,12dp,0dp"
+            android:text="✦"
+            android:textColor="#FFFFFFFF"
+            android:textSize="27sp"
+            android:rotation="-18"
+            android:shadowColor="#FFFFFFFF"
+            android:shadowRadius="12"
+            android:shadowDx="0"
+            android:shadowDy="0" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="С НОВЫМ ГОДОМ!"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.13" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="3dp" android:layout_marginBottom="-5dp" android:text="☁" android:textSize="39sp" android:textColor="#FFE8F6FF" />
     </FrameLayout>
 </ViewFlipper>
