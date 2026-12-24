@@ -26,7 +26,7 @@
                 android:gravity="center"
                 android:text="🎆   ❄   ✨   ❄   🎇"
                 android:textColor="#FFFFFFFF"
-                android:textSize="21sp"
+                android:textSize="17sp"
                 android:includeFontPadding="false" />
             <TextView
                 android:layout_width="match_parent"
@@ -35,7 +35,7 @@
                 android:layout_marginTop="2dp"
                 android:text="2027"
                 android:textColor="#FFFFE8A6"
-                android:textSize="50sp"
+                android:textSize="38sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.04"
                 android:shadowColor="#FF5D87D8"
@@ -60,7 +60,7 @@
                 android:layout_marginTop="7dp"
                 android:text="❄   ✦   ❄   ✦   ❄"
                 android:textColor="#FFBDEEFF"
-                android:textSize="16sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </FrameLayout>
 
@@ -79,7 +79,7 @@
                 android:gravity="center"
                 android:text="✨   🎇   ❄   🎆   ✨"
                 android:textColor="#FFFFFFFF"
-                android:textSize="21sp"
+                android:textSize="17sp"
                 android:includeFontPadding="false" />
             <TextView
                 android:layout_width="match_parent"
@@ -88,7 +88,7 @@
                 android:layout_marginTop="2dp"
                 android:text="2027"
                 android:textColor="#FFFFE8A6"
-                android:textSize="50sp"
+                android:textSize="38sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.04"
                 android:shadowColor="#FF5D87D8"
@@ -113,7 +113,7 @@
                 android:layout_marginTop="7dp"
                 android:text="✦   ❄   ✧   ❄   ✦"
                 android:textColor="#FFBDEEFF"
-                android:textSize="16sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </FrameLayout>
 
@@ -132,7 +132,7 @@
                 android:gravity="center"
                 android:text="🎇   ❄   ✨   ❄   🎆"
                 android:textColor="#FFFFFFFF"
-                android:textSize="21sp"
+                android:textSize="17sp"
                 android:includeFontPadding="false" />
             <TextView
                 android:layout_width="match_parent"
@@ -141,7 +141,7 @@
                 android:layout_marginTop="2dp"
                 android:text="2027"
                 android:textColor="#FFFFE8A6"
-                android:textSize="50sp"
+                android:textSize="38sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.04"
                 android:shadowColor="#FF5D87D8"
@@ -166,7 +166,7 @@
                 android:layout_marginTop="7dp"
                 android:text="❄   ✦   ❄   ✧   ❄"
                 android:textColor="#FFBDEEFF"
-                android:textSize="16sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </FrameLayout>
 </ViewFlipper>
