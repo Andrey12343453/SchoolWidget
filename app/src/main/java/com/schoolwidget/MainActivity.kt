@@ -1292,6 +1292,8 @@ class MainActivity:Activity() {
      }
      HolidayStore.save(this,selectedStart,selectedEnd)
     }
+    LessonStartReminderScheduler.refresh(this)
+    LessonEndReminderScheduler.refresh(this)
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,if(enabledSwitch.isChecked) "Каникулы сохранены" else "Каникулы отключены",Toast.LENGTH_SHORT).show()
     dialog.dismiss()
@@ -1299,6 +1301,8 @@ class MainActivity:Activity() {
    }
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
     HolidayStore.disable(this)
+    LessonStartReminderScheduler.refresh(this)
+    LessonEndReminderScheduler.refresh(this)
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,"Режим каникул отключён",Toast.LENGTH_SHORT).show()
     dialog.dismiss()
