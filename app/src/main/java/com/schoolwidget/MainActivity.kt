@@ -1212,6 +1212,7 @@ class MainActivity:Activity() {
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
   setting("Тест Liquid Glass","Проверить оригинальное WebGL-стекло на отдельном экране"){startActivity(Intent(this,LiquidGlassLabActivity::class.java))}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
+  setting("Проверить новогоднюю анимацию","Запустить салют и появление 2027 прямо сейчас · 15 секунд"){WidgetClock.startNewYearTest(this@MainActivity);Toast.makeText(this@MainActivity,"Новогодняя анимация запущена на виджетах",Toast.LENGTH_SHORT).show()}
   content.addView(label("ДАННЫЕ И ОБНОВЛЕНИЯ",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(12),0,dp(9))})
   setting("Экспорт уроков и настроек","Сохранить расписание и оформление в JSON-файл"){exportBackup()}
   setting("Импорт уроков и настроек","Загрузить резервную копию из JSON-файла"){importBackup()}
