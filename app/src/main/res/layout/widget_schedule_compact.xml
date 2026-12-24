@@ -24,4 +24,5 @@
 <TextView android:id="@+id/widget_later_subject" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
 <TextView android:id="@+id/widget_later_time" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="" />
 </LinearLayout></LinearLayout>
+    <include layout="@layout/widget_newyear_overlay" />
 </FrameLayout>
