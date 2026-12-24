@@ -837,6 +837,18 @@ class MainActivity:Activity() {
   top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
   top.addView(glassButton("⋯").apply{minWidth=dp(42);setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(dp(46),dp(38)))
   page.addView(top,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
+  if(HolidayStore.isHoliday(this)) {
+   val holidayBanner=glassCard(19f).apply {
+    orientation=LinearLayout.VERTICAL
+    setPadding(dp(14),dp(10),dp(14),dp(10))
+    isClickable=true
+    isFocusable=true
+    setOnClickListener{showHolidaySettingsDialog()}
+    addView(label("❄  КАНИКУЛЫ",14f,0xFFFFE7A8.toInt(),true))
+    addView(label("${HolidayStore.rangeLabel(this@MainActivity)} · расписание сохранено",10f,0xFFE2E9F8.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(3)})
+   }
+   page.addView(holidayBanner,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+  }
   if(collegeMode) page.addView(buildCollegeWeekControls(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
   page.addView(buildTodayCenterCard(),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
   dayBar=buildDayNavigation()
@@ -1186,6 +1198,7 @@ class MainActivity:Activity() {
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}
   setting("School AI MAX","Умный помощник · 30 бесплатных сообщений в сутки"){startActivity(Intent(this,SchoolAiActivity::class.java))}
   setting("Режим обучения",if(collegeMode) "Колледж · расписание по неделям" else "Школа · обычное расписание"){showStudyModeDialog()}
+  setting("Каникулы",HolidayStore.settingsDescription(this)){showHolidaySettingsDialog()}
   setting("Напоминания об уроках","Уведомления за 1 или 2 минуты до начала занятия"){showLessonReminderDialog()}
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
@@ -1217,6 +1230,82 @@ class MainActivity:Activity() {
   scroll.addView(content)
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   return page
+ }
+ private fun showHolidaySettingsDialog() {
+  val today=Calendar.getInstance()
+  val defaultStart=HolidayStore.startDate(this).takeIf{it>0} ?: HolidayStore.dateKey(today)
+  val defaultEnd=HolidayStore.endDate(this).takeIf{it>0} ?: run {
+   (today.clone() as Calendar).apply{add(Calendar.DAY_OF_YEAR,14)}.let{HolidayStore.dateKey(it)}
+  }
+  var selectedStart=defaultStart
+  var selectedEnd=defaultEnd
+
+  val panel=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(18),dp(7),dp(18),dp(4))
+  }
+  panel.addView(label("Выбери первый и последний день каникул. В эти даты виджет будет показывать «Каникулы», а уроки останутся сохранёнными.",12f,0xFFBEC7DA.toInt()),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+  val startButton=glassButton("Начало: ${HolidayStore.formatDate(selectedStart)}").apply {
+   setOnClickListener {
+    val date=HolidayStore.calendarForDateKey(selectedStart)
+    android.app.DatePickerDialog(this@MainActivity,{_,year,month,day->
+     selectedStart=year*10000+(month+1)*100+day
+     text="Начало: ${HolidayStore.formatDate(selectedStart)}"
+    },date.get(Calendar.YEAR),date.get(Calendar.MONTH),date.get(Calendar.DAY_OF_MONTH)).show()
+   }
+  }
+  val endButton=glassButton("Окончание: ${HolidayStore.formatDate(selectedEnd)}").apply {
+   setOnClickListener {
+    val date=HolidayStore.calendarForDateKey(selectedEnd)
+    android.app.DatePickerDialog(this@MainActivity,{_,year,month,day->
+     selectedEnd=year*10000+(month+1)*100+day
+     text="Окончание: ${HolidayStore.formatDate(selectedEnd)}"
+    },date.get(Calendar.YEAR),date.get(Calendar.MONTH),date.get(Calendar.DAY_OF_MONTH)).show()
+   }
+  }
+  panel.addView(startButton,LinearLayout.LayoutParams(-1,dp(43)).apply{bottomMargin=dp(8)})
+  panel.addView(endButton,LinearLayout.LayoutParams(-1,dp(43)).apply{bottomMargin=dp(10)})
+  val enabledSwitch=Switch(this).apply {
+   text="Включить каникулы"
+   textSize=13f
+   setTextColor(Color.WHITE)
+   isChecked=HolidayStore.isEnabled(this@MainActivity)
+  }
+  panel.addView(enabledSwitch,LinearLayout.LayoutParams(-1,-2))
+
+  val dialog=AlertDialog.Builder(this)
+   .setTitle("Каникулы")
+   .setView(panel)
+   .setNegativeButton("Отмена",null)
+   .setNeutralButton("Отключить",null)
+   .setPositiveButton("Сохранить",null)
+   .create()
+  dialog.setOnShowListener {
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    if(!enabledSwitch.isChecked) {
+     HolidayStore.disable(this)
+    } else {
+     if(selectedEnd<selectedStart) {
+      Toast.makeText(this,"Дата окончания не может быть раньше начала",Toast.LENGTH_LONG).show()
+      return@setOnClickListener
+     }
+     HolidayStore.save(this,selectedStart,selectedEnd)
+    }
+    ScheduleWidget.updateAll(this)
+    Toast.makeText(this,if(enabledSwitch.isChecked) "Каникулы сохранены" else "Каникулы отключены",Toast.LENGTH_SHORT).show()
+    dialog.dismiss()
+    if(currentTab==0) showTab(0)
+   }
+   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+    HolidayStore.disable(this)
+    ScheduleWidget.updateAll(this)
+    Toast.makeText(this,"Режим каникул отключён",Toast.LENGTH_SHORT).show()
+    dialog.dismiss()
+    if(currentTab==0) showTab(0)
+   }
+  }
+  dialog.show()
  }
  private fun buildDayNavigation():FrameLayout {
   // Keep the original seven separate day bubbles. There is deliberately no
