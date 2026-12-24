@@ -57,6 +57,7 @@
                 <action android:name="com.schoolwidget.ACTION_MINUTE_TICK" />
                 <action android:name="com.schoolwidget.ACTION_SCHEDULE_EVENT" />
                 <action android:name="com.schoolwidget.ACTION_NEW_YEAR" />
+                <action android:name="com.schoolwidget.ACTION_NEW_YEAR_HOLD" />
                 <action android:name="com.schoolwidget.ACTION_NEW_YEAR_END" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
