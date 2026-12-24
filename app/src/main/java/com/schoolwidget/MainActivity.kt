@@ -363,9 +363,12 @@ class MainActivity:Activity() {
   elevation=dp(10).toFloat()
   clipToPadding=false
   clipChildren=false
-  if(winterTheme) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
+  if(winterTheme && appGlassEnabled) foreground=WinterSnowCapDrawable(resources.displayMetrics.density,radius)
  }
- private fun glassButton(textValue:String,accent:Boolean=false)=LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme)
+ private fun glassButton(textValue:String,accent:Boolean=false):TextView = if(appGlassEnabled) LiquidGlassButton(this,textValue,accent,uiAccent(),winterTheme) else TextView(this).apply {
+   text=textValue; textSize=13f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; minHeight=dp(42); setPadding(dp(14),dp(8),dp(14),dp(8))
+   background=GradientDrawable().apply { setColor(if(accent) 0xFF35465D.toInt() else 0xFF252D3D.toInt()); cornerRadius=dp(14).toFloat(); setStroke(dp(1),0xFF46536A.toInt()) }
+  }
  private fun buildUi() {
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
@@ -1360,6 +1363,7 @@ private fun showHolidaySettingsDialog() {
 
   dayNavBubble=LiquidNavBubbleView(this).apply {
    elevation=dp(2).toFloat()
+   visibility=if(appGlassEnabled) android.view.View.VISIBLE else android.view.View.GONE
   }
   container.addView(
    dayNavBubble,
@@ -1407,6 +1411,7 @@ private fun showHolidaySettingsDialog() {
 
    // Each unselected day keeps its own small frosted-glass circle.
    val glassSurface=android.view.View(this).apply {
+    visibility=if(appGlassEnabled) android.view.View.VISIBLE else android.view.View.GONE
     background=LiquidGlassDrawable(
      if(winterTheme) 0x3856B8D0 else 0x35FFFFFF,
      dp(23).toFloat(),
