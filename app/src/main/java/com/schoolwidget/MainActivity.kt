@@ -852,7 +852,7 @@ class MainActivity:Activity() {
   title.addView(label(if(collegeMode) "РАСПИСАНИЕ КОЛЛЕДЖА" else "SCHOOL WIDGET  •  УРОКИ",9f,if(winterTheme) 0xFFBDEEFF.toInt() else 0xFFBDB0FF.toInt(),true))
   title.addView(label(if(collegeMode) "Моё расписание" else "Мои уроки",21f,Color.WHITE,true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
   top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
-  top.addView(glassButton("⋯").apply{minWidth=dp(42);setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(dp(46),dp(38)))
+  top.addView(glassButton("⋯").apply{minimumWidth=dp(42);setOnClickListener{showScheduleToolsDialog()}},LinearLayout.LayoutParams(dp(46),dp(38)))
   page.addView(top,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
   if(HolidayStore.isHoliday(this)) {
    val holidayBanner=glassCard(19f).apply {
@@ -1272,7 +1272,14 @@ class MainActivity:Activity() {
     }.show()
   }
 
-private fun showHolidaySettingsDialog() {
+private fun setButtonLabel(button:android.view.View,value:String) {
+   when(button) {
+    is LiquidGlassButton -> button.text=value
+    is TextView -> button.text=value
+   }
+  }
+
+ private fun showHolidaySettingsDialog() {
   val today=Calendar.getInstance()
   val defaultStart=HolidayStore.startDate(this).takeIf{it>0} ?: HolidayStore.dateKey(today)
   val defaultEnd=HolidayStore.endDate(this).takeIf{it>0} ?: run {
@@ -1292,7 +1299,7 @@ private fun showHolidaySettingsDialog() {
     val date=HolidayStore.calendarForDateKey(selectedStart)
     android.app.DatePickerDialog(this@MainActivity,{_,year,month,day->
      selectedStart=year*10000+(month+1)*100+day
-     text="Начало: ${HolidayStore.formatDate(selectedStart)}"
+     setButtonLabel(this,"Начало: ${HolidayStore.formatDate(selectedStart)}")
     },date.get(Calendar.YEAR),date.get(Calendar.MONTH),date.get(Calendar.DAY_OF_MONTH)).show()
    }
   }
@@ -1301,7 +1308,7 @@ private fun showHolidaySettingsDialog() {
     val date=HolidayStore.calendarForDateKey(selectedEnd)
     android.app.DatePickerDialog(this@MainActivity,{_,year,month,day->
      selectedEnd=year*10000+(month+1)*100+day
-     text="Окончание: ${HolidayStore.formatDate(selectedEnd)}"
+     setButtonLabel(this,"Окончание: ${HolidayStore.formatDate(selectedEnd)}")
     },date.get(Calendar.YEAR),date.get(Calendar.MONTH),date.get(Calendar.DAY_OF_MONTH)).show()
    }
   }
