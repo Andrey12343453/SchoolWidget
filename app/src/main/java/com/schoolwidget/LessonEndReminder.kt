@@ -43,6 +43,7 @@ object LessonEndReminderScheduler {
   val scheduled=mutableSetOf<String>()
   for(offset in 0..13) {
    val date=Calendar.getInstance().apply{add(Calendar.DAY_OF_MONTH,offset);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+   if(HolidayStore.isHoliday(context,date)) continue
    val day=when(date.get(Calendar.DAY_OF_WEEK)){Calendar.MONDAY->1;Calendar.TUESDAY->2;Calendar.WEDNESDAY->3;Calendar.THURSDAY->4;Calendar.FRIDAY->5;Calendar.SATURDAY->6;else->7}
    val schedule=if(college)CollegeScheduleStore.load(context,mondayKey(date)) else ScheduleStore.load(context)
    val activeWeekType=context.getSharedPreferences("school_study_mode",Context.MODE_PRIVATE)
