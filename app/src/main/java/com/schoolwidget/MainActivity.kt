@@ -45,6 +45,7 @@ class MainActivity:Activity() {
  private var editingWidgetId:Int?=null
  private var appGlassOpacity=42
  private var appGlassEnabled=true
+ private var glassEverywhereEnabled=true
  private var appBackground=0
  private var appCompact=false
  private var appCornerStyle=1
@@ -195,7 +196,8 @@ class MainActivity:Activity() {
   appAccent=p.getInt("accent",0xFF9B83FF.toInt())
   appMaterialYou=p.getBoolean("material_you",false)
   appGlassOpacity=p.getInt("glass",42).coerceIn(15,85)
-  appGlassEnabled=p.getBoolean("app_glass_enabled",true)
+  glassEverywhereEnabled=p.getBoolean("glass_everywhere_enabled",true)
+  appGlassEnabled=p.getBoolean("app_glass_enabled",true) && glassEverywhereEnabled
   appBackground=p.getInt("background",0).coerceIn(0,2)
   appCompact=p.getBoolean("compact",false)
   appCornerStyle=p.getInt("corners",1).coerceIn(0,2)
@@ -432,7 +434,7 @@ class MainActivity:Activity() {
  @SuppressLint("SetJavaScriptEnabled")
  private fun buildBottomNavigation() {
   bottomBar.removeAllViews()
-  bottomBar.background=null
+  bottomBar.background=if(appGlassEnabled) null else GradientDrawable().apply { setColor(0xF21A2030.toInt()); cornerRadius=dp(22).toFloat(); setStroke(dp(1),0x553F4A61) }
   bottomBar.setPadding(0,0,0,0)
   bottomNavButtons.clear()
   bottomNavIcons.clear()
@@ -464,6 +466,7 @@ class MainActivity:Activity() {
    addJavascriptInterface(BottomGlassBridge(),"SchoolWidgetNav")
   }
   bottomGlassWebView=browser
+  browser.visibility=if(appGlassEnabled) android.view.View.VISIBLE else android.view.View.GONE
   bottomBar.addView(browser,FrameLayout.LayoutParams(-1,-1))
 
   // Text and icons are native siblings above WebView. The Liquid Glass tab lens
@@ -504,7 +507,10 @@ class MainActivity:Activity() {
     isClickable=false
     isFocusable=false
    }
-   item.addView(icon,LinearLayout.LayoutParams(-2,dp(25)))
+   item.isClickable=true
+    item.isFocusable=true
+    item.setOnClickListener { val index=bottomNavButtons.indexOf(item); if(index>=0) showTab(index) }
+    item.addView(icon,LinearLayout.LayoutParams(-2,dp(25)))
    item.addView(caption,LinearLayout.LayoutParams(-2,dp(16)))
    labels.addView(item,LinearLayout.LayoutParams(0,-1,1f))
    bottomNavButtons.add(item)
@@ -1210,6 +1216,7 @@ class MainActivity:Activity() {
   setting("Напоминания об уроках","Уведомления за 1 или 2 минуты до начала занятия"){showLessonReminderDialog()}
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
+   setting("Стекло во всём приложении","Полностью отключить или вернуть Liquid Glass в приложении и на всех виджетах"){showGlobalGlassDialog()}
   setting("Тест Liquid Glass","Проверить оригинальное WebGL-стекло на отдельном экране"){startActivity(Intent(this,LiquidGlassLabActivity::class.java))}
   setting("Настройка виджета","Цвет, стекло и размер текста"){showWidgetSettings()}
   setting("Проверить новогоднюю анимацию","Запустить салют и появление 2027 прямо сейчас · 15 секунд"){WidgetClock.startNewYearTest(this@MainActivity);Toast.makeText(this@MainActivity,"Новогодняя анимация запущена на виджетах",Toast.LENGTH_SHORT).show()}
@@ -1240,7 +1247,29 @@ class MainActivity:Activity() {
   page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   return page
  }
- private fun showHolidaySettingsDialog() {
+ private fun showGlobalGlassDialog() {
+   val enabled=getSharedPreferences("school_app_appearance",MODE_PRIVATE).getBoolean("glass_everywhere_enabled",true)
+   val next=!enabled
+   AlertDialog.Builder(this)
+    .setTitle(if(next) "Включить стекло везде?" else "Полностью отключить стекло?")
+    .setMessage(if(next) "Liquid Glass вернётся в интерфейс приложения и на все виджеты." else "Liquid Glass будет отключено в карточках, кнопках, нижнем меню и на всех виджетах. Вместо него останутся обычные непрозрачные поверхности. Расписание и данные не изменятся.")
+    .setNegativeButton("Отмена",null)
+    .setPositiveButton(if(next) "Включить везде" else "Отключить везде"){_,_->
+     getSharedPreferences("school_app_appearance",MODE_PRIVATE).edit().putBoolean("glass_everywhere_enabled",next).putBoolean("app_glass_enabled",next).apply()
+     getSharedPreferences("school_widget_prefs",MODE_PRIVATE).edit().putBoolean("widget_glass",next).apply()
+     val manager=AppWidgetManager.getInstance(this)
+     manager.getAppWidgetIds(ComponentName(this,ScheduleWidget::class.java)).forEach { id ->
+      getSharedPreferences("school_widget_instance_$id",MODE_PRIVATE).edit().putBoolean("widget_glass",next).apply()
+     }
+     loadAppAppearance()
+     buildUi()
+     render()
+     ScheduleWidget.updateAll(this)
+     Toast.makeText(this,if(next) "Стекло включено везде" else "Стекло отключено везде",Toast.LENGTH_LONG).show()
+    }.show()
+  }
+
+private fun showHolidaySettingsDialog() {
   val today=Calendar.getInstance()
   val defaultStart=HolidayStore.startDate(this).takeIf{it>0} ?: HolidayStore.dateKey(today)
   val defaultEnd=HolidayStore.endDate(this).takeIf{it>0} ?: run {
