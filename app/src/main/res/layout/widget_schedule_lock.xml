@@ -249,4 +249,5 @@
                 android:text="" />
         </LinearLayout>
     </LinearLayout>
+    <include layout="@layout/widget_newyear_overlay" />
 </FrameLayout>
