@@ -55,19 +55,15 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="bottom|start"
-            android:layout_margin="28dp,0dp,0dp,40dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
-            android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:layout_marginStart="28dp"
+            android:layout_marginBottom="40dp"
+            android:src="@drawable/ic_newyear_plane"
+            android:rotation="18"
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -126,19 +122,15 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="top|end"
-            android:layout_margin="0dp,30dp,42dp,0dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginTop="30dp"
+            android:layout_marginEnd="42dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -197,19 +189,14 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="center|end"
-            android:layout_margin="0dp,0dp,30dp,0dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginEnd="30dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -268,19 +255,15 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="bottom|end"
-            android:layout_margin="0dp,0dp,24dp,32dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginEnd="24dp"
+            android:layout_marginBottom="32dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -339,19 +322,15 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="top|end"
-            android:layout_margin="0dp,28dp,30dp,0dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginTop="28dp"
+            android:layout_marginEnd="30dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -410,19 +389,14 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="center|end"
-            android:layout_margin="0dp,0dp,18dp,0dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginEnd="18dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -481,19 +455,15 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="top|end"
-            android:layout_margin="0dp,18dp,8dp,0dp"
-            android:text="✈"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginTop="18dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -552,19 +522,15 @@
             android:shadowRadius="10"
             android:shadowDx="0"
             android:shadowDy="0" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="top|end"
-            android:layout_margin="0dp,18dp,12dp,0dp"
-            android:text="✦"
-            android:textColor="#FFFFFFFF"
-            android:textSize="27sp"
+            android:layout_marginTop="18dp"
+            android:layout_marginEnd="12dp"
+            android:src="@drawable/ic_newyear_plane"
             android:rotation="-18"
-            android:shadowColor="#FFFFFFFF"
-            android:shadowRadius="12"
-            android:shadowDx="0"
-            android:shadowDy="0" />
+            android:contentDescription="@null" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
