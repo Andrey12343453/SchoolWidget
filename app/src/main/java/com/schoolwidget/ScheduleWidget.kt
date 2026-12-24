@@ -768,7 +768,9 @@ object WidgetClock {
     private const val EVENT_REQUEST_CODE = 7103
     private const val NEW_YEAR_REQUEST_CODE = 7104
     private const val NEW_YEAR_END_REQUEST_CODE = 7105
+    private const val NEW_YEAR_HOLD_REQUEST_CODE = 7106
     private const val ACTION_NEW_YEAR = "com.schoolwidget.ACTION_NEW_YEAR"
+    private const val ACTION_NEW_YEAR_HOLD = "com.schoolwidget.ACTION_NEW_YEAR_HOLD"
     private const val ACTION_NEW_YEAR_END = "com.schoolwidget.ACTION_NEW_YEAR_END"
 
     /**
@@ -870,11 +872,27 @@ object WidgetClock {
         val until = System.currentTimeMillis() + 15_000L
         newYearPrefs.edit()
             .putLong("celebration_until", until)
+            .putBoolean("animation_complete", false)
             .putInt("last_shown_year", now.get(Calendar.YEAR))
             .apply()
         ScheduleWidget.updateAll(context, rescheduleClock = false)
 
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val holdAt = System.currentTimeMillis() +
+            NewYearAnimation.FRAME_COUNT * NewYearAnimation.FLIP_INTERVAL_MS.toLong()
+        val holdPending = newYearPendingIntent(context, ACTION_NEW_YEAR_HOLD, NEW_YEAR_HOLD_REQUEST_CODE)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+            } else {
+                alarm.setExact(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+            }
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, holdAt, holdPending)
+        }
+
         val endPending = newYearPendingIntent(context, ACTION_NEW_YEAR_END, NEW_YEAR_END_REQUEST_CODE)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canUseExactAlarms(alarm)) {
@@ -890,9 +908,17 @@ object WidgetClock {
         schedule(context)
     }
 
+    fun finishNewYearAnimation(context: Context) {
+        val prefs = context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE)
+        if (prefs.getLong("celebration_until", 0L) <= System.currentTimeMillis()) return
+        prefs.edit().putBoolean("animation_complete", true).apply()
+        ScheduleWidget.updateAll(context, rescheduleClock = false)
+    }
+
     fun finishNewYearCelebration(context: Context) {
         context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE).edit()
             .putLong("celebration_until", 0L)
+            .putBoolean("animation_complete", false)
             .apply()
         ScheduleWidget.updateAll(context, rescheduleClock = false)
         schedule(context)
@@ -1038,14 +1064,17 @@ object WidgetClock {
         val minute = minutePendingIntent(context)
         val event = eventPendingIntent(context)
         val newYear = newYearPendingIntent(context, ACTION_NEW_YEAR, NEW_YEAR_REQUEST_CODE)
+        val newYearHold = newYearPendingIntent(context, ACTION_NEW_YEAR_HOLD, NEW_YEAR_HOLD_REQUEST_CODE)
         val newYearEnd = newYearPendingIntent(context, ACTION_NEW_YEAR_END, NEW_YEAR_END_REQUEST_CODE)
         alarm.cancel(minute)
         alarm.cancel(event)
         alarm.cancel(newYear)
+        alarm.cancel(newYearHold)
         alarm.cancel(newYearEnd)
         minute.cancel()
         event.cancel()
         newYear.cancel()
+        newYearHold.cancel()
         newYearEnd.cancel()
     }
 
@@ -1058,6 +1087,9 @@ class ClockUpdateReceiver : BroadcastReceiver() {
         when {
             intent.action == "com.schoolwidget.ACTION_NEW_YEAR" -> {
                 WidgetClock.startNewYearCelebration(context)
+            }
+            intent.action == "com.schoolwidget.ACTION_NEW_YEAR_HOLD" -> {
+                WidgetClock.finishNewYearAnimation(context)
             }
             intent.action == "com.schoolwidget.ACTION_NEW_YEAR_END" -> {
                 WidgetClock.finishNewYearCelebration(context)
