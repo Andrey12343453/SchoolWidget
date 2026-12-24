@@ -57,6 +57,7 @@ object LessonStartReminderScheduler {
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
+            if (HolidayStore.isHoliday(context, date)) continue
             val day = when (date.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1; Calendar.TUESDAY -> 2; Calendar.WEDNESDAY -> 3
                 Calendar.THURSDAY -> 4; Calendar.FRIDAY -> 5; Calendar.SATURDAY -> 6
