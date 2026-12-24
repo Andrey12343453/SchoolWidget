@@ -4,7 +4,6 @@ import android.content.Context
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Stores a date range during which lessons are hidden from the widget.
@@ -80,10 +79,13 @@ object HolidayStore {
 
     fun settingsDescription(context: Context): String {
         if (!isEnabled(context)) return "Выбери даты — расписание сохранится без изменений"
-        return if (isHoliday(context)) {
-            "Сейчас каникулы · ${rangeLabel(context)}"
-        } else {
-            "Запланировано · ${rangeLabel(context)}"
+        val today = dateKey(Calendar.getInstance())
+        val start = startDate(context)
+        val end = endDate(context)
+        return when {
+            today in start..end -> "Сейчас каникулы · ${rangeLabel(context)}"
+            today < start -> "Запланировано · ${rangeLabel(context)}"
+            else -> "Каникулы завершились · ${rangeLabel(context)}"
         }
     }
 
