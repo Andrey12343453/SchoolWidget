@@ -661,6 +661,7 @@ class MainActivity:Activity() {
   val now=Calendar.getInstance()
   val day=todayIndex()
   val lessons=lessonsForDay(day,false)
+  val onHoliday=HolidayStore.isHoliday(this)
   val cancelledCount=data[day].orEmpty().count{weekMatches(it) && it.status=="cancelled"}
   val currentMinutes=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
   val nextLesson=lessons.firstOrNull { lesson ->
@@ -680,24 +681,31 @@ class MainActivity:Activity() {
    ).apply { cornerRadius=dp(17).toFloat(); setStroke(dp(1),if(winterTheme) 0x667CCFEA else 0x445F68A0) }
   }
   val status=when {
+   onHoliday -> "❄ Каникулы · ${HolidayStore.rangeLabel(this)}"
    lessons.isEmpty() && cancelledCount>0 -> "Все уроки отменены"
    lessons.isEmpty() -> "Занятий сегодня нет"
    nextLesson!=null -> "Далее: ${nextLesson.subject} · ${nextLesson.start}"
    else -> "Все уроки завершены"
   }
-  card.addView(label("$date  ·  ${lessons.size} активных"+(if(cancelledCount>0) " · $cancelledCount отменён" else ""),13f,Color.WHITE,true))
+  card.addView(label(if(onHoliday) "$date  ·  КАНИКУЛЫ" else "$date  ·  ${lessons.size} активных"+(if(cancelledCount>0) " · $cancelledCount отменён" else ""),13f,Color.WHITE,true))
   card.addView(label(status,10f,0xFFD0D5E4.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
   lessonProgressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
    max=100;progress=0
    if(Build.VERSION.SDK_INT>=21){progressTintList=android.content.res.ColorStateList.valueOf(if(winterTheme) 0xFF8DE8F4.toInt() else appAccent);progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0x55FFFFFF)}
   }
   card.addView(lessonProgressBar,LinearLayout.LayoutParams(-1,dp(3)).apply{topMargin=dp(4)})
+  if(onHoliday) lessonProgressBar?.visibility=android.view.View.GONE
   morningTimerView=label("",10f,Color.WHITE,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(dp(6),dp(3),dp(6),dp(3))}
   card.addView(morningTimerView,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2)})
   updateMorningTimer()
   return card
  }
  private fun updateMorningTimer(){
+  if(HolidayStore.isHoliday(this)) {
+   lessonProgressBar?.progress=0
+   morningTimerView?.text="❄  Каникулы · уроков нет до ${HolidayStore.formatDate(HolidayStore.endDate(this))}"
+   return
+  }
   val now=Calendar.getInstance()
   val day=todayIndex()
   val lessons=lessonsForDay(day,false).filter{valid(it.start)&&valid(it.end)}.sortedBy{it.start}
@@ -1297,7 +1305,7 @@ class MainActivity:Activity() {
     ScheduleWidget.updateAll(this)
     Toast.makeText(this,if(enabledSwitch.isChecked) "Каникулы сохранены" else "Каникулы отключены",Toast.LENGTH_SHORT).show()
     dialog.dismiss()
-    if(currentTab==0) showTab(0)
+    showTab(currentTab)
    }
    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
     HolidayStore.disable(this)
