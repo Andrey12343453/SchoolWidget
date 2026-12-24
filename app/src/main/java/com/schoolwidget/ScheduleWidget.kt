@@ -156,6 +156,10 @@ class ScheduleWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, layout)
             val temporaryVideoBitmaps = mutableListOf<Bitmap>()
             val now = Calendar.getInstance()
+            val newYearPrefs = context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE)
+            val celebrationUntil = newYearPrefs.getLong("celebration_until", 0L)
+            val showNewYearCelebration = celebrationUntil > System.currentTimeMillis()
+            val newYearAnimationComplete = newYearPrefs.getBoolean("animation_complete", false)
             val actualToday = when (now.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.MONDAY -> 1
                 Calendar.TUESDAY -> 2
@@ -422,61 +426,74 @@ class ScheduleWidget : AppWidgetProvider() {
             val backgroundUri = widgetPrefs.getString("widget_background_uri", null)
             val radiusDp = widgetPrefs.getInt("widget_corner_radius",22).coerceIn(0,40)
             val dim = widgetPrefs.getInt("widget_background_dim", 42).coerceIn(0, 75)
-            views.setImageViewBitmap(R.id.widget_surface, WidgetSurface.create(context, widgetPrefs, id, radiusDp, winterStyle))
-
-            // A ViewFlipper is one of the RemoteViews-supported widgets. It
-            // animates a small set of decoded video frames locally in the
-            // launcher, without one AppWidgetManager update per frame.
-            views.removeAllViews(R.id.widget_video_flipper)
-            val videoEnabled = widgetPrefs.getBoolean("widget_video_enabled", false)
-            val savedFrameCount = widgetPrefs.getInt(
-                "widget_video_frame_count",
-                WidgetVideoBackground.FRAME_COUNT
-            ).coerceIn(0, WidgetVideoBackground.FRAME_COUNT)
-            var addedVideoFrames = 0
-            if (videoEnabled && WidgetVideoBackground.hasFrames(context, widgetVideoScope, savedFrameCount)) {
-                for (frameIndex in 0 until savedFrameCount) {
-                    val sourceFrame = WidgetVideoBackground.decodeFrame(context, widgetVideoScope, frameIndex) ?: continue
-                    val displayFrame = try {
-                        WidgetSurface.photo(context, sourceFrame, id, radiusDp, dim, outputWidth = 128, outputHeight = 72)
-                    } finally {
-                        sourceFrame.recycle()
-                    }
-                    val frameViews = RemoteViews(context.packageName, R.layout.widget_video_frame)
-                    frameViews.setImageViewBitmap(R.id.widget_video_frame_image, displayFrame)
-                    views.addView(R.id.widget_video_flipper, frameViews)
-                    temporaryVideoBitmaps.add(displayFrame)
-                    addedVideoFrames++
-                }
-            }
-            val videoApplied = addedVideoFrames >= 2
-            views.setViewVisibility(
-                R.id.widget_video_flipper,
-                if (videoApplied) android.view.View.VISIBLE else android.view.View.GONE
-            )
-
-            if (videoApplied) {
+            if (showNewYearCelebration) {
+                // The celebration frames are opaque. Skip user photos and video
+                // frames so the 60-frame RemoteViews payload remains below the
+                // launcher Binder transaction budget.
+                views.setViewVisibility(R.id.widget_surface, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_video_flipper, android.view.View.GONE)
+                views.removeAllViews(R.id.widget_video_flipper)
                 views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
-                WidgetDebugLog.log(context, "Виджет #$id: подготовлено кадров видео — $addedVideoFrames")
             } else {
-                if (videoEnabled) {
-                    WidgetDebugLog.log(context, "Виджет #$id: видео не удалось прочитать полностью, используется фото/обычный фон")
+                views.setImageViewBitmap(R.id.widget_surface, WidgetSurface.create(context, widgetPrefs, id, radiusDp, winterStyle))
+    
+                // A ViewFlipper is one of the RemoteViews-supported widgets. It
+                // animates a small set of decoded video frames locally in the
+                // launcher, without one AppWidgetManager update per frame.
+                views.removeAllViews(R.id.widget_video_flipper)
+                val videoEnabled = widgetPrefs.getBoolean("widget_video_enabled", false)
+                val savedFrameCount = widgetPrefs.getInt(
+                    "widget_video_frame_count",
+                    WidgetVideoBackground.FRAME_COUNT
+                ).coerceIn(0, WidgetVideoBackground.FRAME_COUNT)
+                var addedVideoFrames = 0
+                if (videoEnabled && WidgetVideoBackground.hasFrames(context, widgetVideoScope, savedFrameCount)) {
+                    for (frameIndex in 0 until savedFrameCount) {
+                        val sourceFrame = WidgetVideoBackground.decodeFrame(context, widgetVideoScope, frameIndex) ?: continue
+                        val displayFrame = try {
+                            WidgetSurface.photo(context, sourceFrame, id, radiusDp, dim, outputWidth = 128, outputHeight = 72)
+                        } finally {
+                            sourceFrame.recycle()
+                        }
+                        val frameViews = RemoteViews(context.packageName, R.layout.widget_video_frame)
+                        frameViews.setImageViewBitmap(R.id.widget_video_frame_image, displayFrame)
+                        views.addView(R.id.widget_video_flipper, frameViews)
+                        temporaryVideoBitmaps.add(displayFrame)
+                        addedVideoFrames++
+                    }
                 }
-                val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
-                    WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
-                    decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
-                } else null
-                if (backgroundBitmap != null) {
-                    val roundedPhoto = WidgetSurface.photo(context, backgroundBitmap, id, radiusDp, dim)
-                    backgroundBitmap.recycle()
-                    views.setImageViewBitmap(R.id.widget_background, roundedPhoto)
-                    views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
-                    views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
-                } else {
+                val videoApplied = addedVideoFrames >= 2
+                views.setViewVisibility(
+                    R.id.widget_video_flipper,
+                    if (videoApplied) android.view.View.VISIBLE else android.view.View.GONE
+                )
+    
+                if (videoApplied) {
                     views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
                     views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+                    WidgetDebugLog.log(context, "Виджет #$id: подготовлено кадров видео — $addedVideoFrames")
+                } else {
+                    if (videoEnabled) {
+                        WidgetDebugLog.log(context, "Виджет #$id: видео не удалось прочитать полностью, используется фото/обычный фон")
+                    }
+                    val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
+                        WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
+                        decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
+                    } else null
+                    if (backgroundBitmap != null) {
+                        val roundedPhoto = WidgetSurface.photo(context, backgroundBitmap, id, radiusDp, dim)
+                        backgroundBitmap.recycle()
+                        views.setImageViewBitmap(R.id.widget_background, roundedPhoto)
+                        views.setViewVisibility(R.id.widget_background, android.view.View.VISIBLE)
+                        views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+                    } else {
+                        views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
+                        views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+                    }
                 }
+    
+    
             }
 
             // Apply the user's selected widget theme after choosing the layout.
@@ -541,9 +558,25 @@ class ScheduleWidget : AppWidgetProvider() {
                 if (day == scheduleDay) "●" else "·"
             }
             views.setTextViewText(R.id.widget_day_dots, dots)
-            val celebrationUntil = context.getSharedPreferences("school_new_year", Context.MODE_PRIVATE)
-                .getLong("celebration_until", 0L)
-            val showNewYearCelebration = celebrationUntil > System.currentTimeMillis()
+            views.removeAllViews(R.id.widget_newyear_flipper)
+            if (showNewYearCelebration) {
+                val animationFrames = if (newYearAnimationComplete) {
+                    listOf(NewYearAnimation.finalFrame())
+                } else {
+                    NewYearAnimation.frames()
+                }
+                animationFrames.forEach { bitmap ->
+                    val frameViews = RemoteViews(context.packageName, R.layout.widget_video_frame)
+                    frameViews.setImageViewBitmap(R.id.widget_video_frame_image, bitmap)
+                    views.addView(R.id.widget_newyear_flipper, frameViews)
+                }
+                // During the final hold only one child remains, so the flipper
+                // naturally displays a still "2027" scene without looping.
+                views.setViewVisibility(R.id.widget_surface, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_video_flipper, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_background, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_background_dim, android.view.View.GONE)
+            }
             views.setViewVisibility(
                 R.id.widget_newyear_flipper,
                 if (showNewYearCelebration) android.view.View.VISIBLE else android.view.View.GONE
