@@ -296,7 +296,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_icon, "❄️")
                 views.setTextViewText(R.id.widget_next_subject, "Каникулы")
                 views.setTextViewText(R.id.widget_next_day, "Отдыхай и набирайся сил")
-                views.setTextViewText(R.id.widget_main_time, "❄  БЕЗ УРОКОВ  ❄")
+                views.setTextViewText(R.id.widget_main_time, "БЕЗ УРОКОВ")
                 views.setTextViewText(
                     R.id.widget_countdown,
                     if (holidayDaysLeft == 0) "ПОСЛЕДНИЙ ДЕНЬ КАНИКУЛ" else "ЕЩЁ $holidayDaysLeft ДН."
