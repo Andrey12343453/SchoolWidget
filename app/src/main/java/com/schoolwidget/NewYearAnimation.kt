@@ -309,7 +309,6 @@ object NewYearAnimation {
             color = Color.rgb(236, 248, 255)
             textSize = 5.2f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            letterSpacing = 0.16f
         }
         val text = "С НОВЫМ ГОДОМ!"
         canvas.drawText(text, (WIDTH - paint.measureText(text)) / 2f, 59f, paint)
