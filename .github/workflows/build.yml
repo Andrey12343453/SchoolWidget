@@ -31,7 +31,7 @@ jobs:
           ffmpeg -hide_banner -loglevel error -i app/src/main/res/raw/34730.mp4 \
             -vf "fps=30,scale=480:-2:flags=lanczos,tpad=stop_mode=clone:stop_duration=0.2" \
             -frames:v 246 -an -c:v libwebp -quality 88 -compression_level 6 \
-            app/src/main/res/drawable-nodpi/newyear_video_%03d.webp
+            -start_number 0 app/src/main/res/drawable-nodpi/newyear_video_%03d.webp
           FRAME_COUNT=$(find app/src/main/res/drawable-nodpi -maxdepth 1 -type f -name 'newyear_video_*.webp' | wc -l)
           if [ "$FRAME_COUNT" -ne 246 ]; then
             echo "Expected 246 New Year video frames, got $FRAME_COUNT"
