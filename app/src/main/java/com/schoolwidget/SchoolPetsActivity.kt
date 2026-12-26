@@ -162,7 +162,7 @@ class SchoolPetsActivity : Activity() {
             grid.addView(option, android.widget.GridLayout.LayoutParams().apply {
                 width = 0
                 height = dp(86)
-                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1, android.widget.GridLayout.CENTER, 1f)
                 setMargins(dp(4), dp(6), dp(4), dp(6))
             })
         }
