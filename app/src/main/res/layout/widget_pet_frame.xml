@@ -3,17 +3,14 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/transparent">
-    <TextView
-        android:id="@+id/widget_pet_frame_emoji"
+
+    <ImageView
+        android:id="@+id/widget_pet_frame_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center"
-        android:text="🐱"
-        android:textSize="34sp"
-        android:includeFontPadding="false"
-        android:shadowColor="#99000000"
-        android:shadowRadius="3"
-        android:shadowDx="0"
-        android:shadowDy="2"
-        android:contentDescription="Питомец School Pets" />
+        android:layout_gravity="center"
+        android:adjustViewBounds="true"
+        android:contentDescription="3D-питомец School Pets"
+        android:padding="2dp"
+        android:scaleType="fitCenter" />
 </FrameLayout>

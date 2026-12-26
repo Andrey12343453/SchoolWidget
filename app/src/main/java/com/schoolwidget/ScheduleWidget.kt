@@ -600,9 +600,9 @@ class ScheduleWidget : AppWidgetProvider() {
             val pet = PetStore.pet(context)
             val sleeping = PetStore.sleepingNow(context)
             val petFrames = when {
-                sleeping -> listOf("😴")
-                PetStore.animationEnabled(context) -> pet.frames
-                else -> listOf(pet.emoji)
+                sleeping -> listOf(1)
+                PetStore.animationEnabled(context) -> listOf(0, 1, 2)
+                else -> listOf(1)
             }
             val targetPetView = if (PetStore.position(context) == "left") {
                 R.id.widget_pet_left
@@ -612,20 +612,21 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_pet_left, android.view.View.GONE)
             views.setViewVisibility(R.id.widget_pet_right, android.view.View.GONE)
             if (petEnabled) {
-                val petTextSize = when (PetStore.size(context)) {
-                    "small" -> if (compactStyle) 19f else 23f
-                    "large" -> if (compactStyle) 27f else 35f
-                    else -> if (compactStyle) 23f else 29f
-                }
-                petFrames.forEach { frame ->
+                val frameScales = listOf(1.0f, 1.035f, 0.975f)
+                petFrames.forEach { frameIndex ->
                     val petFrame = RemoteViews(context.packageName, R.layout.widget_pet_frame)
-                    petFrame.setTextViewText(R.id.widget_pet_frame_emoji, frame)
-                    petFrame.setOnClickPendingIntent(R.id.widget_pet_frame_emoji, petPendingIntent)
-                    petFrame.setTextViewTextSize(
-                        R.id.widget_pet_frame_emoji,
-                        android.util.TypedValue.COMPLEX_UNIT_SP,
-                        petTextSize
+                    petFrame.setImageViewBitmap(
+                        R.id.widget_pet_frame_image,
+                        Pet3DRenderer.render(pet.id, frameIndex, 240)
                     )
+                    petFrame.setContentDescription(
+                        R.id.widget_pet_frame_image,
+                        pet.animal + ": " + pet.name
+                    )
+                    val frameScale = if (sleeping) 0.93f else frameScales[frameIndex % frameScales.size]
+                    petFrame.setFloat(R.id.widget_pet_frame_image, "setScaleX", frameScale)
+                    petFrame.setFloat(R.id.widget_pet_frame_image, "setScaleY", frameScale)
+                    petFrame.setOnClickPendingIntent(R.id.widget_pet_frame_image, petPendingIntent)
                     views.addView(targetPetView, petFrame)
                 }
                 val scale = when (PetStore.size(context)) {
@@ -637,7 +638,6 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setFloat(targetPetView, "setScaleY", scale)
                 views.setViewVisibility(targetPetView, android.view.View.VISIBLE)
             }
-
 
             views.setOnClickPendingIntent(R.id.widget_pet_left, petPendingIntent)
             views.setOnClickPendingIntent(R.id.widget_pet_right, petPendingIntent)

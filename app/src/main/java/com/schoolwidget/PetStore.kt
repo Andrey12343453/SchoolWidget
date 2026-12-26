@@ -1,22 +1,24 @@
 package com.schoolwidget
 
 import android.content.Context
+import java.util.Calendar
 
 object PetCatalog {
     data class Pet(
         val id: String,
+        val animal: String,
         val name: String,
-        val emoji: String,
         val mood: String,
-        val frames: List<String>,
         val soundSeed: Int
-    )
+    ) {
+        val displayName: String get() = "$animal · $name"
+    }
 
     val pets = listOf(
-        Pet("cat", "Мурзик", "🐱", "Любопытный и ласковый", listOf("🐱", "😺", "😸"), 0),
-        Pet("dog", "Бублик", "🐶", "Весёлый и дружелюбный", listOf("🐶", "🐕", "🦮"), 1),
-        Pet("fox", "Рыжик", "🦊", "Хитрый и шустрый", listOf("🦊", "😼", "🦊"), 2),
-        Pet("penguin", "Пиксель", "🐧", "Спокойный и забавный", listOf("🐧", "🐣", "🐧"), 3)
+        Pet("cat", "Кот", "Мурзик", "Любопытный и ласковый", 0),
+        Pet("dog", "Собака", "Бублик", "Весёлый и дружелюбный", 1),
+        Pet("fox", "Лиса", "Рыжик", "Хитрый и шустрый", 2),
+        Pet("penguin", "Пингвин", "Пиксель", "Спокойный и забавный", 3)
     )
 
     fun get(id: String): Pet = pets.firstOrNull { it.id == id } ?: pets.first()
@@ -48,9 +50,10 @@ object PetStore {
     fun sleepSound(context: Context) = prefs(context).getBoolean(SLEEP_SOUND, false)
     fun animationEnabled(context: Context) = prefs(context).getBoolean("animation_enabled", true)
     fun nightMode(context: Context) = prefs(context).getBoolean("night_mode", false)
+
     fun sleepingNow(context: Context): Boolean {
         if (!nightMode(context)) return false
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return hour >= 22 || hour < 7
     }
 

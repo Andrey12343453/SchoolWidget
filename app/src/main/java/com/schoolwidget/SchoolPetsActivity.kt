@@ -9,12 +9,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.CompoundButton
+import android.widget.GridLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
@@ -22,360 +19,489 @@ import android.widget.TextView
 import android.widget.Toast
 
 class SchoolPetsActivity : Activity() {
-    private lateinit var preview: TextView
+    private lateinit var preview: ImageView
     private lateinit var petName: TextView
     private lateinit var petMood: TextView
+    private lateinit var volumeValue: TextView
     private var selectedId = "cat"
     private var previewAnimator: ObjectAnimator? = null
-    private var previewFrame = 0
-    private var frameAnimator: ValueAnimator? = null
+    private val petCards = mutableMapOf<String, LinearLayout>()
 
-    private val panelColor = 0xFF202A3A.toInt()
-    private val mutedColor = 0xFFB7C2D5.toInt()
-    private val accentColor = 0xFFB9A7FF.toInt()
+    private var accentColor = 0xFF8DE8F4.toInt()
+    private var glassOpacity = 42
+    private var winterTheme = true
+    private var glassEnabled = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         selectedId = PetStore.pet(this).id
+        loadAppearance()
         buildScreen()
         refreshPreview()
-        if (intent.getBooleanExtra("pet_widget_tap", false) && PetStore.soundEnabled(this) && PetStore.tapSound(this)) {
-            playSound(false)
+        refreshCollectionSelection()
+        if (intent.getBooleanExtra("pet_widget_tap", false) &&
+            PetStore.soundEnabled(this) && PetStore.tapSound(this)
+        ) {
+            playSound(greeting = false)
         }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
-    private fun rounded(color: Int, radius: Int, stroke: Int = 0) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-        if (stroke != 0) setStroke(dp(1), stroke)
+    private fun loadAppearance() {
+        val prefs = getSharedPreferences("school_app_appearance", MODE_PRIVATE)
+        val globalGlass = prefs.getBoolean("glass_everywhere_enabled", true)
+        winterTheme = prefs.getBoolean("winter_theme", true)
+        glassEnabled = prefs.getBoolean("app_glass_enabled", true) && globalGlass
+        glassOpacity = prefs.getInt("glass", 42).coerceIn(15, 85)
+        val appAccent = prefs.getInt("accent", 0xFF9B83FF.toInt())
+        accentColor = if (winterTheme) 0xFF8DE8F4.toInt() else appAccent
+
+        val backgroundColor = if (winterTheme) 0xFF061523.toInt() else when (
+            prefs.getInt("background", 0).coerceIn(0, 2)
+        ) {
+            1 -> 0xFF081B27.toInt()
+            2 -> 0xFF1A102B.toInt()
+            else -> 0xFF101525.toInt()
+        }
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
+        window.decorView.systemUiVisibility = 0
     }
 
-    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
-        TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            includeFontPadding = false
-        }
-
-    private fun section(title: String): LinearLayout {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(panelColor, 20, 0xFF35445D.toInt())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        card.addView(text(title, 14f, Color.WHITE, true))
-        return card
-    }
-
-    private fun rowLabel(label: String, detail: String? = null): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(label, 13f, Color.WHITE, true))
-            if (!detail.isNullOrBlank()) {
-                addView(text(detail, 11f, mutedColor).apply { setPadding(0, dp(4), 0, 0) })
+    private fun surface(radius: Float = 22f, fill: Int = 0x35FFFFFF): android.graphics.drawable.Drawable {
+        val radiusPx = dp(radius)
+        return if (glassEnabled) {
+            LiquidGlassDrawable(fill, radiusPx, glassOpacity, accentColor, winterTheme)
+        } else {
+            GradientDrawable().apply {
+                setColor(if (winterTheme) 0xFF173448.toInt() else 0xFF202638.toInt())
+                cornerRadius = radiusPx
+                setStroke(dp(1), 0x334FFFFF)
             }
         }
     }
 
-    private fun buildScreen() {
-        val root = LinearLayout(this).apply {
+    private fun label(
+        value: String,
+        size: Float,
+        color: Int = Color.WHITE,
+        bold: Boolean = false
+    ) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        includeFontPadding = false
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    private fun section(title: String): LinearLayout {
+        return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(18))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF111A2B.toInt(), 0xFF243B5C.toInt(), 0xFF172033.toInt())
+            background = surface(22f, 0x36FFFFFF)
+            elevation = dp(5).toFloat()
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            addView(
+                label(title.uppercase(), 10f, if (winterTheme) 0xFFBDEFFF.toInt() else 0xFFD4C8FF.toInt(), true),
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
             )
         }
+    }
+
+    private fun addSection(parent: LinearLayout, card: View) {
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+    }
+
+    private fun addGlassSwitch(
+        parent: LinearLayout,
+        title: String,
+        checked: Boolean,
+        onChanged: (Boolean) -> Unit
+    ): View {
+        val control: View = if (glassEnabled) {
+            GlassControls.switch(this, accentColor).apply {
+                text = title
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                isChecked = checked
+                setOnCheckedChangeListener { _, value -> onChanged(value) }
+            }
+        } else {
+            Switch(this).apply {
+                text = title
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                isChecked = checked
+                setOnCheckedChangeListener { _, value -> onChanged(value) }
+            }
+        }
+        parent.addView(control, LinearLayout.LayoutParams(-1, -2))
+        return control
+    }
+
+    private fun addChoiceRow(
+        parent: LinearLayout,
+        title: String,
+        options: List<Pair<String, String>>,
+        selected: String,
+        onSelected: (String) -> Unit
+    ) {
+        parent.addView(
+            label(title, 12f, 0xFFE0EAF5.toInt(), true),
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(7)
+            }
+        )
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val chipViews = mutableMapOf<String, TextView>()
+
+        fun updateChips(active: String) {
+            chipViews.forEach { (key, chip) ->
+                val isSelected = key == active
+                val fill = if (isSelected) {
+                    Color.argb(112, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                } else {
+                    0x22FFFFFF
+                }
+                chip.background = surface(16f, fill)
+                chip.setTextColor(if (isSelected) Color.WHITE else 0xFFD1DCEB.toInt())
+                chip.alpha = if (isSelected) 1f else 0.86f
+            }
+        }
+
+        options.forEach { (key, titleText) ->
+            val chip = TextView(this).apply {
+                text = titleText
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(5), dp(11), dp(5), dp(11))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    onSelected(key)
+                    updateChips(key)
+                }
+            }
+            chipViews[key] = chip
+            chips.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginEnd = dp(5)
+            })
+        }
+        updateChips(selected)
+        parent.addView(chips, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun buildScreen() {
+        val backgroundColors = if (winterTheme) {
+            intArrayOf(0xFF061523.toInt(), 0xFF0B263B.toInt(), 0xFF12364B.toInt())
+        } else {
+            intArrayOf(0xFF101525.toInt(), 0xFF17172A.toInt(), 0xFF111827.toInt())
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, backgroundColors)
+            clipChildren = false
+            clipToPadding = false
+        }
+
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val back = Button(this).apply {
+        val back = TextView(this).apply {
             text = "‹"
-            textSize = 27f
+            textSize = 30f
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = rounded(0xFF2C3B54.toInt(), 15)
+            background = surface(16f, 0x40FFFFFF)
+            isClickable = true
+            isFocusable = true
             setOnClickListener { finish() }
         }
-        toolbar.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
-        toolbar.addView(text("SCHOOL PETS", 18f, Color.WHITE, true).apply {
-            setPadding(dp(13), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(back, LinearLayout.LayoutParams(dp(46), dp(44)))
+        val titleBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+            addView(label("SCHOOL PETS", 17f, Color.WHITE, true))
+            addView(label("Твой 3D-компаньон", 11f, 0xFFB8C9DC.toInt()).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        toolbar.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(toolbar)
 
-        val scroll = ScrollView(this).apply { clipToPadding = false; setPadding(0, dp(14), 0, dp(4)) }
+        val scroll = ScrollView(this).apply {
+            clipToPadding = false
+            isFillViewport = false
+            setPadding(0, dp(14), 0, dp(6))
+        }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val previewCard = section("ТВОЙ ПИТОМЕЦ").apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(18), dp(16), dp(16))
+            setPadding(dp(14), dp(15), dp(14), dp(14))
         }
-        preview = text("🐱", 84f).apply {
-            gravity = Gravity.CENTER
-            setOnClickListener { petAction() }
+        preview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            isClickable = true
             contentDescription = "Погладить питомца"
-        }
-        previewCard.addView(preview, LinearLayout.LayoutParams(-1, dp(126)))
-        petName = text("Мурзик", 20f, Color.WHITE, true)
-        petMood = text("Любопытный и ласковый", 12f, mutedColor)
-        previewCard.addView(petName)
-        previewCard.addView(petMood, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) })
-        val pat = Button(this).apply {
-            text = "♡  Погладить"
-            setTextColor(Color.WHITE)
-            background = rounded(0xFF6554A7.toInt(), 16)
             setOnClickListener { petAction() }
         }
-        previewCard.addView(pat, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
-        content.addView(previewCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        previewCard.addView(preview, LinearLayout.LayoutParams(-1, dp(176)))
+        petName = label("Мурзик · Кот", 19f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        }
+        petMood = label("Любопытный и ласковый", 12f, 0xFFC5D4E5.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(10))
+        }
+        previewCard.addView(petName)
+        previewCard.addView(petMood)
+        previewCard.addView(actionButton("Погладить питомца") { petAction() },
+            LinearLayout.LayoutParams(-1, dp(43)).apply { topMargin = dp(3) })
+        addSection(content, previewCard)
 
-        val collection = section("КОЛЛЕКЦИЯ · 4 ПИТОМЦА")
-        val grid = android.widget.GridLayout(this).apply {
+        val collection = section("КОЛЛЕКЦИЯ · 4 ЖИВОТНЫХ")
+        val grid = GridLayout(this).apply {
             columnCount = 2
-            rowCount = 2
             useDefaultMargins = false
+            alignmentMode = GridLayout.ALIGN_BOUNDS
         }
         PetCatalog.pets.forEach { pet ->
-            val option = TextView(this).apply {
-                text = "${pet.emoji}\n${pet.name}"
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                textSize = 14f
-                setTextColor(Color.WHITE)
-                setPadding(dp(8), dp(12), dp(8), dp(12))
-                background = rounded(0xFF303D52.toInt(), 16, 0xFF54627A.toInt())
+                background = surface(18f, 0x28FFFFFF)
+                setPadding(dp(7), dp(8), dp(7), dp(9))
+                isClickable = true
+                isFocusable = true
+                tag = pet.id
                 setOnClickListener {
                     selectedId = pet.id
                     PetStore.update(this@SchoolPetsActivity) { putString("pet_id", selectedId) }
                     refreshPreview()
+                    refreshCollectionSelection()
                     updateWidgets()
-                    refreshCollectionSelection(grid)
-                    playSound(true)
+                    playSound(greeting = true)
                 }
-                tag = pet.id
             }
-            grid.addView(option, android.widget.GridLayout.LayoutParams().apply {
+            val image = ImageView(this).apply {
+                setImageBitmap(Pet3DRenderer.render(pet.id, 1, 220))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = pet.animal
+            }
+            card.addView(image, LinearLayout.LayoutParams(-1, dp(92)))
+            card.addView(label(pet.name, 13f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, dp(3))
+            })
+            card.addView(label(pet.animal, 10f, 0xFFBFD0E2.toInt()).apply {
+                gravity = Gravity.CENTER
+            })
+            petCards[pet.id] = card
+            grid.addView(card, GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(86)
-                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1, android.widget.GridLayout.CENTER, 1f)
-                setMargins(dp(4), dp(6), dp(4), dp(6))
+                height = -2
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, GridLayout.CENTER, 1f)
+                setMargins(dp(4), dp(4), dp(4), dp(4))
             })
         }
         collection.addView(grid, LinearLayout.LayoutParams(-1, -2))
-        content.addView(collection, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        refreshCollectionSelection(grid)
+        addSection(content, collection)
 
         val widgetSettings = section("НА ВИДЖЕТЕ")
-        val enabled = Switch(this).apply {
-            text = "Показывать питомца на виджете"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.enabled(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked ->
-                PetStore.update(this@SchoolPetsActivity) { putBoolean("enabled", checked) }
-                updateWidgets()
-            }
+        addGlassSwitch(widgetSettings, "Показывать питомца на виджете", PetStore.enabled(this)) { checked ->
+            PetStore.update(this) { putBoolean("enabled", checked) }
+            updateWidgets()
         }
-        widgetSettings.addView(enabled)
-        val animationSwitch = Switch(this).apply {
-            text = "Анимация питомца"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.animationEnabled(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked ->
-                PetStore.update(this@SchoolPetsActivity) { putBoolean("animation_enabled", checked) }
-                refreshPreview()
-                updateWidgets()
-            }
+        addGlassSwitch(widgetSettings, "Плавная анимация питомца", PetStore.animationEnabled(this)) { checked ->
+            PetStore.update(this) { putBoolean("animation_enabled", checked) }
+            refreshPreview()
+            updateWidgets()
         }
-        widgetSettings.addView(animationSwitch)
-        widgetSettings.addView(text("Размер питомца", 12f, mutedColor).apply { setPadding(0, dp(12), 0, dp(5)) })
-        val sizeGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        listOf("small" to "Маленький", "medium" to "Средний", "large" to "Большой").forEach { (key, label) ->
-            val radio = RadioButton(this).apply {
-                text = label
-                textSize = 11f
-                setTextColor(Color.WHITE)
-                isChecked = PetStore.size(this@SchoolPetsActivity) == key
-                setOnClickListener {
-                    PetStore.update(this@SchoolPetsActivity) { putString("size", key) }
-                    updateWidgets()
-                }
-            }
-            sizeGroup.addView(radio)
+        addChoiceRow(
+            widgetSettings,
+            "Размер питомца",
+            listOf("small" to "Маленький", "medium" to "Средний", "large" to "Большой"),
+            PetStore.size(this)
+        ) { key ->
+            PetStore.update(this) { putString("size", key) }
+            updateWidgets()
         }
-        widgetSettings.addView(sizeGroup)
-
-        widgetSettings.addView(text("Расположение", 12f, mutedColor).apply { setPadding(0, dp(10), 0, dp(5)) })
-        val positionGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        listOf("left" to "Слева", "right" to "Справа").forEach { (key, label) ->
-            val radio = RadioButton(this).apply {
-                text = label
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                isChecked = PetStore.position(this@SchoolPetsActivity) == key
-                setOnClickListener {
-                    PetStore.update(this@SchoolPetsActivity) { putString("position", key) }
-                    updateWidgets()
-                }
-            }
-            positionGroup.addView(radio)
+        addChoiceRow(
+            widgetSettings,
+            "Расположение",
+            listOf("left" to "Слева", "right" to "Справа"),
+            PetStore.position(this)
+        ) { key ->
+            PetStore.update(this) { putString("position", key) }
+            updateWidgets()
         }
-        widgetSettings.addView(positionGroup)
-        val nightMode = CheckBox(this).apply {
-            text = "Ночной режим · питомец спит с 22:00 до 07:00"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.nightMode(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked ->
-                PetStore.update(this@SchoolPetsActivity) { putBoolean("night_mode", checked) }
-                refreshPreview()
-                updateWidgets()
-            }
+        addGlassSwitch(widgetSettings, "Ночной режим · сон с 22:00 до 07:00", PetStore.nightMode(this)) { checked ->
+            PetStore.update(this) { putBoolean("night_mode", checked) }
+            refreshPreview()
+            updateWidgets()
         }
-        widgetSettings.addView(nightMode)
-        content.addView(widgetSettings, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        addSection(content, widgetSettings)
 
         val sounds = section("ЗВУКИ И РЕАКЦИИ")
-        val soundEnabled = Switch(this).apply {
-            text = "Звуки питомца"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.soundEnabled(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked ->
-                PetStore.update(this@SchoolPetsActivity) { putBoolean("sound_enabled", checked) }
-                if (!checked) PetSoundPlayer.stop()
-            }
+        val dependentControls = mutableListOf<View>()
+        val soundMaster = addGlassSwitch(sounds, "Звуки питомца", PetStore.soundEnabled(this)) { checked ->
+            PetStore.update(this) { putBoolean("sound_enabled", checked) }
+            dependentControls.forEach { it.isEnabled = checked }
+            if (!checked) PetSoundPlayer.stop()
         }
-        sounds.addView(soundEnabled)
-        sounds.addView(text("Громкость", 12f, mutedColor).apply { setPadding(0, dp(10), 0, dp(4)) })
-        val volumeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val volume = SeekBar(this).apply {
+        val volumeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(3))
+        }
+        volumeValue = label(PetStore.volume(this).toString() + "%", 12f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }
+        val volumeSlider = GlassControls.seekBar(this, accentColor).apply {
             max = 100
-            progress = PetStore.volume(this@SchoolPetsActivity)
+            progress = PetStore.volume(this)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    volumeValue.text = "$progress%"
                     PetStore.update(this@SchoolPetsActivity) { putInt("volume", progress) }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        volumeRow.addView(volume, LinearLayout.LayoutParams(0, dp(42), 1f))
-        val volumeText = text("${PetStore.volume(this)}%", 12f, Color.WHITE, true)
-        volumeRow.addView(volumeText, LinearLayout.LayoutParams(dp(46), -2))
-        volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                volumeText.text = "${progress}%"
-                PetStore.update(this@SchoolPetsActivity) { putInt("volume", progress) }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        volumeSlider.isEnabled = PetStore.soundEnabled(this)
+        volumeRow.addView(volumeSlider, LinearLayout.LayoutParams(0, dp(52), 1f))
+        volumeRow.addView(volumeValue, LinearLayout.LayoutParams(dp(46), -2))
+        sounds.addView(label("Громкость", 12f, 0xFFD2DFEC.toInt(), true).apply {
+            setPadding(0, dp(5), 0, 0)
         })
-        sounds.addView(volumeRow)
+        sounds.addView(volumeRow, LinearLayout.LayoutParams(-1, -2))
+        addGlassSwitch(sounds, "Звук при поглаживании", PetStore.tapSound(this)) { checked ->
+            PetStore.update(this) { putBoolean("tap_sound", checked) }
+        }.also { dependentControls.add(it) }
+        addGlassSwitch(sounds, "Звук приветствия", PetStore.greetingSound(this)) { checked ->
+            PetStore.update(this) { putBoolean("greeting_sound", checked) }
+        }.also { dependentControls.add(it) }
+        addGlassSwitch(sounds, "Звуки во время сна", PetStore.sleepSound(this)) { checked ->
+            PetStore.update(this) { putBoolean("sleep_sound", checked) }
+        }.also { dependentControls.add(it) }
+        dependentControls.forEach { it.isEnabled = PetStore.soundEnabled(this) }
+        sounds.addView(actionButton("Проверить звук") { playSound(greeting = true) },
+            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        addSection(content, sounds)
 
-        val tap = CheckBox(this).apply {
-            text = "Звук при поглаживании"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.tapSound(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked -> PetStore.update(this@SchoolPetsActivity) { putBoolean("tap_sound", checked) } }
-        }
-        val greeting = CheckBox(this).apply {
-            text = "Звук приветствия"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.greetingSound(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked -> PetStore.update(this@SchoolPetsActivity) { putBoolean("greeting_sound", checked) } }
-        }
-        val sleep = CheckBox(this).apply {
-            text = "Звуки во время сна"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            isChecked = PetStore.sleepSound(this@SchoolPetsActivity)
-            setOnCheckedChangeListener { _, checked -> PetStore.update(this@SchoolPetsActivity) { putBoolean("sleep_sound", checked) } }
-        }
-        sounds.addView(tap)
-        sounds.addView(greeting)
-        sounds.addView(sleep)
-        val soundTest = Button(this).apply {
-            text = "▶  Проверить звук"
-            setTextColor(Color.WHITE)
-            background = rounded(0xFF35445D.toInt(), 14)
-            setOnClickListener { playSound(true) }
-        }
-        sounds.addView(soundTest, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        content.addView(sounds, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        content.addView(label(
+            "Питомец и его настройки хранятся на устройстве и сохраняются после обновления School Widget.",
+            10f,
+            0xFF91A6BC.toInt()
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(12))
+        })
 
-        val footer = text("Питомец хранится на телефоне. Выбор и настройки сохраняются после обновления приложения.", 11f, mutedColor)
-        footer.setPadding(dp(2), dp(4), dp(2), dp(10))
-        content.addView(footer)
         setContentView(root)
+    }
+
+    private fun actionButton(title: String, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = title
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = surface(16f, 0x48FFFFFF)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
     }
 
     private fun refreshPreview() {
         val pet = PetCatalog.get(selectedId)
-        preview.text = pet.emoji
-        petName.text = pet.name
-        petMood.text = pet.mood
-        preview.contentDescription = "Погладить ${pet.name}"
+        preview.setImageBitmap(Pet3DRenderer.render(pet.id, 1, 420))
+        preview.contentDescription = "Питомец: " + pet.animal + ". Погладить " + pet.name
+        petName.text = pet.name + " · " + pet.animal.lowercase()
+        petMood.text = if (PetStore.sleepingNow(this)) pet.mood + " · отдыхает" else pet.mood
+
         previewAnimator?.cancel()
-        previewAnimator = ObjectAnimator.ofFloat(preview, View.TRANSLATION_Y, 0f, -dp(7).toFloat(), 0f).apply {
-            duration = 1500L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-            start()
-        }
-        frameAnimator?.cancel()
-        frameAnimator = null
-        if (PetStore.sleepingNow(this)) {
-            preview.text = "😴"
-        } else if (PetStore.animationEnabled(this)) {
-            frameAnimator = ValueAnimator.ofInt(0, pet.frames.lastIndex).apply {
-                duration = 2100L
+        preview.animate().cancel()
+        preview.translationY = 0f
+        preview.rotation = 0f
+        preview.scaleX = 1f
+        preview.scaleY = 1f
+        if (PetStore.animationEnabled(this) && !PetStore.sleepingNow(this)) {
+            previewAnimator = ObjectAnimator.ofFloat(
+                preview,
+                View.TRANSLATION_Y,
+                0f,
+                -dp(6).toFloat(),
+                0f
+            ).apply {
+                duration = 1800L
                 repeatCount = ValueAnimator.INFINITE
-                addUpdateListener {
-                    val index = it.animatedValue as Int
-                    previewFrame = index
-                    preview.text = pet.frames[index]
-                }
+                interpolator = AccelerateDecelerateInterpolator()
                 start()
             }
         } else {
-            preview.text = pet.emoji
+            previewAnimator = null
         }
     }
 
-    private fun refreshCollectionSelection(grid: android.widget.GridLayout) {
-        for (i in 0 until grid.childCount) {
-            val child = grid.getChildAt(i) as? TextView ?: continue
-            val selected = child.tag == selectedId
-            child.background = rounded(
-                if (selected) 0xFF5C4E91.toInt() else 0xFF303D52.toInt(),
-                16,
-                if (selected) accentColor else 0xFF54627A.toInt()
-            )
+    private fun refreshCollectionSelection() {
+        petCards.forEach { (id, card) ->
+            val selected = id == selectedId
+            val fill = if (selected) {
+                Color.argb(88, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            } else {
+                0x28FFFFFF
+            }
+            card.background = surface(18f, fill)
+            card.foreground = GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(if (selected) 1.6f else 0.8f).toInt(), if (selected) accentColor else 0x558DA5BC)
+                cornerRadius = dp(18f)
+            }
         }
     }
 
     private fun petAction() {
-        val pet = PetCatalog.get(selectedId)
-        preview.text = pet.frames.getOrElse(1) { pet.emoji }
         preview.animate().cancel()
-        preview.animate().scaleX(1.14f).scaleY(1.14f).setDuration(150L).withEndAction {
-            preview.animate().scaleX(1f).scaleY(1f).setDuration(180L).start()
-        }.start()
-        playSound(false)
+        preview.animate()
+            .scaleX(1.075f)
+            .scaleY(1.075f)
+            .rotation(2.2f)
+            .setDuration(150L)
+            .withEndAction {
+                preview.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .rotation(0f)
+                    .setDuration(230L)
+                    .start()
+            }
+            .start()
+        playSound(greeting = false)
     }
 
     private fun playSound(greeting: Boolean) {
         if (!PetStore.soundEnabled(this)) {
-            if (greeting) Toast.makeText(this, "Звуки питомца выключены", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Звуки питомца выключены", Toast.LENGTH_SHORT).show()
             return
         }
         if (PetStore.sleepingNow(this) && !PetStore.sleepSound(this)) return
@@ -390,7 +516,6 @@ class SchoolPetsActivity : Activity() {
 
     override fun onDestroy() {
         previewAnimator?.cancel()
-        frameAnimator?.cancel()
         PetSoundPlayer.stop()
         super.onDestroy()
     }
