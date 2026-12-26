@@ -376,7 +376,7 @@ class SchoolPetsActivity : Activity() {
         }
         val volumeSlider = GlassControls.seekBar(this, accentColor).apply {
             max = 100
-            progress = PetStore.volume(this)
+            progress = PetStore.volume(this@SchoolPetsActivity)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     volumeValue.text = "$progress%"
