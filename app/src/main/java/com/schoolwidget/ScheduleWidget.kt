@@ -588,16 +588,33 @@ class ScheduleWidget : AppWidgetProvider() {
             views.removeAllViews(R.id.widget_pet_right)
             val petEnabled = PetStore.enabled(context) && !showNewYearCelebration
             val pet = PetStore.pet(context)
-            val petFrames = pet.frames
+            val sleeping = PetStore.sleepingNow(context)
+            val petFrames = when {
+                sleeping -> listOf("😴")
+                PetStore.animationEnabled(context) -> pet.frames
+                else -> listOf(pet.emoji)
+            }
             val targetPetView = if (PetStore.position(context) == "left") {
                 R.id.widget_pet_left
             } else {
                 R.id.widget_pet_right
             }
+            views.setViewVisibility(R.id.widget_pet_left, android.view.View.GONE)
+            views.setViewVisibility(R.id.widget_pet_right, android.view.View.GONE)
             if (petEnabled) {
+                val petTextSize = when (PetStore.size(context)) {
+                    "small" -> if (compactStyle) 19f else 23f
+                    "large" -> if (compactStyle) 27f else 35f
+                    else -> if (compactStyle) 23f else 29f
+                }
                 petFrames.forEach { frame ->
                     val petFrame = RemoteViews(context.packageName, R.layout.widget_pet_frame)
                     petFrame.setTextViewText(R.id.widget_pet_frame_emoji, frame)
+                    petFrame.setTextViewTextSize(
+                        R.id.widget_pet_frame_emoji,
+                        android.util.TypedValue.COMPLEX_UNIT_SP,
+                        petTextSize
+                    )
                     views.addView(targetPetView, petFrame)
                 }
                 val scale = when (PetStore.size(context)) {
@@ -609,10 +626,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setFloat(targetPetView, "setScaleY", scale)
                 views.setViewVisibility(targetPetView, android.view.View.VISIBLE)
             }
-            views.setViewVisibility(
-                if (targetPetView == R.id.widget_pet_left) R.id.widget_pet_right else R.id.widget_pet_left,
-                android.view.View.GONE
-            )
+
 
             val petIntent = Intent(context, SchoolPetsActivity::class.java).apply {
                 putExtra("pet_widget_tap", true)
