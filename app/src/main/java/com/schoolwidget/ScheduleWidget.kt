@@ -584,6 +584,16 @@ class ScheduleWidget : AppWidgetProvider() {
 
             // School Pets: an optional local mascot with a lightweight launcher-side
             // ViewFlipper animation. It never covers the lesson text area.
+            val petIntent = Intent(context, SchoolPetsActivity::class.java).apply {
+                putExtra("pet_widget_tap", true)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            val petPendingIntent = PendingIntent.getActivity(
+                context,
+                8120 + id,
+                petIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             views.removeAllViews(R.id.widget_pet_left)
             views.removeAllViews(R.id.widget_pet_right)
             val petEnabled = PetStore.enabled(context) && !showNewYearCelebration
@@ -610,6 +620,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 petFrames.forEach { frame ->
                     val petFrame = RemoteViews(context.packageName, R.layout.widget_pet_frame)
                     petFrame.setTextViewText(R.id.widget_pet_frame_emoji, frame)
+                    petFrame.setOnClickPendingIntent(R.id.widget_pet_frame_emoji, petPendingIntent)
                     petFrame.setTextViewTextSize(
                         R.id.widget_pet_frame_emoji,
                         android.util.TypedValue.COMPLEX_UNIT_SP,
@@ -628,16 +639,6 @@ class ScheduleWidget : AppWidgetProvider() {
             }
 
 
-            val petIntent = Intent(context, SchoolPetsActivity::class.java).apply {
-                putExtra("pet_widget_tap", true)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            val petPendingIntent = PendingIntent.getActivity(
-                context,
-                8120 + id,
-                petIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
             views.setOnClickPendingIntent(R.id.widget_pet_left, petPendingIntent)
             views.setOnClickPendingIntent(R.id.widget_pet_right, petPendingIntent)
 
