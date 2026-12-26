@@ -46,6 +46,13 @@ object PetStore {
     fun tapSound(context: Context) = prefs(context).getBoolean(TAP_SOUND, true)
     fun greetingSound(context: Context) = prefs(context).getBoolean(GREETING_SOUND, true)
     fun sleepSound(context: Context) = prefs(context).getBoolean(SLEEP_SOUND, false)
+    fun animationEnabled(context: Context) = prefs(context).getBoolean("animation_enabled", true)
+    fun nightMode(context: Context) = prefs(context).getBoolean("night_mode", false)
+    fun sleepingNow(context: Context): Boolean {
+        if (!nightMode(context)) return false
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return hour >= 22 || hour < 7
+    }
 
     fun update(context: Context, block: android.content.SharedPreferences.Editor.() -> Unit) {
         prefs(context).edit().apply(block).apply()
