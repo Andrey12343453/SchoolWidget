@@ -73,21 +73,33 @@ class LiquidGlassButton(context: Context, initialText: String, private val accen
             <style>
               :root { --glass-accent:$accentHex; --glass-tint:$base; --glass-tone:light; --glass-blur:1; }
               * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-              html,body { width:100%;height:100%;margin:0;padding:0;overflow:visible;background:transparent; }
-              body { display:flex;align-items:stretch;justify-content:stretch;padding:6px;overflow:visible; }
+              html,body { width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:transparent; }
+              body { display:flex;align-items:stretch;justify-content:stretch;padding:1px;overflow:hidden; }
               button[data-glass=button] {
                 position:relative;display:flex;align-items:center;justify-content:center;
                 width:100%;height:100%;min-height:28px;padding:7px 13px;
-                border:1px solid rgba(255,255,255,.24);border-radius:17px;
+                border:1px solid rgba(255,255,255,.24);border-radius:16px;
                 background:$base;color:#FFFFFF;font:600 14px Roboto,Arial,sans-serif;
-                white-space:nowrap;overflow:visible;text-overflow:clip;outline:none;isolation:isolate;
-                box-shadow:0 5px 16px rgba(0,0,0,.13);
+                white-space:nowrap;overflow:hidden;text-overflow:clip;outline:none;isolation:isolate;
+                box-shadow:0 4px 14px rgba(0,0,0,.12);
               }
               button[data-glass=button].accent { background:color-mix(in srgb,var(--glass-accent) 34%,transparent); }
+              button[data-glass=button].winter {
+                border-color:rgba(205,241,255,.56);
+                background:linear-gradient(145deg,rgba(220,247,255,.22),$base 72%);
+                box-shadow:0 4px 14px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.42);
+              }
               button[data-glass=button].winter:before {
-                content:"";position:absolute;left:8px;right:8px;top:0;height:5px;
-                border-radius:0 0 70% 70%;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));
-                pointer-events:none;
+                content:"";position:absolute;inset:0;border-radius:inherit;
+                background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(226,249,255,.055) 34%,transparent 72%);
+                box-shadow:inset 0 1px 0 rgba(255,255,255,.78),inset 0 -1px 0 rgba(111,194,225,.28),inset 0 0 0 1px rgba(189,238,255,.14);
+                pointer-events:none;z-index:0;
+              }
+              button[data-glass=button].winter:after {
+                content:"";position:absolute;left:14px;right:14px;top:1px;height:4px;
+                border-radius:0 0 8px 8px;
+                background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(221,247,255,.28));
+                opacity:.82;pointer-events:none;z-index:0;
               }
               #buttonLabel { display:block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;position:relative;z-index:1; }
             </style>

@@ -171,6 +171,7 @@ class WinterSnowCapDrawable(
     }
     private val snowPath = Path()
     private val edgePath = Path()
+    private val clipPath = Path()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -182,8 +183,15 @@ class WinterSnowCapDrawable(
         val right = b.right.toFloat()
         val top = b.top.toFloat()
         val radius = (cornerRadiusDp * density).coerceAtMost(width / 2f).coerceAtMost(height / 2f)
-        val capHeight = (9.5f * density).coerceAtMost(height * 0.28f)
-        val sideDrop = (capHeight * 0.78f).coerceAtMost(radius)
+        val capHeight = (6.5f * density).coerceAtMost(height * 0.20f)
+        val sideDrop = (capHeight * 0.56f).coerceAtMost(radius)
+        clipPath.reset()
+        clipPath.addRoundRect(
+            android.graphics.RectF(left, top, right, b.bottom.toFloat()),
+            radius, radius, Path.Direction.CW
+        )
+        canvas.save()
+        canvas.clipPath(clipPath)
 
         // The snow follows the card's rounded upper corners instead of forming
         // a rectangular stripe. Its lower edge has soft, uneven snow drifts.
@@ -194,7 +202,7 @@ class WinterSnowCapDrawable(
         snowPath.lineTo(right, top + sideDrop)
 
         var x = right
-        val segment = (9f * density).coerceAtLeast(3f)
+        val segment = (13f * density).coerceAtLeast(4f)
         var index = 0
         while (x > left) {
             val nextX = (x - segment).coerceAtLeast(left)
@@ -202,7 +210,7 @@ class WinterSnowCapDrawable(
             val waveA = sin((index * 1.71f + 0.4f).toDouble()).toFloat()
             val waveB = sin((index * 0.83f + 1.2f).toDouble()).toFloat()
             val baseY = top + capHeight * (0.67f + waveA * 0.095f + waveB * 0.035f)
-            val drift = if (index % 5 == 2) capHeight * 0.20f else 0f
+            val drift = if (index % 5 == 2) capHeight * 0.12f else 0f
             snowPath.quadTo(midX, baseY + drift, nextX, baseY)
             x = nextX
             index++
@@ -231,7 +239,7 @@ class WinterSnowCapDrawable(
             val waveA = sin((index * 1.71f + 0.4f).toDouble()).toFloat()
             val waveB = sin((index * 0.83f + 1.2f).toDouble()).toFloat()
             val y = top + capHeight * (0.67f + waveA * 0.095f + waveB * 0.035f)
-            val dip = if (index % 5 == 2) capHeight * 0.20f else 0f
+            val dip = if (index % 5 == 2) capHeight * 0.12f else 0f
             edgePath.quadTo(midX, y + dip, nextX, y)
             x = nextX
             index++
@@ -244,7 +252,8 @@ class WinterSnowCapDrawable(
         sparklePaint.color = 0xCCFFFFFF.toInt()
         sparklePaint.strokeWidth = (0.75f * density).coerceAtLeast(0.65f)
         drawSnowCrystal(canvas, left + width * 0.22f, top + capHeight * 0.36f, 1.5f * density)
-        drawSnowCrystal(canvas, left + width * 0.78f, top + capHeight * 0.32f, 1.2f * density)
+        drawSnowCrystal(canvas, left + width * 0.78f, top + capHeight * 0.32f, 1.0f * density)
+        canvas.restore()
     }
 
     private fun drawSnowCrystal(canvas: Canvas, cx: Float, cy: Float, radius: Float) {

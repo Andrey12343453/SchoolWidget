@@ -276,52 +276,67 @@ class SchoolPetsActivity : Activity() {
             LinearLayout.LayoutParams(-1, dp(43)).apply { topMargin = dp(3) })
         addSection(content, previewCard)
 
+        // Fixed two-column rows avoid GridLayout's zero-width/weight measurement
+        // edge cases inside the scrolling settings page. All four pets stay visible.
         val collection = section("КОЛЛЕКЦИЯ · 4 ЖИВОТНЫХ")
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            useDefaultMargins = false
-            alignmentMode = GridLayout.ALIGN_BOUNDS
+        val collectionRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
-        PetCatalog.pets.forEach { pet ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+        PetCatalog.pets.chunked(2).forEachIndexed { rowIndex, rowPets ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                background = surface(18f, 0x28FFFFFF)
-                setPadding(dp(7), dp(8), dp(7), dp(9))
-                isClickable = true
-                isFocusable = true
-                tag = pet.id
-                setOnClickListener {
-                    selectedId = pet.id
-                    PetStore.update(this@SchoolPetsActivity) { putString("pet_id", selectedId) }
-                    refreshPreview()
-                    refreshCollectionSelection()
-                    updateWidgets()
-                    playSound(greeting = true)
+                clipChildren = false
+                clipToPadding = false
+            }
+            rowPets.forEachIndexed { cardIndex, pet ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(154)
+                    background = surface(18f, 0x28FFFFFF)
+                    setPadding(dp(7), dp(8), dp(7), dp(9))
+                    isClickable = true
+                    isFocusable = true
+                    tag = pet.id
+                    setOnClickListener {
+                        selectedId = pet.id
+                        PetStore.update(this@SchoolPetsActivity) { putString("pet_id", selectedId) }
+                        refreshPreview()
+                        refreshCollectionSelection()
+                        updateWidgets()
+                        playSound(greeting = true)
+                    }
                 }
+                val image = ImageView(this).apply {
+                    setImageBitmap(Pet3DRenderer.render(pet.id, 1, 256))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    adjustViewBounds = true
+                    contentDescription = pet.animal
+                }
+                card.addView(image, LinearLayout.LayoutParams(-1, dp(108)))
+                card.addView(label(pet.name, 13f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(3), 0, dp(3))
+                })
+                card.addView(label(pet.animal, 10f, 0xFFBFD0E2.toInt()).apply {
+                    gravity = Gravity.CENTER
+                })
+                petCards[pet.id] = card
+                row.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (cardIndex == 0) marginEnd = dp(5) else marginStart = dp(5)
+                })
             }
-            val image = ImageView(this).apply {
-                setImageBitmap(Pet3DRenderer.render(pet.id, 1, 220))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = pet.animal
+            if (rowPets.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
             }
-            card.addView(image, LinearLayout.LayoutParams(-1, dp(92)))
-            card.addView(label(pet.name, 13f, Color.WHITE, true).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(3), 0, dp(3))
-            })
-            card.addView(label(pet.animal, 10f, 0xFFBFD0E2.toInt()).apply {
-                gravity = Gravity.CENTER
-            })
-            petCards[pet.id] = card
-            grid.addView(card, GridLayout.LayoutParams().apply {
-                width = 0
-                height = -2
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, GridLayout.CENTER, 1f)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+            collectionRows.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                if (rowIndex > 0) topMargin = dp(8)
             })
         }
-        collection.addView(grid, LinearLayout.LayoutParams(-1, -2))
+        collection.addView(collectionRows, LinearLayout.LayoutParams(-1, -2))
         addSection(content, collection)
 
         val widgetSettings = section("НА ВИДЖЕТЕ")

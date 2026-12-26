@@ -630,8 +630,8 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.addView(targetPetView, petFrame)
                 }
                 val scale = when (PetStore.size(context)) {
-                    "small" -> 0.78f
-                    "large" -> 1.18f
+                    "small" -> 0.84f
+                    "large" -> 1.14f
                     else -> 1.0f
                 }
                 views.setFloat(targetPetView, "setScaleX", scale)
