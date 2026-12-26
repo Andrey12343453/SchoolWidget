@@ -582,6 +582,51 @@ class ScheduleWidget : AppWidgetProvider() {
                 if (showNewYearCelebration) android.view.View.VISIBLE else android.view.View.GONE
             )
 
+            // School Pets: an optional local mascot with a lightweight launcher-side
+            // ViewFlipper animation. It never covers the lesson text area.
+            views.removeAllViews(R.id.widget_pet_left)
+            views.removeAllViews(R.id.widget_pet_right)
+            val petEnabled = PetStore.enabled(context) && !showNewYearCelebration
+            val pet = PetStore.pet(context)
+            val petFrames = pet.frames
+            val targetPetView = if (PetStore.position(context) == "left") {
+                R.id.widget_pet_left
+            } else {
+                R.id.widget_pet_right
+            }
+            if (petEnabled) {
+                petFrames.forEach { frame ->
+                    val petFrame = RemoteViews(context.packageName, R.layout.widget_pet_frame)
+                    petFrame.setTextViewText(R.id.widget_pet_frame_emoji, frame)
+                    views.addView(targetPetView, petFrame)
+                }
+                val scale = when (PetStore.size(context)) {
+                    "small" -> 0.78f
+                    "large" -> 1.18f
+                    else -> 1.0f
+                }
+                views.setFloat(targetPetView, "setScaleX", scale)
+                views.setFloat(targetPetView, "setScaleY", scale)
+                views.setViewVisibility(targetPetView, android.view.View.VISIBLE)
+            }
+            views.setViewVisibility(
+                if (targetPetView == R.id.widget_pet_left) R.id.widget_pet_right else R.id.widget_pet_left,
+                android.view.View.GONE
+            )
+
+            val petIntent = Intent(context, SchoolPetsActivity::class.java).apply {
+                putExtra("pet_widget_tap", true)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            val petPendingIntent = PendingIntent.getActivity(
+                context,
+                8120 + id,
+                petIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_pet_left, petPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_pet_right, petPendingIntent)
+
             val openIntent = Intent(context, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) }
             val pendingIntent = PendingIntent.getActivity(
                 context, 0, openIntent,
