@@ -182,6 +182,18 @@ class SchoolPetsActivity : Activity() {
             }
         }
         widgetSettings.addView(enabled)
+        val animationSwitch = Switch(this).apply {
+            text = "Анимация питомца"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            isChecked = PetStore.animationEnabled(this@SchoolPetsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                PetStore.update(this@SchoolPetsActivity) { putBoolean("animation_enabled", checked) }
+                refreshPreview()
+                updateWidgets()
+            }
+        }
+        widgetSettings.addView(animationSwitch)
         widgetSettings.addView(text("Размер питомца", 12f, mutedColor).apply { setPadding(0, dp(12), 0, dp(5)) })
         val sizeGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         listOf("small" to "Маленький", "medium" to "Средний", "large" to "Большой").forEach { (key, label) ->
@@ -215,6 +227,18 @@ class SchoolPetsActivity : Activity() {
             positionGroup.addView(radio)
         }
         widgetSettings.addView(positionGroup)
+        val nightMode = CheckBox(this).apply {
+            text = "Ночной режим · питомец спит с 22:00 до 07:00"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            isChecked = PetStore.nightMode(this@SchoolPetsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                PetStore.update(this@SchoolPetsActivity) { putBoolean("night_mode", checked) }
+                refreshPreview()
+                updateWidgets()
+            }
+        }
+        widgetSettings.addView(nightMode)
         content.addView(widgetSettings, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         val sounds = section("ЗВУКИ И РЕАКЦИИ")
@@ -308,15 +332,22 @@ class SchoolPetsActivity : Activity() {
             start()
         }
         frameAnimator?.cancel()
-        frameAnimator = ValueAnimator.ofInt(0, pet.frames.lastIndex).apply {
-            duration = 2100L
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener {
-                val index = it.animatedValue as Int
-                previewFrame = index
-                preview.text = pet.frames[index]
+        frameAnimator = null
+        if (PetStore.sleepingNow(this)) {
+            preview.text = "😴"
+        } else if (PetStore.animationEnabled(this)) {
+            frameAnimator = ValueAnimator.ofInt(0, pet.frames.lastIndex).apply {
+                duration = 2100L
+                repeatCount = ValueAnimator.INFINITE
+                addUpdateListener {
+                    val index = it.animatedValue as Int
+                    previewFrame = index
+                    preview.text = pet.frames[index]
+                }
+                start()
             }
-            start()
+        } else {
+            preview.text = pet.emoji
         }
     }
 
@@ -347,6 +378,7 @@ class SchoolPetsActivity : Activity() {
             if (greeting) Toast.makeText(this, "Звуки питомца выключены", Toast.LENGTH_SHORT).show()
             return
         }
+        if (PetStore.sleepingNow(this) && !PetStore.sleepSound(this)) return
         if (greeting && !PetStore.greetingSound(this)) return
         if (!greeting && !PetStore.tapSound(this)) return
         PetSoundPlayer.play(this, selectedId, PetStore.volume(this), greeting)
