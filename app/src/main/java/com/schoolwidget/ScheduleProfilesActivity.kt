@@ -67,7 +67,19 @@ class ScheduleProfilesActivity : Activity() {
         ).apply { setPadding(dp(4), 0, dp(4), dp(12)) })
 
         val add = action("＋  Сохранить текущее расписание") { requestCreate() }
-        root.addView(add, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
+        root.addView(add, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        if (ScheduleProfileStore.hasPreviousSchedule(this)) {
+            root.addView(action("↶  Вернуться к расписанию до переключения") {
+                AlertDialog.Builder(this)
+                    .setTitle("Вернуть предыдущее расписание?")
+                    .setMessage("Текущее расписание будет сохранено в резерве переключения, поэтому можно будет переключаться обратно.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Вернуть") { _, _ ->
+                        if (ScheduleProfileStore.restorePreviousSchedule(this)) finish()
+                        else Toast.makeText(this, "Не удалось восстановить расписание", Toast.LENGTH_LONG).show()
+                    }.show()
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(12) })
+        }
 
         val scroll = ScrollView(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -152,7 +164,7 @@ class ScheduleProfilesActivity : Activity() {
             actions.addView(action("Открыть") {
                 AlertDialog.Builder(this@ScheduleProfilesActivity)
                     .setTitle("Переключить расписание?")
-                    .setMessage("Текущее расписание останется сохранённым в приложении, а выбранный профиль станет активным.")
+                    .setMessage("Текущая конфигурация автоматически сохранится для быстрого возврата, а выбранный профиль станет активным.")
                     .setNegativeButton("Отмена", null)
                     .setPositiveButton("Открыть") { _, _ ->
                         if (ScheduleProfileStore.restore(this@ScheduleProfilesActivity, profile.id)) {
