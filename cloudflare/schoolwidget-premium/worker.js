@@ -160,7 +160,7 @@ async function handleUpdate(request, env) {
             terms_url: "Новая ссылка соглашения (https://...):", privacy_url: "Новая ссылка политики (https://...):",
             welcome_text: "Новый текст приветствия:", before_payment_text: "Новый текст перед оплатой:"
           };
-          if (prompts[key]) await editPrompt(env, chatId, cb.from.id, key, prompts[key]);
+          if (prompts[key]) await adminEdit(env, chatId, cb.from.id, key, prompts[key]);
         }
       } else if (data === "premium:home") await home(env, chatId, cb.from?.first_name);
       else if (data === "premium:buy") await plans(env, chatId);
