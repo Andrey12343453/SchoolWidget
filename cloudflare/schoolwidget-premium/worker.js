@@ -178,13 +178,34 @@ async function handleSuccessfulPayment(env, message) {
 async function handleUpdate(request, env) {
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) return json({ ok: false }, 403);
   const update = await request.json();
+
+  // Telegram requires an answer to pre_checkout_query within 10 seconds.
+  // Handle it before schema setup and webhook de-duplication so unrelated
+  // database work cannot leave the checkout spinner running.
+  if (update.pre_checkout_query) {
+    try {
+      await handlePreCheckout(env, update.pre_checkout_query);
+    } catch (error) {
+      console.error("Pre-checkout handling failed:", String(error).slice(0, 500));
+      try {
+        await telegram(env, "answerPreCheckoutQuery", {
+          pre_checkout_query_id: update.pre_checkout_query.id,
+          ok: false,
+          error_message: "Не удалось проверить заказ. Вернись в бот и создай новый счёт."
+        });
+      } catch (answerError) {
+        console.error("Pre-checkout fallback failed:", String(answerError).slice(0, 300));
+      }
+    }
+    return json({ ok: true });
+  }
+
   await ensureSchema(env);
   if (update.update_id !== undefined) {
     const claimed = await env.DB.prepare("INSERT OR IGNORE INTO premium_webhook_events (event_id, received_at) VALUES (?, ?)").bind("tg:" + String(update.update_id), now()).run();
     if (Number(claimed.meta?.changes || 0) !== 1) return json({ ok: true, duplicate: true });
   }
   try {
-    if (update.pre_checkout_query) await handlePreCheckout(env, update.pre_checkout_query);
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
