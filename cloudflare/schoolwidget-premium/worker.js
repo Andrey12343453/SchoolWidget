@@ -47,21 +47,26 @@ function homeKeyboard() {
     [{ text: "💎 Купить Premium", callback_data: "premium:buy" }],
     [{ text: "👤 Моя подписка", callback_data: "premium:status" }],
     [{ text: "🆘 Помощь", callback_data: "premium:help" }],
-    [{ text: "📄 Пользовательское соглашение", url: "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64" }],
-    [{ text: "🔒 Политика конфиденциальности", url: "https://telegra.ph/Politika-konfidencialnosti-12-07-89" }]
+    [{ text: "📚 Документы", callback_data: "premium:documents" }]
   ];
 }
 
 async function home(env, chatId, firstName) {
   const greeting = firstName ? ", " + firstName : "";
-  await send(env, chatId, "💎 Добро пожаловать в School Premium" + greeting + "!\n\nЗдесь можно оформить подписку для School Widget и посмотреть её статус.\n\nПеред использованием ознакомься с пользовательским соглашением и политикой конфиденциальности — кнопки с документами ниже.\n\nВыбери действие:", homeKeyboard());
+  await send(env, chatId, "💎 Добро пожаловать в School Premium" + greeting + "!\n\nЗдесь можно оформить подписку для School Widget и посмотреть её статус.\n\nВыбери действие в меню ниже:", homeKeyboard());
 }
 
 async function plans(env, chatId) {
-  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽\n3 месяца — 249 ₽\n12 месяцев — 699 ₽\n\nВыбери подходящий срок. Оплата пока находится в настройке.\n\nПродолжая оформление подписки, ознакомься с пользовательским соглашением и политикой конфиденциальности.", [
+  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽\n3 месяца — 249 ₽\n12 месяцев — 699 ₽\n\nВыбери подходящий срок. Оплата пока находится в настройке.\n\nПеред оформлением подписки ознакомься с документами в разделе «Документы».", [
     [{ text: "1 месяц · 99 ₽", callback_data: "premium:plan:month" }],
     [{ text: "3 месяца · 249 ₽", callback_data: "premium:plan:quarter" }],
     [{ text: "12 месяцев · 699 ₽", callback_data: "premium:plan:year" }],
+    [{ text: "⬅️ Назад", callback_data: "premium:home" }]
+  ]);
+}
+
+async function documents(env, chatId) {
+  await send(env, chatId, "📚 Документы School Premium\n\nЗдесь доступны официальные документы сервиса:", [
     [{ text: "📄 Пользовательское соглашение", url: "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64" }],
     [{ text: "🔒 Политика конфиденциальности", url: "https://telegra.ph/Politika-konfidencialnosti-12-07-89" }],
     [{ text: "⬅️ Назад", callback_data: "premium:home" }]
@@ -105,6 +110,7 @@ async function handleUpdate(request, env) {
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await send(env, chatId, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else if (data === "premium:documents") await documents(env, chatId);
       else if (data.startsWith("premium:plan:")) {
         const plan = PLANS[data.slice("premium:plan:".length)];
         if (plan) await send(env, chatId, "Выбран тариф: " + plan.title + " — " + plan.price + " ₽.\n\nСоздание платежей подключим после подтверждения точных API-параметров и webhook-подписи RollyPay. Реальные списания сейчас отключены.");
