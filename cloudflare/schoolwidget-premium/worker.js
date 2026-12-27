@@ -71,12 +71,12 @@ async function adminInput(env,msg){
   else{
    const entity=(Array.isArray(msg.entities)?msg.entities:[]).find(x=>x.type==="custom_emoji"&&typeof x.custom_emoji_id==="string");
    const iconId=entity?entity.custom_emoji_id:v;
-   if(!/^\\d{5,}$/.test(iconId)){await send(env,msg.chat.id,"Не удалось определить Premium-эмодзи. Отправь его отдельным сообщением или введи custom_emoji_id.");return true;}
+   if(!/^\d{5,}$/.test(iconId)){await send(env,msg.chat.id,"Не удалось определить Premium-эмодзи. Отправь его отдельным сообщением или введи custom_emoji_id.");return true;}
    await setSetting(env,k,iconId);
   }
  }else{
-  if(/^(price|days)_/.test(k)&&(!/^\\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}
-  if(/_url$/.test(k)&&!/^https:\\/\\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
+  if(/^(price|days)_/.test(k)&&(!/^\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}
+  if(/_url$/.test(k)&&!/^https:\/\/\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
   if(!v||raw.length>1500){await send(env,msg.chat.id,"Пустое или слишком длинное значение.");return true;}
   await setSetting(env,k,/^(price|days)_/.test(k)||/_url$/.test(k)?v:raw);
   if(!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
@@ -94,7 +94,7 @@ async function uiButton(env,key,fallback,action={}) {
   const text=(await getSetting(env,"ui_"+key+"_text"))||fallback;
   const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
   const button={text,...action};
-  if(/^\\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
+  if(/^\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
   return button;
 }
 async function uiKeyboard(env,rows){return Promise.all(rows.map(row=>Promise.all(row.map(([key,label,action])=>uiButton(env,key,label,action)))));}
