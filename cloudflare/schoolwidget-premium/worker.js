@@ -367,7 +367,6 @@ export default {
       return json({ok:true,status:"authorized",token:raw,telegram_id:String(row.telegram_id)});
     }
     if (request.method === "POST" && url.pathname === "/api/premium/status") {
-      if (!env.APP_AUTH_URL) return json({ ok: false, error: "APP_AUTH_URL is not configured" }, 503);
       let body;
       try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
       const premiumToken = String(body.premium_token || "");
@@ -381,6 +380,7 @@ export default {
         if (!session || Number(session.expires_at)<=now()) return json({ok:false,authorized:false},401);
         userId=String(session.telegram_id);
       } else {
+        if (!env.APP_AUTH_URL) return json({ok:false,error:"APP_AUTH_URL is not configured"},503);
         const authResponse = await fetch(env.APP_AUTH_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
         const auth = await authResponse.json().catch(() => ({}));
         if (!authResponse.ok || auth.ok !== true || auth.authorized !== true || !auth.user_id) return json({ ok: false, authorized: false }, 401);
