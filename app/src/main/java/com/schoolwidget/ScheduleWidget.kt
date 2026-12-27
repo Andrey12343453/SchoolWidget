@@ -130,7 +130,8 @@ class ScheduleWidget : AppWidgetProvider() {
             val hasInstanceSettings = instanceWidgetPrefs.getBoolean("instance_configured",false)
             val widgetVideoScope: Int? = if(hasInstanceSettings) id else null
             val widgetPrefs = if(hasInstanceSettings) instanceWidgetPrefs else globalWidgetPrefs
-            val widgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
+            val storedWidgetStyle = widgetPrefs.getString("widget_style", "classic") ?: "classic"
+            val widgetStyle = if (storedWidgetStyle == "focus" && !PremiumManager.isActive(context)) "classic" else storedWidgetStyle
             val widgetOptions = manager.getAppWidgetOptions(id)
             val hostCategory = widgetOptions.getInt(
                 AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
@@ -442,7 +443,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 // animates a small set of decoded video frames locally in the
                 // launcher, without one AppWidgetManager update per frame.
                 views.removeAllViews(R.id.widget_video_flipper)
-                val videoEnabled = widgetPrefs.getBoolean("widget_video_enabled", false)
+                val videoEnabled = widgetPrefs.getBoolean("widget_video_enabled", false) && PremiumManager.isActive(context)
                 val savedFrameCount = widgetPrefs.getInt(
                     "widget_video_frame_count",
                     WidgetVideoBackground.FRAME_COUNT
