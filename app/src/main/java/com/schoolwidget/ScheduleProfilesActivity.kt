@@ -14,6 +14,7 @@ import android.widget.Toast
 
 class ScheduleProfilesActivity : Activity() {
     private lateinit var list: LinearLayout
+    private lateinit var limitLabel: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +66,11 @@ class ScheduleProfilesActivity : Activity() {
             "Сохраняй разные варианты расписания и переключайся между ними. Каждый профиль хранит свои уроки, режим школы/колледжа и звонки.",
             12f, 0xFFC5D0E2.toInt()
         ).apply { setPadding(dp(4), 0, dp(4), dp(12)) })
+
+        limitLabel = text("", 11f, 0xFFB8C6DA.toInt()).apply {
+            setPadding(dp(4), 0, dp(4), dp(10))
+        }
+        root.addView(limitLabel, LinearLayout.LayoutParams(-1, -2))
 
         val add = action("＋  Сохранить текущее расписание") { requestCreate() }
         root.addView(add, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
@@ -136,6 +142,11 @@ class ScheduleProfilesActivity : Activity() {
     private fun render() {
         list.removeAllViews()
         val profiles = ScheduleProfileStore.list(this)
+        limitLabel.text = if (PremiumManager.isActive(this)) {
+            "Сохранено профилей: ${profiles.size} · без ограничений"
+        } else {
+            "Бесплатный лимит: ${profiles.size.coerceAtMost(2)}/2 профиля · Premium снимает ограничение"
+        }
         if (profiles.isEmpty()) {
             list.addView(text(
                 "Пока нет сохранённых профилей. Сохрани текущее расписание, чтобы быстро вернуться к нему позже.",
