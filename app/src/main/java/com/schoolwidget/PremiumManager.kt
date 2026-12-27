@@ -23,6 +23,7 @@ object PremiumManager {
     private const val AUTH_START = "$BASE/api/auth/start"
     private const val AUTH_POLL = "$BASE/api/auth/poll"
     private const val PREMIUM_TOKEN_KEY = "premium_login_token"
+    private const val PREMIUM_TELEGRAM_ID_KEY = "premium_telegram_id"
     private const val PREFS = "school_widget_subscription"
     private const val TOKEN_KEY = "session_token"
     private const val ACTIVE_KEY = "premium_active"
@@ -146,7 +147,9 @@ object PremiumManager {
                     } else {
                         val active = json.optBoolean("premium", false)
                         val expires = if (json.isNull("expires_at")) null else json.optLong("expires_at").takeIf { it > 0L }
+                        val telegramId = json.optString("user_id").takeIf { it.isNotBlank() }
                         prefs.edit()
+                            .putString(PREMIUM_TELEGRAM_ID_KEY, telegramId)
                             .putBoolean(ACTIVE_KEY, active)
                             .putLong(EXPIRES_KEY, expires ?: 0L)
                             .putString(TOKEN_FINGERPRINT_KEY, tokenFingerprint(token))
@@ -204,6 +207,7 @@ object PremiumManager {
         executor.execute {
             try {
                 var token:String?=null
+                var telegramId:String?=null
                 val deadline=System.currentTimeMillis()+10*60*1000L
                 while(System.currentTimeMillis()<deadline && token==null) {
                     val connection=(URL(AUTH_POLL).openConnection() as HttpURLConnection).apply {
@@ -217,7 +221,10 @@ object PremiumManager {
                             ?.bufferedReader(StandardCharsets.UTF_8)?.use{it.readText()} ?: "{}"
                         JSONObject(raw)
                     } finally { connection.disconnect() }
-                    if(j.optString("status")=="authorized") token=j.optString("token").takeIf{it.isNotBlank()}
+                    if(j.optString("status")=="authorized") {
+                        token=j.optString("token").takeIf{it.isNotBlank()}
+                        telegramId=j.optString("telegram_id").takeIf{it.isNotBlank()}
+                    }
                     else if(j.optString("status")=="expired") throw IllegalStateException("Ссылка входа истекла. Начни вход заново.")
                     else if(j.optString("status")=="cancelled") throw IllegalStateException("Вход отменён в Telegram.")
                     if(token==null) Thread.sleep(1800)
@@ -225,6 +232,7 @@ object PremiumManager {
                 if(token==null) throw IllegalStateException("Время входа истекло. Попробуй ещё раз.")
                 app.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
                     .putString(PREMIUM_TOKEN_KEY,token)
+                    .putString(PREMIUM_TELEGRAM_ID_KEY,telegramId)
                     .remove(ACTIVE_KEY).remove(EXPIRES_KEY).remove(TOKEN_FINGERPRINT_KEY)
                     .apply()
                 main.post { callback(true,null) }
