@@ -22,18 +22,54 @@ object PremiumManager {
     private const val TOKEN_KEY = "session_token"
     private const val ACTIVE_KEY = "premium_active"
     private const val EXPIRES_KEY = "premium_expires_at"
+    private const val CHECKED_KEY = "premium_checked_at"
+    private const val CHECK_INTERVAL_SECONDS = 10L * 60L
+    private const val MAX_OFFLINE_SECONDS = 24L * 60L * 60L
 
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
+    fun hasSession(context: Context): Boolean =
+        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(TOKEN_KEY, null).isNullOrBlank()
+
+    fun isActive(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis() / 1000L
+        return prefs.getBoolean(ACTIVE_KEY, false) &&
+            prefs.getLong(EXPIRES_KEY, 0L) > now
+    }
+
     fun cachedSummary(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val active = prefs.getBoolean(ACTIVE_KEY, false)
         val expires = prefs.getLong(EXPIRES_KEY, 0L)
-        if (!active || expires <= System.currentTimeMillis() / 1000L) {
-            return "Проверь статус или оформи подписку"
+        return if (isActive(context)) {
+            "Активен · до " + formatDate(expires)
+        } else {
+            "Открой преимущества и проверь подписку"
         }
-        return "Активен · до " + formatDate(expires)
+    }
+
+    fun cachedStatus(context: Context): SchoolPremiumStatus {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val expires = prefs.getLong(EXPIRES_KEY, 0L).takeIf { it > 0L }
+        return SchoolPremiumStatus(
+            authorized = hasSession(context),
+            active = isActive(context),
+            expiresAt = expires
+        )
+    }
+
+    fun refreshIfNeeded(context: Context, callback: ((SchoolPremiumStatus) -> Unit)? = null) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val checkedAt = prefs.getLong(CHECKED_KEY, 0L)
+        val now = System.currentTimeMillis() / 1000L
+        if (checkedAt > 0L && now - checkedAt < CHECK_INTERVAL_SECONDS) {
+            callback?.let { main.post { it(cachedStatus(context)) } }
+            return
+        }
+        if (callback == null) refresh(context) {}
+        else refresh(context, callback)
     }
 
     fun refresh(context: Context, callback: (SchoolPremiumStatus) -> Unit) {
@@ -43,7 +79,7 @@ object PremiumManager {
 
         if (token.isNullOrBlank()) {
             main.post {
-                callback(SchoolPremiumStatus(false, false, null, "Сначала войди через Telegram в School Widget."))
+                callback(SchoolPremiumStatus(false, false, null, "Сначала войди в School Widget через Telegram."))
             }
             return
         }
@@ -70,16 +106,26 @@ object PremiumManager {
                     val json = JSONObject(raw)
 
                     if (code == 401 || json.optBoolean("authorized", true).not()) {
-                        prefs.edit().remove(ACTIVE_KEY).remove(EXPIRES_KEY).apply()
+                        prefs.edit()
+                            .remove(ACTIVE_KEY)
+                            .remove(EXPIRES_KEY)
+                            .putLong(CHECKED_KEY, System.currentTimeMillis() / 1000L)
+                            .apply()
                         SchoolPremiumStatus(false, false, null, "Сессия Telegram истекла. Переподключи аккаунт в приложении.")
                     } else if (code !in 200..299 || !json.optBoolean("ok", false)) {
-                        SchoolPremiumStatus(true, false, null, json.optString("error", "Не удалось проверить Premium."))
+                        SchoolPremiumStatus(
+                            true,
+                            isActive(appContext),
+                            prefs.getLong(EXPIRES_KEY, 0L).takeIf { it > 0L },
+                            json.optString("error", "Не удалось проверить Premium.")
+                        )
                     } else {
                         val active = json.optBoolean("premium", false)
-                        val expires = if (json.isNull("expires_at")) null else json.optLong("expires_at")
+                        val expires = if (json.isNull("expires_at")) null else json.optLong("expires_at").takeIf { it > 0L }
                         prefs.edit()
                             .putBoolean(ACTIVE_KEY, active)
                             .putLong(EXPIRES_KEY, expires ?: 0L)
+                            .putLong(CHECKED_KEY, System.currentTimeMillis() / 1000L)
                             .apply()
                         SchoolPremiumStatus(true, active, expires)
                     }
@@ -87,12 +133,20 @@ object PremiumManager {
                     connection.disconnect()
                 }
             } catch (_: Exception) {
+                val now = System.currentTimeMillis() / 1000L
+                val lastCheck = prefs.getLong(CHECKED_KEY, 0L)
+                val canUseOfflineCache = lastCheck > 0L &&
+                    now - lastCheck <= MAX_OFFLINE_SECONDS &&
+                    isActive(appContext)
                 SchoolPremiumStatus(
                     true,
-                    prefs.getBoolean(ACTIVE_KEY, false) &&
-                        prefs.getLong(EXPIRES_KEY, 0L) > System.currentTimeMillis() / 1000L,
-                    prefs.getLong(EXPIRES_KEY, 0L).takeIf { it > 0L },
-                    "Нет связи с сервером. Проверь интернет и попробуй ещё раз."
+                    canUseOfflineCache,
+                    prefs.getLong(EXPIRES_KEY, 0L).takeIf { canUseOfflineCache && it > 0L },
+                    "Нет связи с сервером. " + if (canUseOfflineCache) {
+                        "Временно используется последний подтверждённый статус."
+                    } else {
+                        "Проверь интернет и попробуй ещё раз."
+                    }
                 )
             }
             main.post { callback(result) }
