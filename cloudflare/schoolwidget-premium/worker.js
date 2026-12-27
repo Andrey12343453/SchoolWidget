@@ -59,40 +59,74 @@ const DEFAULT_SETTINGS={price_month:"72",price_quarter:"180",price_year:"503",da
 async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_value FROM premium_settings WHERE setting_key=?").bind(key).first();return r?String(r.setting_value):DEFAULT_SETTINGS[key];}
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,stars:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
-async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"💰 Цены",callback_data:"admin:prices"}],[{text:"📅 Сроки",callback_data:"admin:days"}],[{text:"📚 Документы",callback_data:"admin:docs"}],[{text:"✏️ Тексты",callback_data:"admin:texts"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
+async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"💰 Цены",callback_data:"admin:prices"}],[{text:"📅 Сроки",callback_data:"admin:days"}],[{text:"📚 Документы",callback_data:"admin:docs"}],[{text:"✏️ Тексты",callback_data:"admin:texts"}],[{text:"🔘 Кнопки и Premium-иконки",callback_data:"admin:buttons"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
 async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\nОтправь новое значение. Отмена: /cancel");}
 async function adminInput(env,msg){
-  const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();
-  if(!s)return false;
-  const k=String(s.setting_key),raw=String(msg.text||""),v=raw.trim();
-  if(v==="/cancel"){await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await adminHome(env,msg.chat.id);return true;}
-  if(/^(price|days)_/.test(k)&&(!/^\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}
-  if(/_url$/.test(k)&&!/^https:\/\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
+ const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();
+ if(!s)return false;
+ const k=String(s.setting_key),raw=String(msg.text||""),v=raw.trim();
+ if(v==="/cancel"){await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await adminHome(env,msg.chat.id);return true;}
+ if(k.startsWith("ui_")&&k.endsWith("_icon")){
+  if(v==="/clear")await setSetting(env,k,"");
+  else{
+   const entity=(Array.isArray(msg.entities)?msg.entities:[]).find(x=>x.type==="custom_emoji"&&typeof x.custom_emoji_id==="string");
+   const iconId=entity?entity.custom_emoji_id:v;
+   if(!/^\\d{5,}$/.test(iconId)){await send(env,msg.chat.id,"Не удалось определить Premium-эмодзи. Отправь его отдельным сообщением или введи custom_emoji_id.");return true;}
+   await setSetting(env,k,iconId);
+  }
+ }else{
+  if(/^(price|days)_/.test(k)&&(!/^\\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}
+  if(/_url$/.test(k)&&!/^https:\\/\\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
   if(!v||raw.length>1500){await send(env,msg.chat.id,"Пустое или слишком длинное значение.");return true;}
   await setSetting(env,k,/^(price|days)_/.test(k)||/_url$/.test(k)?v:raw);
   if(!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
-    const custom=(Array.isArray(msg.entities)?msg.entities:[])
-      .filter(x=>x.type==="custom_emoji"&&typeof x.custom_emoji_id==="string"&&Number.isInteger(x.offset)&&Number.isInteger(x.length)&&x.offset>=0&&x.length>0&&x.offset+x.length<=raw.length)
-      .map(x=>({type:"custom_emoji",offset:x.offset,length:x.length,custom_emoji_id:x.custom_emoji_id}));
-    await setSetting(env,k+"_entities",JSON.stringify(custom));
+   const custom=(Array.isArray(msg.entities)?msg.entities:[]).filter(x=>x.type==="custom_emoji"&&typeof x.custom_emoji_id==="string"&&Number.isInteger(x.offset)&&Number.isInteger(x.length)&&x.offset>=0&&x.length>0&&x.offset+x.length<=raw.length).map(x=>({type:"custom_emoji",offset:x.offset,length:x.length,custom_emoji_id:x.custom_emoji_id}));
+   await setSetting(env,k+"_entities",JSON.stringify(custom));
   }
-  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
-  await send(env,msg.chat.id,"✅ Сохранено. Telegram Premium-эмодзи будут передаваться как специальные сущности.",[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
-  return true;
+ }
+ await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+ await send(env,msg.chat.id,"✅ Сохранено.",[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
+ return true;
 }
 async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(stars),0) s FROM premium_star_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ⭐\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 async function adminOrders(env,chat){const q=await env.DB.prepare("SELECT plan_id,stars,telegram_id,paid_at FROM premium_star_orders WHERE status='paid' ORDER BY paid_at DESC LIMIT 10").all();const rows=q.results||[];await send(env,chat,"🧾 Последние оплаты\n\n"+(rows.map((x,i)=>(i+1)+". "+x.plan_id+" — "+x.stars+" ⭐; ID "+x.telegram_id+"; "+new Date(Number(x.paid_at)*1000).toLocaleString("ru-RU")).join("\n")||"Оплат пока нет."),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
-function homeKeyboard() {
-  return [
-    [{ text: "💎 Купить Premium", callback_data: "premium:buy" }],
-    [{ text: "👤 Моя подписка", callback_data: "premium:status" }],
-    [{ text: "🆘 Помощь", callback_data: "premium:help" }],
-    [{ text: "📚 Документы", callback_data: "premium:documents" }]
-  ];
+async function uiButton(env,key,fallback,action={}) {
+  const text=(await getSetting(env,"ui_"+key+"_text"))||fallback;
+  const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
+  const button={text,...action};
+  if(/^\\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
+  return button;
 }
-async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await sendConfigured(env,chatId,"welcome_text","",greeting+"\n\nВыбери действие в меню ниже:",homeKeyboard());}
-async function plans(env,ch){if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[{text:"⬅️ Назад",callback_data:"premium:home"}]]);return;}const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[[{text:"1 месяц · "+m.stars+" ⭐",callback_data:"premium:plan:month"}],[{text:"3 месяца · "+q.stars+" ⭐",callback_data:"premium:plan:quarter"}],[{text:"12 месяцев · "+y.stars+" ⭐",callback_data:"premium:plan:year"}],[{text:"⬅️ Назад",callback_data:"premium:home"}]]);}
-async function documents(env,ch,back="premium:home"){await send(env,ch,"📚 Документы School Premium:",[[{text:"📄 Пользовательское соглашение",url:await getSetting(env,"terms_url")}],[{text:"🔒 Политика конфиденциальности",url:await getSetting(env,"privacy_url")}],[{text:"⬅️ Назад",callback_data:back}]]);}
+async function uiKeyboard(env,rows){return Promise.all(rows.map(row=>Promise.all(row.map(([key,label,action])=>uiButton(env,key,label,action)))));}
+async function homeKeyboard(env) {
+ return uiKeyboard(env,[
+  [["home_buy","💎 Купить Premium",{callback_data:"premium:buy"}]],
+  [["home_status","👤 Моя подписка",{callback_data:"premium:status"}]],
+  [["home_help","🆘 Помощь",{callback_data:"premium:help"}]],
+  [["home_docs","📚 Документы",{callback_data:"premium:documents"}]]
+ ]);
+}
+async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await sendConfigured(env,chatId,"welcome_text","",greeting+"\n\nВыбери действие в меню ниже:",await homeKeyboard(env));}
+
+async function plans(env,ch){
+ if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]]);return;}
+ const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
+ await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[
+  [await uiButton(env,"plan_month","1 месяц · "+m.stars+" ⭐",{callback_data:"premium:plan:month"})],
+  [await uiButton(env,"plan_quarter","3 месяца · "+q.stars+" ⭐",{callback_data:"premium:plan:quarter"})],
+  [await uiButton(env,"plan_year","12 месяцев · "+y.stars+" ⭐",{callback_data:"premium:plan:year"})],
+  [await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]
+ ]);
+}
+
+async function documents(env,ch,back="premium:home"){
+ await send(env,ch,"📚 Документы School Premium:",[
+  [await uiButton(env,"docs_terms","📄 Пользовательское соглашение",{url:await getSetting(env,"terms_url")})],
+  [await uiButton(env,"docs_privacy","🔒 Политика конфиденциальности",{url:await getSetting(env,"privacy_url")})],
+  [await uiButton(env,"docs_back","⬅️ Назад",{callback_data:back})]
+ ]);
+}
+
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
@@ -182,6 +216,29 @@ async function handleUpdate(request, env) {
           [{ text: "Перед оплатой", callback_data: "admin:edit:before_payment_text" }],
           [{ text: "⬅️ Назад", callback_data: "admin:home" }]
         ]);
+        else if (data === "admin:buttons") await send(env,chatId,"Выбери кнопку:",[
+          [{text:"Купить Premium",callback_data:"admin:button:home_buy"}],
+          [{text:"Моя подписка",callback_data:"admin:button:home_status"}],
+          [{text:"Помощь",callback_data:"admin:button:home_help"}],
+          [{text:"Документы",callback_data:"admin:button:home_docs"}],
+          [{text:"Тарифы",callback_data:"admin:button:plan_month"}],
+          [{text:"Кнопки перед оплатой",callback_data:"admin:button:pay_checkout"}],
+          [{text:"Кнопки документов",callback_data:"admin:button:docs_terms"}],
+          [{text:"⬅️ Назад",callback_data:"admin:home"}]
+        ]);
+        else if(data.startsWith("admin:button:")){
+          const key=data.slice("admin:button:".length);
+          await send(env,chatId,"Настройка кнопки:",[
+            [{text:"Изменить надпись",callback_data:"admin:buttonedit:"+key+":text"}],
+            [{text:"Установить Premium-иконку",callback_data:"admin:buttonedit:"+key+":icon"}],
+            [{text:"⬅️ К кнопкам",callback_data:"admin:buttons"}]
+          ]);
+        }
+        else if(data.startsWith("admin:buttonedit:")){
+          const parts=data.split(":");const key=parts[2],kind=parts[3];
+          if(kind==="text")await adminEdit(env,chatId,cb.from.id,"ui_"+key+"_text","Отправь новую надпись кнопки:");
+          else if(kind==="icon")await adminEdit(env,chatId,cb.from.id,"ui_"+key+"_icon","Отправь Premium-эмодзи отдельным сообщением или введи custom_emoji_id. Для удаления — /clear.");
+        }
         else if (data.startsWith("admin:edit:")) {
           const key = data.slice("admin:edit:".length);
           const prompts = {
@@ -206,9 +263,9 @@ async function handleUpdate(request, env) {
         const plan = await getPlan(env, planId);
         if (plan) {
           await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\n", "", [
-            [{ text: "📚 Документы", callback_data: "premium:documents:" + planId }],
-            [{ text: "⭐ Перейти к оплате", callback_data: "premium:pay:" + planId }],
-            [{ text: "⬅️ К тарифам", callback_data: "premium:buy" }]
+            [await uiButton(env, "pay_docs", "📚 Документы", { callback_data: "premium:documents:" + planId })],
+            [await uiButton(env, "pay_checkout", "⭐ Перейти к оплате", { callback_data: "premium:pay:" + planId })],
+            [await uiButton(env, "pay_back", "⬅️ К тарифам", { callback_data: "premium:buy" })]
           ]);
         }
       } else if (data.startsWith("premium:pay:")) {
