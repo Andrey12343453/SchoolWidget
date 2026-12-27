@@ -219,6 +219,7 @@ object PremiumManager {
                     } finally { connection.disconnect() }
                     if(j.optString("status")=="authorized") token=j.optString("token").takeIf{it.isNotBlank()}
                     else if(j.optString("status")=="expired") throw IllegalStateException("Ссылка входа истекла. Начни вход заново.")
+                    else if(j.optString("status")=="cancelled") throw IllegalStateException("Вход отменён в Telegram.")
                     if(token==null) Thread.sleep(1800)
                 }
                 if(token==null) throw IllegalStateException("Время входа истекло. Попробуй ещё раз.")
