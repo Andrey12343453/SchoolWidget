@@ -116,7 +116,41 @@ class MainActivity:Activity() {
    prefs.edit().putBoolean("widget_glass",true).putBoolean("legacy_glass_restored_v1",true).apply()
   }
  }
- override fun onResume() { super.onResume(); morningTimerHandler.removeCallbacks(morningTimerTick); morningTimerHandler.post(morningTimerTick); liquidBackdropView?.setActive(appAnimations); snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations); ambientGlowView?.setActive(appAnimations); LessonStartReminderScheduler.refresh(this); LessonEndReminderScheduler.refresh(this); WidgetClock.schedule(this); ScheduleWidget.updateAll(this); UpdateChecker.check(this,false); SubscriptionGate.enforce(this) }
+ override fun onResume() {
+  super.onResume()
+  if (ScheduleProfileStore.consumeReload(this)) {
+   collegeMode=getSharedPreferences("school_study_mode",MODE_PRIVATE).getBoolean("college_mode",false)
+   collegeWeekOffset=0
+   data=if(collegeMode) CollegeScheduleStore.load(this,collegeWeekKey()) else ScheduleStore.load(this)
+   selectedDay=todayIndex()
+   buildUi()
+   render()
+  }
+  if(PremiumThemeStore.consumeRefresh(this)) {
+   loadAppAppearance()
+   updateSystemBars()
+   if(::pageHost.isInitialized) { buildUi(); render() }
+  }
+  PremiumManager.refreshIfNeeded(this) {
+   val themeExpired=PremiumThemeStore.clearIfExpired(this)
+   if(themeExpired && !isFinishing) {
+    loadAppAppearance()
+    updateSystemBars()
+    if(::pageHost.isInitialized) { buildUi(); render() }
+   }
+  }
+  morningTimerHandler.removeCallbacks(morningTimerTick)
+  morningTimerHandler.post(morningTimerTick)
+  liquidBackdropView?.setActive(appAnimations)
+  snowfallView?.setSnowEnabled(winterTheme && winterSnowfallEnabled && appAnimations)
+  ambientGlowView?.setActive(appAnimations)
+  LessonStartReminderScheduler.refresh(this)
+  LessonEndReminderScheduler.refresh(this)
+  WidgetClock.schedule(this)
+  ScheduleWidget.updateAll(this)
+  UpdateChecker.check(this,false)
+  SubscriptionGate.enforce(this)
+ }
  override fun onPause() { morningTimerHandler.removeCallbacks(morningTimerTick); liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
@@ -1213,6 +1247,7 @@ class MainActivity:Activity() {
    content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   }
   setting("School Premium",PremiumManager.cachedSummary(this)){startActivity(Intent(this,PremiumActivity::class.java))}
+  setting("Профили расписания","Сохраняй и переключай разные варианты уроков и звонков"){startActivity(Intent(this,ScheduleProfilesActivity::class.java))}
   setting("School Pets","Выбрать питомца, настроить анимации и звуки"){startActivity(Intent(this,SchoolPetsActivity::class.java))}
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}
   setting("School AI MAX","Умный помощник · 30 бесплатных сообщений в сутки"){startActivity(Intent(this,SchoolAiActivity::class.java))}
@@ -1955,6 +1990,7 @@ private fun setButtonLabel(button:android.view.View,value:String) {
   var glassEnabled=prefs.getBoolean("widget_glass",true)
   var selectedTextSize=prefs.getInt("widget_text_size",1).coerceIn(0,2)
   var selectedWidgetStyle=prefs.getString("widget_style","classic") ?: "classic"
+  if(selectedWidgetStyle=="focus" && !PremiumManager.isActive(this)) selectedWidgetStyle="classic"
   var opacityPreview=prefs.getInt("widget_opacity",85).coerceIn(0,100)
   var radiusPreview=prefs.getInt("widget_corner_radius",22).coerceIn(0,40)
   fun rounded(view:android.view.View,color:Int,radius:Float=18f) {
@@ -2002,7 +2038,26 @@ private fun setButtonLabel(button:android.view.View,value:String) {
    preview.alpha=1f
   }
   widgetStyleGroup.setOnCheckedChangeListener { _, checkedId ->
-   selectedWidgetStyle=when(checkedId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
+   val requested=when(checkedId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
+   if(requested=="focus" && !PremiumManager.isActive(this)) {
+    val previousId=when(selectedWidgetStyle){"compact"->8001;"focus"->8002;"winter"->8003;else->8000}
+    widgetStyleGroup.setOnCheckedChangeListener(null)
+    widgetStyleGroup.check(previousId)
+    widgetStyleGroup.setOnCheckedChangeListener { _, id ->
+     val next=when(id){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
+     selectedWidgetStyle=next
+     if(next=="winter" && widgetMaterialYouSwitch.isChecked) widgetMaterialYouSwitch.isChecked=false
+     widgetMaterialYouSwitch.isEnabled=next!="winter"
+     refreshPreview()
+    }
+    PremiumGate.requirePremium(this,PremiumFeature.PREMIUM_WIDGETS) {
+     selectedWidgetStyle="focus"
+     widgetStyleGroup.check(8002)
+     refreshPreview()
+    }
+    return@setOnCheckedChangeListener
+   }
+   selectedWidgetStyle=requested
    if(selectedWidgetStyle=="winter" && widgetMaterialYouSwitch.isChecked) widgetMaterialYouSwitch.isChecked=false
    widgetMaterialYouSwitch.isEnabled=selectedWidgetStyle!="winter"
    refreshPreview()
@@ -2097,13 +2152,15 @@ private fun setButtonLabel(button:android.view.View,value:String) {
    true
   ).apply{
    setOnClickListener {
-    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
-     addCategory(Intent.CATEGORY_OPENABLE)
-     type="video/*"
-     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    PremiumGate.requirePremium(this@MainActivity,PremiumFeature.LIVE_BACKGROUNDS) {
+     val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type="video/*"
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+     }
+     try { startActivityForResult(pick,9402) }
+     catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть выбор видео",Toast.LENGTH_SHORT).show() }
     }
-    try { startActivityForResult(pick,9402) }
-    catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть выбор видео",Toast.LENGTH_SHORT).show() }
    }
   }
   panel.addView(videoButton,LinearLayout.LayoutParams(-1,dp(46)))
@@ -2988,27 +3045,42 @@ private fun openSourceCode() {
   val enabled=GlassControls.switch(this, uiAccent()).apply{text="Напоминать о начале уроков";isChecked=prefs.getBoolean("enabled",false);setTextColor(Color.WHITE);textSize=14f}
   panel.addView(enabled,LinearLayout.LayoutParams(-1,dp(52)))
   panel.addView(label("ЗА СКОЛЬКО МИНУТ",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  val intervals=listOf(1,2,5,10)
+  val labels=intervals.map{"За $it минуту" + if(it==1) "" else "т"}
   val delay=Spinner(this).apply{
-   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("За 1 минуту","За 2 минуты"))
-   setSelection(if(prefs.getInt("minutes",2)==1) 0 else 1)
+   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
+   setSelection(intervals.indexOf(prefs.getInt("minutes",2)).coerceAtLeast(0))
   }
   panel.addView(delay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
   val endEnabled=GlassControls.switch(this, uiAccent()).apply{text="Напоминать об окончании уроков";isChecked=prefs.getBoolean("end_enabled",false);setTextColor(Color.WHITE)}
   panel.addView(endEnabled,LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
   panel.addView(label("ЗА СКОЛЬКО МИНУТ ДО КОНЦА",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
   val endDelay=Spinner(this).apply{
-   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("За 1 минуту","За 2 минуты"))
-   setSelection(if(prefs.getInt("end_minutes",2)==1) 0 else 1)
+   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
+   setSelection(intervals.indexOf(prefs.getInt("end_minutes",2)).coerceAtLeast(0))
   }
   panel.addView(endDelay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
-  AlertDialog.Builder(this).setTitle("Напоминания об уроках").setView(panel)
-   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
-    prefs.edit().putBoolean("enabled",enabled.isChecked).putInt("minutes",if(delay.selectedItemPosition==0)1 else 2)
-     .putBoolean("end_enabled",endEnabled.isChecked).putInt("end_minutes",if(endDelay.selectedItemPosition==0)1 else 2).apply()
-    LessonStartReminderScheduler.refresh(this)
-    LessonEndReminderScheduler.refresh(this)
-    Toast.makeText(this,"Настройки напоминаний сохранены",Toast.LENGTH_SHORT).show()
-   }.show()
+  val dialog=AlertDialog.Builder(this).setTitle("Напоминания об уроках").setView(panel)
+   .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create()
+  dialog.setOnShowListener {
+   keepDialogButtonsInline(dialog)
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    val startMinutes=intervals[delay.selectedItemPosition.coerceIn(intervals.indices)]
+    val finishMinutes=intervals[endDelay.selectedItemPosition.coerceIn(intervals.indices)]
+    val save={
+     prefs.edit().putBoolean("enabled",enabled.isChecked).putInt("minutes",startMinutes)
+      .putBoolean("end_enabled",endEnabled.isChecked).putInt("end_minutes",finishMinutes).apply()
+     LessonStartReminderScheduler.refresh(this)
+     LessonEndReminderScheduler.refresh(this)
+     Toast.makeText(this,"Настройки напоминаний сохранены",Toast.LENGTH_SHORT).show()
+     dialog.dismiss()
+    }
+    if(startMinutes>2 || finishMinutes>2 || endEnabled.isChecked) {
+     PremiumGate.requirePremium(this,PremiumFeature.SMART_NOTIFICATIONS,save)
+    } else save()
+   }
+  }
+  dialog.show()
  }
  private fun collegeWeekKey(offset:Int=collegeWeekOffset):String {
   val c=Calendar.getInstance()
