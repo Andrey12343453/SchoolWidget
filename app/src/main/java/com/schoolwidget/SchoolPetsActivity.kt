@@ -34,7 +34,7 @@ class SchoolPetsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        selectedId = PetStore.pet(this).id
+        selectedId = PetStore.pet(this).id.let { if (it != "cat" && !PremiumManager.isActive(this)) "cat" else it }
         loadAppearance()
         buildScreen()
         refreshPreview()
@@ -302,12 +302,20 @@ class SchoolPetsActivity : Activity() {
                     isFocusable = true
                     tag = pet.id
                     setOnClickListener {
-                        selectedId = pet.id
-                        PetStore.update(this@SchoolPetsActivity) { putString("pet_id", selectedId) }
-                        refreshPreview()
-                        refreshCollectionSelection()
-                        updateWidgets()
-                        playSound(greeting = true)
+                        val choosePet = {
+                            selectedId = pet.id
+                            PetStore.update(this@SchoolPetsActivity) { putString("pet_id", selectedId) }
+                            refreshPreview()
+                            refreshCollectionSelection()
+                            updateWidgets()
+                            playSound(greeting = true)
+                        }
+                        if (pet.id == "cat") choosePet()
+                        else PremiumGate.requirePremium(
+                            this@SchoolPetsActivity,
+                            PremiumFeature.PREMIUM_PETS,
+                            choosePet
+                        )
                     }
                 }
                 val image = ImageView(this).apply {
@@ -324,6 +332,12 @@ class SchoolPetsActivity : Activity() {
                 card.addView(label(pet.animal, 10f, 0xFFBFD0E2.toInt()).apply {
                     gravity = Gravity.CENTER
                 })
+                if (pet.id != "cat") {
+                    card.addView(label("✦ PREMIUM", 9f, 0xFFFFD978.toInt(), true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                }
                 petCards[pet.id] = card
                 row.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
                     if (cardIndex == 0) marginEnd = dp(5) else marginStart = dp(5)
