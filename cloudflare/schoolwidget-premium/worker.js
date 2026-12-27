@@ -219,10 +219,16 @@ async function handleUpdate(request, env) {
         if (payload.startsWith("auth_")) {
           const nonce = payload.slice(5);
           const request = await env.DB.prepare("SELECT nonce FROM premium_login_requests WHERE nonce = ? AND status = 'pending' AND expires_at > ?").bind(nonce, now()).first();
-          if (!request) await send(env, msg.chat.id, "Ссылка входа устарела. Вернись в приложение и начни вход заново.");
-          else {
-            await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'confirmed' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
-            await send(env, msg.chat.id, "✅ Telegram-аккаунт подтверждён. Вернись в School Widget — приложение завершит вход автоматически.");
+          if (!/^[a-f0-9]{48}$/.test(nonce) || !request) {
+            await send(env, msg.chat.id, "Ссылка входа устарела или уже использована. Вернись в приложение и начни вход заново.");
+          } else {
+            await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'awaiting_confirmation' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
+            await send(env, msg.chat.id,
+              "🔐 Подтверждение входа\\n\\nПодключить этот Telegram-аккаунт к School Widget? После подтверждения приложение сможет проверить статус School Premium.",
+              [[
+                { text: "✅ Подтвердить вход", callback_data: "login:confirm:" + nonce },
+                { text: "✖️ Отмена", callback_data: "login:cancel:" + nonce }
+              ]]);
           }
         } else await home(env, msg.chat.id, msg.from?.first_name);
       }
@@ -236,7 +242,24 @@ async function handleUpdate(request, env) {
       await telegram(env, "answerCallbackQuery", { callback_query_id: cb.id });
       const chatId = cb.message?.chat?.id;
       const data = String(cb.data || "");
-      if (data.startsWith("admin:") && isOwner(env, cb.from.id)) {
+      if (data.startsWith("login:confirm:") || data.startsWith("login:cancel:")) {
+        const parts = data.split(":");
+        const action = parts[1];
+        const nonce = parts.slice(2).join(":");
+        if (!/^[a-f0-9]{48}$/.test(nonce)) {
+          await send(env, chatId, "Некорректная ссылка входа. Начни вход заново в приложении.");
+        } else if (action === "confirm") {
+          const changed = await env.DB.prepare("UPDATE premium_login_requests SET status = 'confirmed' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_confirmation' AND expires_at > ?").bind(nonce, String(cb.from.id), now()).run();
+          if (Number(changed.meta?.changes || 0) === 1) {
+            await send(env, chatId, "✅ Вход подтверждён. Вернись в School Widget — подключение завершится автоматически.");
+          } else {
+            await send(env, chatId, "Ссылка входа уже истекла или была использована. Начни вход заново в приложении.");
+          }
+        } else {
+          await env.DB.prepare("UPDATE premium_login_requests SET status = 'cancelled' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_confirmation'").bind(nonce, String(cb.from.id)).run();
+          await send(env, chatId, "Вход отменён. Чтобы подключить аккаунт, начни процесс заново в School Widget.");
+        }
+      } else if (data.startsWith("admin:") && isOwner(env, cb.from.id)) {
         if (data === "admin:home") await adminHome(env, chatId);
         else if (data === "admin:stats") await adminStats(env, chatId);
         else if (data === "admin:orders") await adminOrders(env, chatId);
