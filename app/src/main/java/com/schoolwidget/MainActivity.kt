@@ -2048,31 +2048,24 @@ private fun setButtonLabel(button:android.view.View,value:String) {
    if(hex.hasFocus().not()) hex.setText(String.format("#%06X",0xFFFFFF and selectedColor))
    preview.alpha=1f
   }
-  widgetStyleGroup.setOnCheckedChangeListener { _, checkedId ->
+  fun handleWidgetStyleChange(checkedId:Int) {
    val requested=when(checkedId){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
    if(requested=="focus" && !PremiumManager.isActive(this)) {
     val previousId=when(selectedWidgetStyle){"compact"->8001;"focus"->8002;"winter"->8003;else->8000}
     widgetStyleGroup.setOnCheckedChangeListener(null)
     widgetStyleGroup.check(previousId)
-    widgetStyleGroup.setOnCheckedChangeListener { _, id ->
-     val next=when(id){8001->"compact";8002->"focus";8003->"winter";else->"classic"}
-     selectedWidgetStyle=next
-     if(next=="winter" && widgetMaterialYouSwitch.isChecked) widgetMaterialYouSwitch.isChecked=false
-     widgetMaterialYouSwitch.isEnabled=next!="winter"
-     refreshPreview()
-    }
+    widgetStyleGroup.setOnCheckedChangeListener { _, id -> handleWidgetStyleChange(id) }
     PremiumGate.requirePremium(this,PremiumFeature.PREMIUM_WIDGETS) {
-     selectedWidgetStyle="focus"
      widgetStyleGroup.check(8002)
-     refreshPreview()
     }
-    return@setOnCheckedChangeListener
+    return
    }
    selectedWidgetStyle=requested
    if(selectedWidgetStyle=="winter" && widgetMaterialYouSwitch.isChecked) widgetMaterialYouSwitch.isChecked=false
    widgetMaterialYouSwitch.isEnabled=selectedWidgetStyle!="winter"
    refreshPreview()
   }
+  widgetStyleGroup.setOnCheckedChangeListener { _, checkedId -> handleWidgetStyleChange(checkedId) }
   widgetMaterialYouSwitch.setOnCheckedChangeListener { _, checked ->
    if(checked && !PremiumManager.isActive(this)) {
     widgetMaterialYouSwitch.isChecked=false
