@@ -1212,6 +1212,7 @@ class MainActivity:Activity() {
    card.addView(label("›",27f,0xFFC9BEFF.toInt(),true))
    content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   }
+  setting("School Premium",PremiumManager.cachedSummary(this)){startActivity(Intent(this,PremiumActivity::class.java))}
   setting("School Pets","Выбрать питомца, настроить анимации и звуки"){startActivity(Intent(this,SchoolPetsActivity::class.java))}
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}
   setting("School AI MAX","Умный помощник · 30 бесплатных сообщений в сутки"){startActivity(Intent(this,SchoolAiActivity::class.java))}
