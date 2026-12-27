@@ -130,11 +130,17 @@ async function documents(env,ch,back="premium:home"){
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
-    await send(env, chatId, "У тебя пока нет активной подписки School Premium.", [[{ text: "💎 Посмотреть тарифы", callback_data: "premium:buy" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
+    await send(env, chatId, "У тебя пока нет активной подписки School Premium.", [
+      [await uiButton(env,"status_buy","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],
+      [await uiButton(env,"status_home","⬅️ Главное меню",{callback_data:"premium:home"})]
+    ]);
     return;
   }
   const date = new Date(Number(row.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
-  await send(env, chatId, "💎 School Premium активен!\n\nДата окончания: " + date + " (МСК).", [[{ text: "🔄 Продлить", callback_data: "premium:buy" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
+  await send(env, chatId, "💎 School Premium активен!\n\nДата окончания: " + date + " (МСК).", [
+    [await uiButton(env,"status_extend","🔄 Продлить",{callback_data:"premium:buy"})],
+    [await uiButton(env,"status_home","⬅️ Главное меню",{callback_data:"premium:home"})]
+  ]);
 }
 async function createStarInvoice(env,ch,id,planId){if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.");return;}const p=await getPlan(env,planId);if(!p)return;const payload="sp_"+crypto.randomUUID().replace(/-/g,"");await env.DB.prepare("INSERT INTO premium_star_orders(payload,telegram_id,plan_id,stars,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(payload,String(id),planId,p.stars,p.days,now()).run();await telegram(env,"sendInvoice",{chat_id:ch,title:"School Premium — "+p.title,description:"Подписка School Premium на "+p.title+" для School Widget.",payload,provider_token:"",currency:"XTR",prices:[{label:"School Premium — "+p.title,amount:p.stars}],start_parameter:"school-premium-"+planId});}
 async function handlePreCheckout(env, query) {
@@ -164,7 +170,10 @@ async function handleSuccessfulPayment(env, message) {
   const expiresAt = base + Number(order.days) * 86400;
   await env.DB.prepare("INSERT INTO premium_access (telegram_id, expires_at, updated_at) VALUES (?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = excluded.updated_at")
     .bind(String(message.from.id), expiresAt, now()).run();
-  await send(env, message.chat.id, "✅ Оплата прошла успешно!\n\nSchool Premium активирован на " + order.days + " дней.\nПодписка продлена до: " + new Date(expiresAt * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" }) + " (МСК).", [[{ text: "👤 Моя подписка", callback_data: "premium:status" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
+  await send(env, message.chat.id, "✅ Оплата прошла успешно!\n\nSchool Premium активирован на " + order.days + " дней.\nПодписка продлена до: " + new Date(expiresAt * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" }) + " (МСК).", [
+    [await uiButton(env,"paid_status","👤 Моя подписка",{callback_data:"premium:status"})],
+    [await uiButton(env,"paid_home","⬅️ Главное меню",{callback_data:"premium:home"})]
+  ]);
 }
 async function handleUpdate(request, env) {
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) return json({ ok: false }, 403);
@@ -221,9 +230,21 @@ async function handleUpdate(request, env) {
           [{text:"Моя подписка",callback_data:"admin:button:home_status"}],
           [{text:"Помощь",callback_data:"admin:button:home_help"}],
           [{text:"Документы",callback_data:"admin:button:home_docs"}],
-          [{text:"Тарифы",callback_data:"admin:button:plan_month"}],
-          [{text:"Кнопки перед оплатой",callback_data:"admin:button:pay_checkout"}],
-          [{text:"Кнопки документов",callback_data:"admin:button:docs_terms"}],
+          [{text:"Тариф: 1 месяц",callback_data:"admin:button:plan_month"}],
+          [{text:"Тариф: 3 месяца",callback_data:"admin:button:plan_quarter"}],
+          [{text:"Тариф: 12 месяцев",callback_data:"admin:button:plan_year"}],
+          [{text:"Назад к тарифам",callback_data:"admin:button:plans_back"}],
+          [{text:"Документы перед оплатой",callback_data:"admin:button:pay_docs"}],
+          [{text:"Перейти к оплате",callback_data:"admin:button:pay_checkout"}],
+          [{text:"Назад к тарифам (оплата)",callback_data:"admin:button:pay_back"}],
+          [{text:"Соглашение",callback_data:"admin:button:docs_terms"}],
+          [{text:"Политика",callback_data:"admin:button:docs_privacy"}],
+          [{text:"Назад из документов",callback_data:"admin:button:docs_back"}],
+          [{text:"Открыть тарифы (нет подписки)",callback_data:"admin:button:status_buy"}],
+          [{text:"Продлить подписку",callback_data:"admin:button:status_extend"}],
+          [{text:"Главное меню в статусе",callback_data:"admin:button:status_home"}],
+          [{text:"После оплаты: подписка",callback_data:"admin:button:paid_status"}],
+          [{text:"После оплаты: меню",callback_data:"admin:button:paid_home"}],
           [{text:"⬅️ Назад",callback_data:"admin:home"}]
         ]);
         else if(data.startsWith("admin:button:")){
