@@ -382,6 +382,7 @@ export default {
       if (!/^[a-f0-9]{48}$/.test(nonce)) return json({ok:false,error:"Invalid login request"},400);
       const row=await env.DB.prepare("SELECT telegram_id,status,expires_at FROM premium_login_requests WHERE nonce=?").bind(nonce).first();
       if (!row || Number(row.expires_at)<=now()) return json({ok:false,status:"expired"},410);
+      if (row.status==="cancelled") return json({ok:true,status:"cancelled"});
       if (row.status!=="confirmed" || !row.telegram_id) return json({ok:true,status:"pending"});
       const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,"0")).join("");
