@@ -120,13 +120,13 @@ async function handleUpdate(request, env) {
       const msg = update.message;
       const text = String(msg.text || "").trim();
       if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
-      else if (/^\\/admin(?:@\\w+)?(?:\\s|$)/i.test(text) && isOwner(env,msg.from.id)) await adminPanel(env,msg.chat.id);
-      else if (isOwner(env,msg.from.id) && await adminInput(env,msg)) {}
-      else if (/^\\/start(?:@\\w+)?(?:\\s|$)/i.test(text)) await home(env,msg.chat.id,msg.from?.first_name);
-      else if (/^\\/buy(?:@\\w+)?(?:\\s|$)/i.test(text)) await plans(env,msg.chat.id);
-      else if (/^\\/premium(?:@\\w+)?(?:\\s|$)/i.test(text)) await status(env,msg.chat.id,msg.from.id);
-      else if (/^\\/(?:help|paysupport)(?:@\\w+)?(?:\\s|$)/i.test(text)) await send(env,msg.chat.id,"По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
-      else await home(env,msg.chat.id,msg.from?.first_name);
+      else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
+      else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
+      else if (text === "/start" || text.startsWith("/start@")) await home(env, msg.chat.id, msg.from?.first_name);
+      else if (text === "/buy" || text.startsWith("/buy@")) await plans(env, msg.chat.id);
+      else if (text === "/premium" || text.startsWith("/premium@")) await status(env, msg.chat.id, msg.from.id);
+      else if (text === "/help" || text === "/paysupport" || text.startsWith("/help@") || text.startsWith("/paysupport@")) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else await home(env, msg.chat.id, msg.from?.first_name);
     }
     if (update.callback_query) {
       const cb = update.callback_query;
