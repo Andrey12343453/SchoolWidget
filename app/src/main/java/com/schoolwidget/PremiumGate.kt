@@ -34,9 +34,7 @@ object PremiumGate {
 
                 if (!status.authorized) {
                     builder.setPositiveButton("Войти через Telegram") { _, _ ->
-                        SubscriptionGate.openLogin(activity) {
-                            requirePremium(activity, feature, onUnlocked)
-                        }
+                        activity.startActivity(Intent(activity, PremiumActivity::class.java))
                     }
                 } else {
                     builder.setPositiveButton("Открыть Premium") { _, _ ->
