@@ -18,7 +18,11 @@ data class SchoolPremiumStatus(
 )
 
 object PremiumManager {
-    private const val API = "https://schoolwidget-premium.barysnikov4321.workers.dev/api/premium/status"
+    private const val BASE = "https://schoolwidget-premium.barysnikov4321.workers.dev"
+    private const val API = "$BASE/api/premium/status"
+    private const val AUTH_START = "$BASE/api/auth/start"
+    private const val AUTH_POLL = "$BASE/api/auth/poll"
+    private const val PREMIUM_TOKEN_KEY = "premium_login_token"
     private const val PREFS = "school_widget_subscription"
     private const val TOKEN_KEY = "session_token"
     private const val ACTIVE_KEY = "premium_active"
@@ -32,8 +36,8 @@ object PremiumManager {
     private val main = Handler(Looper.getMainLooper())
 
     fun hasSession(context: Context): Boolean =
-        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(TOKEN_KEY, null).isNullOrBlank()
+        (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREMIUM_TOKEN_KEY, null).isNullOrBlank() ||
+            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null).isNullOrBlank())
 
     private fun tokenFingerprint(token: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -43,7 +47,7 @@ object PremiumManager {
 
     fun isActive(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val token = prefs.getString(TOKEN_KEY, null).orEmpty()
+        val token = prefs.getString(PREMIUM_TOKEN_KEY, null) ?: prefs.getString(TOKEN_KEY, null).orEmpty()
         if (token.isBlank()) return false
         val storedFingerprint = prefs.getString(TOKEN_FINGERPRINT_KEY, null)
         if (storedFingerprint.isNullOrBlank() || storedFingerprint != tokenFingerprint(token)) return false
@@ -75,7 +79,7 @@ object PremiumManager {
     fun refreshIfNeeded(context: Context, callback: ((SchoolPremiumStatus) -> Unit)? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val checkedAt = prefs.getLong(CHECKED_KEY, 0L)
-        val token = prefs.getString(TOKEN_KEY, null).orEmpty()
+        val token = prefs.getString(PREMIUM_TOKEN_KEY, null) ?: prefs.getString(TOKEN_KEY, null).orEmpty()
         val cachedTokenMatches = token.isNotBlank() &&
             prefs.getString(TOKEN_FINGERPRINT_KEY, null) == tokenFingerprint(token)
         val now = System.currentTimeMillis() / 1000L
@@ -94,7 +98,7 @@ object PremiumManager {
     fun refresh(context: Context, callback: (SchoolPremiumStatus) -> Unit) {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val token = prefs.getString(TOKEN_KEY, null)
+        val token = prefs.getString(PREMIUM_TOKEN_KEY, null) ?: prefs.getString(TOKEN_KEY, null)
 
         if (token.isNullOrBlank()) {
             main.post {
@@ -117,7 +121,7 @@ object PremiumManager {
                 }
                 try {
                     connection.outputStream.use {
-                        it.write(JSONObject().put("token", token).toString().toByteArray(StandardCharsets.UTF_8))
+                        it.write(JSONObject().put(if (prefs.getString(PREMIUM_TOKEN_KEY, null) != null) "premium_token" else "token", token).toString().toByteArray(StandardCharsets.UTF_8))
                     }
                     val code = connection.responseCode
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -171,6 +175,59 @@ object PremiumManager {
                 )
             }
             main.post { callback(result) }
+        }
+    }
+
+    fun beginTelegramLogin(callback: (String?, String?, String?) -> Unit) {
+        executor.execute {
+            try {
+                val connection=(URL(AUTH_START).openConnection() as HttpURLConnection).apply {
+                    requestMethod="POST"; connectTimeout=12000; readTimeout=12000
+                    doOutput=true; setRequestProperty("Content-Type","application/json")
+                }
+                val result=try {
+                    connection.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+                    val code=connection.responseCode
+                    val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader(StandardCharsets.UTF_8)?.use{it.readText()} ?: "{}"
+                    val j=JSONObject(raw)
+                    if(code !in 200..299 || !j.optBoolean("ok")) throw IllegalStateException(j.optString("error","Не удалось начать вход"))
+                    Triple(j.getString("nonce"),j.getString("bot_url"),null)
+                } finally { connection.disconnect() }
+                main.post { callback(result.first,result.second,result.third) }
+            } catch(e:Exception) { main.post { callback(null,null,e.message ?: "Ошибка подключения") } }
+        }
+    }
+
+    fun completeTelegramLogin(context: Context, nonce: String, callback: (Boolean,String?) -> Unit) {
+        val app=context.applicationContext
+        executor.execute {
+            try {
+                var token:String?=null
+                val deadline=System.currentTimeMillis()+10*60*1000L
+                while(System.currentTimeMillis()<deadline && token==null) {
+                    val connection=(URL(AUTH_POLL).openConnection() as HttpURLConnection).apply {
+                        requestMethod="POST"; connectTimeout=10000; readTimeout=10000
+                        doOutput=true; setRequestProperty("Content-Type","application/json")
+                    }
+                    val j=try {
+                        connection.outputStream.use { it.write(JSONObject().put("nonce",nonce).toString().toByteArray(StandardCharsets.UTF_8)) }
+                        val code=connection.responseCode
+                        val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader(StandardCharsets.UTF_8)?.use{it.readText()} ?: "{}"
+                        JSONObject(raw)
+                    } finally { connection.disconnect() }
+                    if(j.optString("status")=="authorized") token=j.optString("token").takeIf{it.isNotBlank()}
+                    else if(j.optString("status")=="expired") throw IllegalStateException("Ссылка входа истекла. Начни вход заново.")
+                    if(token==null) Thread.sleep(1800)
+                }
+                if(token==null) throw IllegalStateException("Время входа истекло. Попробуй ещё раз.")
+                app.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+                    .putString(PREMIUM_TOKEN_KEY,token)
+                    .remove(ACTIVE_KEY).remove(EXPIRES_KEY).remove(TOKEN_FINGERPRINT_KEY)
+                    .apply()
+                main.post { callback(true,null) }
+            } catch(e:Exception) { main.post { callback(false,e.message ?: "Не удалось завершить вход") } }
         }
     }
 
