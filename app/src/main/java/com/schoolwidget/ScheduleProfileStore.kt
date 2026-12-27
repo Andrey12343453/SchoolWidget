@@ -49,10 +49,13 @@ object ScheduleProfileStore {
             .put("snapshot", snapshot)
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val array = JSONArray(prefs.getString(KEY, "[]") ?: "[]")
-        array.put(entry)
-        prefs.edit().putString(KEY, array.toString()).apply()
-        return true
+        return try {
+            val array = JSONArray(prefs.getString(KEY, "[]") ?: "[]")
+            array.put(entry)
+            prefs.edit().putString(KEY, array.toString()).commit()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun restore(context: Context, id: String): Boolean {
