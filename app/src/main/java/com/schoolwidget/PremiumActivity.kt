@@ -17,6 +17,7 @@ class PremiumActivity : Activity() {
     private lateinit var expiry: TextView
     private lateinit var details: TextView
     private lateinit var refreshButton: TextView
+    private lateinit var content: LinearLayout
     private var loading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,8 +40,8 @@ class PremiumActivity : Activity() {
         GradientDrawable.Orientation.TL_BR,
         intArrayOf(0x664F62A8, 0x443A7890, 0x333C4A70)
     ).apply {
-        cornerRadius = dp(24).toFloat()
-        setStroke(dp(1), 0x55FFFFFF)
+        cornerRadius = dp(22).toFloat()
+        setStroke(dp(1), 0x44FFFFFF)
     }
 
     private fun buildScreen() {
@@ -49,7 +50,7 @@ class PremiumActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(0xFF101827.toInt(), 0xFF1C2944.toInt(), 0xFF211B3C.toInt())
@@ -60,66 +61,114 @@ class PremiumActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val back = text("‹", 34f, Color.WHITE, true).apply {
+        header.addView(text("‹", 34f, Color.WHITE, true).apply {
             setPadding(dp(8), 0, dp(18), 0)
             setOnClickListener { finish() }
-        }
-        header.addView(back)
+        })
         header.addView(text("School Premium", 23f, Color.WHITE, true))
-        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
+        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { clipToPadding = false }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
 
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = card()
-            setPadding(dp(20), dp(26), dp(20), dp(26))
+            setPadding(dp(18), dp(22), dp(18), dp(20))
         }
         hero.addView(text("✦", 42f, 0xFFFFD978.toInt(), true))
         hero.addView(text("SCHOOL PREMIUM", 12f, 0xFFC9D8FF.toInt(), true).apply {
             letterSpacing = 0.14f
-            setPadding(0, dp(5), 0, dp(14))
+            setPadding(0, dp(5), 0, dp(12))
         })
         status = text("Проверяем подписку…", 20f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
         hero.addView(status)
         expiry = text("", 13f, 0xFFD4DDF0.toInt()).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
+            setPadding(0, dp(8), 0, 0)
         }
         hero.addView(expiry)
-        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         details = text(
-            "Подписка привязана к Telegram-аккаунту, с которым ты вошёл в School Widget. После покупки в @SchoolWidgetPremiumBot нажми «Обновить статус».",
-            14f,
-            0xFFD0D8E8.toInt()
+            "Подписка привязана к Telegram-аккаунту, с которым ты вошёл в School Widget.",
+            13f, 0xFFD0D8E8.toInt()
         ).apply {
-            setPadding(dp(4), dp(8), dp(4), dp(18))
+            setPadding(dp(4), dp(5), dp(4), dp(14))
             gravity = Gravity.CENTER
         }
         content.addView(details)
 
         refreshButton = actionButton("↻  Обновить статус") { refreshStatus() }
-        content.addView(refreshButton, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
+        content.addView(refreshButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
 
         val buy = actionButton("⭐  Открыть School Premium Bot") {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SchoolWidgetPremiumBot")))
-            } catch (_: Exception) {
-                Toast.makeText(this, "Не удалось открыть Telegram", Toast.LENGTH_SHORT).show()
-            }
+            openPremiumBot()
         }
-        content.addView(buy, LinearLayout.LayoutParams(-1, dp(52)))
+        content.addView(buy, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(20) })
+
+        content.addView(sectionTitle("ВОЗМОЖНОСТИ ПОДПИСКИ"))
+        PremiumFeature.values().forEach { feature ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = card()
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    PremiumGate.requirePremium(this@PremiumActivity, feature) {
+                        Toast.makeText(this@PremiumActivity, "Доступ открыт: " + feature.title, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            tile.addView(text("✦  " + feature.title, 15f, Color.WHITE, true))
+            tile.addView(text(feature.description, 11f, 0xFFBBC8DB.toInt()).apply {
+                setPadding(0, dp(5), 0, 0)
+            })
+            content.addView(tile, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+
+        content.addView(sectionTitle("ЭКСКЛЮЗИВНЫЕ ТЕМЫ"))
+        PremiumThemeStore.themes.forEach { theme ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(theme.accent, 0xFF19243A.toInt(), 0xFF17172E.toInt())
+                ).apply {
+                    cornerRadius = dp(20).toFloat()
+                    setStroke(dp(1), 0x55FFFFFF)
+                }
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+            }
+            tile.addView(text("✦  " + theme.name, 16f, Color.WHITE, true))
+            tile.addView(text(theme.description, 11f, 0xFFE0E7F5.toInt()).apply {
+                setPadding(0, dp(4), 0, dp(11))
+            })
+            tile.addView(actionButton("Применить тему") {
+                PremiumGate.requirePremium(this@PremiumActivity, PremiumFeature.PREMIUM_THEMES) {
+                    if (PremiumThemeStore.apply(this@PremiumActivity, theme.id)) {
+                        Toast.makeText(this@PremiumActivity, "Тема " + theme.name + " применена", Toast.LENGTH_SHORT).show()
+                        finish()
+                    } else {
+                        Toast.makeText(this@PremiumActivity, "Не удалось применить тему. Обнови статус Premium.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)))
+            content.addView(tile, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+        }
 
         content.addView(text(
-            "Покупка и продление выполняются в Telegram. Приложение получает статус напрямую с сервера School Premium.",
-            11f,
-            0xFF9EABC2.toInt()
+            "School AI MAX не входит в Premium и продолжает работать по своим отдельным правилам. Основное расписание, звонки и базовые функции остаются бесплатными.",
+            11f, 0xFF9EABC2.toInt()
         ).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(18), dp(8), dp(10))
+            setPadding(dp(8), dp(12), dp(8), dp(10))
         })
 
         scroll.addView(content)
@@ -127,18 +176,30 @@ class PremiumActivity : Activity() {
         setContentView(root)
     }
 
+    private fun sectionTitle(title: String) = text(
+        title, 10f, 0xFFBFD0F3.toInt(), true
+    ).apply { setPadding(dp(4), dp(4), dp(4), dp(9)) }
+
     private fun actionButton(title: String, action: () -> Unit) = text(
-        title, 14f, Color.WHITE, true
+        title, 13f, Color.WHITE, true
     ).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
             setColor(0x554E78B9)
-            cornerRadius = dp(18).toFloat()
+            cornerRadius = dp(16).toFloat()
             setStroke(dp(1), 0x55FFFFFF)
         }
         isClickable = true
         isFocusable = true
         setOnClickListener { action() }
+    }
+
+    private fun openPremiumBot() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SchoolWidgetPremiumBot")))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Не удалось открыть Telegram", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun refreshStatus() {
@@ -151,6 +212,7 @@ class PremiumActivity : Activity() {
             loading = false
             refreshButton.isEnabled = true
             refreshButton.alpha = 1f
+            PremiumThemeStore.clearIfExpired(this)
             when {
                 !result.authorized -> {
                     status.text = "Нужен вход через Telegram"
@@ -160,12 +222,12 @@ class PremiumActivity : Activity() {
                 result.active -> {
                     status.text = "✦ Premium активен"
                     expiry.text = result.expiresAt?.let { "Действует до " + PremiumManager.formatDate(it) } ?: ""
-                    details.text = "Подписка найдена для твоего Telegram-аккаунта. Если срок только что продлился, статус уже обновлён."
+                    details.text = "Подписка найдена для текущего Telegram-аккаунта. Новые покупки и продления синхронизируются автоматически."
                 }
                 else -> {
                     status.text = "Premium не активен"
                     expiry.text = ""
-                    details.text = result.error ?: "Оформи подписку в Telegram-боте. После оплаты вернись сюда и нажми «Обновить статус»."
+                    details.text = result.error ?: "Оформи подписку в Telegram-боте. После оплаты нажми «Обновить статус»."
                 }
             }
         }
