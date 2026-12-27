@@ -214,6 +214,29 @@ async function handleUpdate(request, env) {
       if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
+      else if (text === "/auth" || text.startsWith("/auth@")) {
+        const pending = await env.DB.prepare(
+          "SELECT nonce FROM premium_login_requests WHERE telegram_id = ? AND status = 'awaiting_command' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+        ).bind(String(msg.from.id), now()).first();
+        if (!pending) {
+          await send(env, msg.chat.id,
+            "Сначала открой School Widget → School Premium → «Войти через Telegram».\\n\\nПосле перехода в этот бот нажми Start, затем отправь /auth.");
+        } else {
+          const updated = await env.DB.prepare(
+            "UPDATE premium_login_requests SET status = 'awaiting_confirmation' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_command' AND expires_at > ?"
+          ).bind(pending.nonce, String(msg.from.id), now()).run();
+          if (Number(updated.meta?.changes || 0) === 1) {
+            await send(env, msg.chat.id,
+              "🔐 Подтверждение входа\\n\\nВойти в School Widget под этим Telegram-аккаунтом?\\n\\nЕсли у аккаунта нет School Premium, ты просто войдёшь в профиль без Premium. Если подписка есть, приложение получит Premium до даты её окончания.",
+              [[
+                { text: "✅ Войти", callback_data: "login:confirm:" + pending.nonce },
+                { text: "✖️ Не входить", callback_data: "login:cancel:" + pending.nonce }
+              ]]);
+          } else {
+            await send(env, msg.chat.id, "Запрос входа уже обработан или истёк. Начни вход заново в приложении.");
+          }
+        }
+      }
       else if (text.startsWith("/start")) {
         const payload = text.split(/\\s+/, 2)[1] || "";
         if (payload.startsWith("auth_")) {
@@ -222,13 +245,9 @@ async function handleUpdate(request, env) {
           if (!/^[a-f0-9]{48}$/.test(nonce) || !request) {
             await send(env, msg.chat.id, "Ссылка входа устарела или уже использована. Вернись в приложение и начни вход заново.");
           } else {
-            await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'awaiting_confirmation' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
+            await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'awaiting_command' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
             await send(env, msg.chat.id,
-              "🔐 Подтверждение входа\\n\\nПодключить этот Telegram-аккаунт к School Widget? После подтверждения приложение сможет проверить статус School Premium.",
-              [[
-                { text: "✅ Подтвердить вход", callback_data: "login:confirm:" + nonce },
-                { text: "✖️ Отмена", callback_data: "login:cancel:" + nonce }
-              ]]);
+              "👋 Telegram подключён к запросу входа School Widget.\\n\\nТеперь отправь команду /auth, чтобы подтвердить, что хочешь войти именно этим Telegram-аккаунтом.");
           }
         } else await home(env, msg.chat.id, msg.from?.first_name);
       }
