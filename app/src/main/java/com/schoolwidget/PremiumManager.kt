@@ -1,0 +1,106 @@
+package com.schoolwidget
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
+
+data class SchoolPremiumStatus(
+    val authorized: Boolean,
+    val active: Boolean,
+    val expiresAt: Long?,
+    val error: String? = null
+)
+
+object PremiumManager {
+    private const val API = "https://schoolwidget-premium.barysnikov4321.workers.dev/api/premium/status"
+    private const val PREFS = "school_widget_subscription"
+    private const val TOKEN_KEY = "session_token"
+    private const val ACTIVE_KEY = "premium_active"
+    private const val EXPIRES_KEY = "premium_expires_at"
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun cachedSummary(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val active = prefs.getBoolean(ACTIVE_KEY, false)
+        val expires = prefs.getLong(EXPIRES_KEY, 0L)
+        if (!active || expires <= System.currentTimeMillis() / 1000L) {
+            return "Проверь статус или оформи подписку"
+        }
+        return "Активен · до " + formatDate(expires)
+    }
+
+    fun refresh(context: Context, callback: (SchoolPremiumStatus) -> Unit) {
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString(TOKEN_KEY, null)
+
+        if (token.isNullOrBlank()) {
+            main.post {
+                callback(SchoolPremiumStatus(false, false, null, "Сначала войди через Telegram в School Widget."))
+            }
+            return
+        }
+
+        executor.execute {
+            val result = try {
+                val connection = (URL(API).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 12000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Cache-Control", "no-cache, no-store")
+                }
+                try {
+                    connection.outputStream.use {
+                        it.write(JSONObject().put("token", token).toString().toByteArray(StandardCharsets.UTF_8))
+                    }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: "{}"
+                    val json = JSONObject(raw)
+
+                    if (code == 401 || json.optBoolean("authorized", true).not()) {
+                        prefs.edit().remove(ACTIVE_KEY).remove(EXPIRES_KEY).apply()
+                        SchoolPremiumStatus(false, false, null, "Сессия Telegram истекла. Переподключи аккаунт в приложении.")
+                    } else if (code !in 200..299 || !json.optBoolean("ok", false)) {
+                        SchoolPremiumStatus(true, false, null, json.optString("error", "Не удалось проверить Premium."))
+                    } else {
+                        val active = json.optBoolean("premium", false)
+                        val expires = if (json.isNull("expires_at")) null else json.optLong("expires_at")
+                        prefs.edit()
+                            .putBoolean(ACTIVE_KEY, active)
+                            .putLong(EXPIRES_KEY, expires ?: 0L)
+                            .apply()
+                        SchoolPremiumStatus(true, active, expires)
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                SchoolPremiumStatus(
+                    true,
+                    prefs.getBoolean(ACTIVE_KEY, false) &&
+                        prefs.getLong(EXPIRES_KEY, 0L) > System.currentTimeMillis() / 1000L,
+                    prefs.getLong(EXPIRES_KEY, 0L).takeIf { it > 0L },
+                    "Нет связи с сервером. Проверь интернет и попробуй ещё раз."
+                )
+            }
+            main.post { callback(result) }
+        }
+    }
+
+    fun formatDate(epochSeconds: Long): String {
+        return java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("ru"))
+            .format(java.util.Date(epochSeconds * 1000L))
+    }
+}
