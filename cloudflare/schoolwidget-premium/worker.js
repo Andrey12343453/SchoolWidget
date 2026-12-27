@@ -43,7 +43,7 @@ async function ensureSchema(env) {
   ]);
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
-const DEFAULT_SETTINGS={price_month:"72",price_quarter:"180",price_year:"503",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями."};
+const DEFAULT_SETTINGS={price_month:"72",price_quarter:"180",price_year:"503",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"" + await setting(env, "before_payment_text") + ""};
 async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_value FROM premium_settings WHERE setting_key=?").bind(key).first();return r?String(r.setting_value):DEFAULT_SETTINGS[key];}
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,stars:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
@@ -60,25 +60,12 @@ function homeKeyboard() {
     [{ text: "📚 Документы", callback_data: "premium:documents" }]
   ];
 }
-async function home(env, chatId, firstName) {
-  const greeting = firstName ? ", " + firstName : "";
-  await send(env, chatId, "💎 Добро пожаловать в School Premium" + greeting + "!\n\nЗдесь можно оформить подписку для School Widget и посмотреть её статус.\n\nВыбери действие в меню ниже:", homeKeyboard());
-}
-async function plans(env, chatId) {
-  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽ · 72 ⭐\n3 месяца — 249 ₽ · 180 ⭐\n12 месяцев — 699 ₽ · 503 ⭐\n\nОплата цифровой подписки проходит внутри Telegram в Stars (⭐).", [
-    [{ text: "1 месяц · 72 ⭐", callback_data: "premium:plan:month" }],
-    [{ text: "3 месяца · 180 ⭐", callback_data: "premium:plan:quarter" }],
-    [{ text: "12 месяцев · 503 ⭐", callback_data: "premium:plan:year" }],
-    [{ text: "⬅️ Назад", callback_data: "premium:home" }]
-  ]);
-}
-async function documents(env, chatId, backCallback = "premium:home") {
-  await send(env, chatId, "📚 Документы School Premium\n\nВыбери документ, чтобы ознакомиться с ним:", [
-    [{ text: "📄 Пользовательское соглашение", url: TERMS_URL }],
-    [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
-    [{ text: "⬅️ Назад", callback_data: backCallback }]
-  ]);
-}
+async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await send(env,chatId,(await setting(env,"welcome_text"))+greeting+"\n\nВыбери действие в меню ниже:",homeKeyboard());}
+async function plans(
+async function plans(env,ch){if(await setting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[{text:"⬅️ Назад",callback_data:"premium:home"}]]);return;}const m=await livePlan(env,"month"),q=await livePlan(env,"quarter"),y=await livePlan(env,"year");await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[[{text:"1 месяц · "+m.stars+" ⭐",callback_data:"premium:plan:month"}],[{text:"3 месяца · "+q.stars+" ⭐",callback_data:"premium:plan:quarter"}],[{text:"12 месяцев · "+y.stars+" ⭐",callback_data:"premium:plan:year"}],[{text:"⬅️ Назад",callback_data:"premium:home"}]]);}
+async function documents(
+async function documents(env,ch,back="premium:home"){await send(env,ch,"📚 Документы School Premium:",[[{text:"📄 Пользовательское соглашение",url:await setting(env,"terms_url")}],[{text:"🔒 Политика конфиденциальности",url:await setting(env,"privacy_url")}],[{text:"⬅️ Назад",callback_data:back}]]);}
+async function status(
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
@@ -88,23 +75,8 @@ async function status(env, chatId, telegramId) {
   const date = new Date(Number(row.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
   await send(env, chatId, "💎 School Premium активен!\n\nДата окончания: " + date + " (МСК).", [[{ text: "🔄 Продлить", callback_data: "premium:buy" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
 }
-async function createStarInvoice(env, chatId, telegramId, planId) {
-  const plan = PLANS[planId];
-  if (!plan) return;
-  const payload = "sp_" + crypto.randomUUID().replace(/-/g, "");
-  await env.DB.prepare("INSERT INTO premium_star_orders (payload, telegram_id, plan_id, stars, days, status, created_at) VALUES (?, ?, ?, ?, ?, 'created', ?)")
-    .bind(payload, String(telegramId), planId, plan.stars, plan.days, now()).run();
-  await telegram(env, "sendInvoice", {
-    chat_id: chatId,
-    title: "School Premium — " + plan.title,
-    description: "Подписка School Premium на " + plan.title + " для School Widget.",
-    payload,
-    provider_token: "",
-    currency: "XTR",
-    prices: [{ label: "School Premium — " + plan.title, amount: plan.stars }],
-    start_parameter: "school-premium-" + planId
-  });
-}
+async function createStarInvoice(env,ch,id,planId){if(await setting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.");return;}const p=await livePlan(env,planId);if(!p)return;const payload="sp_"+crypto.randomUUID().replace(/-/g,"");await env.DB.prepare("INSERT INTO premium_star_orders(payload,telegram_id,plan_id,stars,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(payload,String(id),planId,p.stars,p.days,now()).run();await telegram(env,"sendInvoice",{chat_id:ch,title:"School Premium — "+p.title,description:"Подписка School Premium на "+p.title+" для School Widget.",payload,provider_token:"",currency:"XTR",prices:[{label:"School Premium — "+p.title,amount:p.stars}],start_parameter:"school-premium-"+planId});}
+async function handlePreCheckout(
 async function handlePreCheckout(env, query) {
   const order = await env.DB.prepare("SELECT telegram_id, stars, status, created_at FROM premium_star_orders WHERE payload = ?").bind(String(query.invoice_payload || "")).first();
   let ok = Boolean(order && order.status === "created" && String(order.telegram_id) === String(query.from.id) && query.currency === "XTR" && Number(query.total_amount) === Number(order.stars) && now() - Number(order.created_at) <= 86400);
@@ -148,18 +120,29 @@ async function handleUpdate(request, env) {
       const msg = update.message;
       const text = String(msg.text || "").trim();
       if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
-      else if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text)) await home(env, msg.chat.id, msg.from?.first_name);
-      else if (/^\/buy(?:@\w+)?(?:\s|$)/i.test(text)) await plans(env, msg.chat.id);
-      else if (/^\/premium(?:@\w+)?(?:\s|$)/i.test(text)) await status(env, msg.chat.id, msg.from.id);
-      else if (/^\/(?:help|paysupport)(?:@\w+)?(?:\s|$)/i.test(text)) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
-      else await home(env, msg.chat.id, msg.from?.first_name);
+      else if (/^\\/admin(?:@\\w+)?(?:\\s|$)/i.test(text) && isOwner(env,msg.from.id)) await adminPanel(env,msg.chat.id);
+      else if (isOwner(env,msg.from.id) && await takeAdmin(env,msg)) {}
+      else if (/^\\/start(?:@\\w+)?(?:\\s|$)/i.test(text)) await home(env,msg.chat.id,msg.from?.first_name);
+      else if (/^\\/buy(?:@\\w+)?(?:\\s|$)/i.test(text)) await plans(env,msg.chat.id);
+      else if (/^\\/premium(?:@\\w+)?(?:\\s|$)/i.test(text)) await status(env,msg.chat.id,msg.from.id);
+      else if (/^\\/(?:help|paysupport)(?:@\\w+)?(?:\\s|$)/i.test(text)) await send(env,msg.chat.id,"По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else await home(env,msg.chat.id,msg.from?.first_name);
     }
     if (update.callback_query) {
       const cb = update.callback_query;
       await telegram(env, "answerCallbackQuery", { callback_query_id: cb.id });
       const chatId = cb.message?.chat?.id;
       const data = String(cb.data || "");
-      if (data === "premium:home") await home(env, chatId, cb.from?.first_name);
+      if (data.startsWith("adm:") && isOwner(env,cb.from.id)) {
+        if(data==="adm:home") await adminPanel(env,chatId);
+        else if(data==="adm:stats") await adminStats(env,chatId);
+        else if(data==="adm:orders") await adminOrders(env,chatId);
+        else if(data==="adm:sales"){await saveSetting(env,"sales_enabled",(await setting(env,"sales_enabled"))==="1"?"0":"1");await adminPanel(env,chatId);}
+        else if(data==="adm:price"||data==="adm:days"){const pre=data==="adm:price"?"price_":"days_";await send(env,chatId,"Выбери тариф:",[[{text:"1 месяц",callback_data:"adm:edit:"+pre+"month"}],[{text:"3 месяца",callback_data:"adm:edit:"+pre+"quarter"}],[{text:"12 месяцев",callback_data:"adm:edit:"+pre+"year"}],[{text:"⬅️ Назад",callback_data:"adm:home"}]]);}
+        else if(data==="adm:docs")await send(env,chatId,"Выбери ссылку:",[[{text:"Соглашение",callback_data:"adm:edit:terms_url"}],[{text:"Политика",callback_data:"adm:edit:privacy_url"}],[{text:"⬅️ Назад",callback_data:"adm:home"}]]);
+        else if(data==="adm:texts")await send(env,chatId,"Выбери текст:",[[{text:"Приветствие",callback_data:"adm:edit:welcome_text"}],[{text:"Перед оплатой",callback_data:"adm:edit:before_payment_text"}],[{text:"⬅️ Назад",callback_data:"adm:home"}]]);
+        else if(data.startsWith("adm:edit:")){const k=data.slice(9),labels={price_month:"Новая цена на месяц в ⭐:",price_quarter:"Новая цена на 3 месяца в ⭐:",price_year:"Новая цена на год в ⭐:",days_month:"Новый срок на месяц в днях:",days_quarter:"Новый срок на 3 месяца в днях:",days_year:"Новый срок на год в днях:",terms_url:"Новая ссылка соглашения (https://...):",privacy_url:"Новая ссылка политики (https://...):",welcome_text:"Новый текст приветствия:",before_payment_text:"Новый текст перед оплатой:"};if(labels[k])await askAdmin(env,chatId,cb.from.id,k,labels[k]);}
+      } else       if (data === "premium:home") await home(env, chatId, cb.from?.first_name);
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await send(env, chatId, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
@@ -170,7 +153,7 @@ async function handleUpdate(request, env) {
       }
       else if (data.startsWith("premium:plan:")) {
         const planId = data.slice("premium:plan:".length);
-        const plan = PLANS[planId];
+        const plan = await livePlan(env, planId);
         if (plan) {
           await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\nПеред оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
             [{ text: "📚 Документы", callback_data: "premium:documents:" + planId }],
@@ -192,7 +175,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: SERVICE });
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "telegram_stars", livePaymentsEnabled: true });
+      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "telegram_stars", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: true });
     }
     if (request.method === "POST" && url.pathname === "/telegram/webhook") return handleUpdate(request, env);
     if (request.method === "POST" && url.pathname === "/setup/telegram") {
