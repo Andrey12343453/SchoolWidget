@@ -75,8 +75,11 @@ object PremiumManager {
     fun refreshIfNeeded(context: Context, callback: ((SchoolPremiumStatus) -> Unit)? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val checkedAt = prefs.getLong(CHECKED_KEY, 0L)
+        val token = prefs.getString(TOKEN_KEY, null).orEmpty()
+        val cachedTokenMatches = token.isNotBlank() &&
+            prefs.getString(TOKEN_FINGERPRINT_KEY, null) == tokenFingerprint(token)
         val now = System.currentTimeMillis() / 1000L
-        if (checkedAt > 0L && now - checkedAt < CHECK_INTERVAL_SECONDS) {
+        if (cachedTokenMatches && checkedAt > 0L && now - checkedAt < CHECK_INTERVAL_SECONDS) {
             callback?.let { main.post { it(cachedStatus(context)) } }
             return
         }
