@@ -99,7 +99,7 @@ class PremiumActivity : Activity() {
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         details = text(
-            "Подписка привязана к Telegram-аккаунту, с которым ты вошёл в School Widget.",
+            "Войди через Telegram, чтобы подключить профиль. Приложение само проверит, есть ли у этого аккаунта School Premium и до какого числа он действует.",
             13f, 0xFFD0D8E8.toInt()
         ).apply {
             setPadding(dp(4), dp(5), dp(4), dp(14))
@@ -239,7 +239,7 @@ class PremiumActivity : Activity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
                 status.text = "Подтверди вход в боте и вернись в приложение"
-                details.text = "Нажми Start в @SchoolWidgetPremiumBot. После подтверждения вход завершится автоматически."
+                details.text = "Нажми Start в @SchoolWidgetPremiumBot, затем отправь команду /auth и нажми «Войти». После подтверждения вернись сюда — профиль подключится автоматически."
             } catch (_: Exception) {
                 loginNonce = null
                 status.text = "Не удалось открыть Telegram"
@@ -293,12 +293,12 @@ class PremiumActivity : Activity() {
                 result.active -> {
                     status.text = "✦ Premium активен"
                     expiry.text = result.expiresAt?.let { "Действует до " + PremiumManager.formatDate(it) } ?: ""
-                    details.text = "Подписка найдена для текущего Telegram-аккаунта. Новые покупки и продления синхронизируются автоматически."
+                    details.text = "✓ Telegram-профиль подключён. School Premium найден для этого аккаунта и действует до указанной даты. Покупки и продления синхронизируются автоматически."
                 }
                 else -> {
                     status.text = "Premium не активен"
                     expiry.text = ""
-                    details.text = result.error ?: "Оформи подписку в Telegram-боте. После оплаты нажми «Обновить статус»."
+                    details.text = "Telegram-профиль подключён, но активной подписки School Premium у него нет. Можно пользоваться бесплатной версией или оформить Premium в боте. После оплаты нажми «Обновить статус»."
                 }
             }
         }
