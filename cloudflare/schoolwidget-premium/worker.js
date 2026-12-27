@@ -386,7 +386,14 @@ export default {
       if (!env.SETUP_SECRET || request.headers.get("Authorization") !== "Bearer " + env.SETUP_SECRET) return json({ ok: false, error: "Unauthorized" }, 401);
       const hookUrl = new URL("/telegram/webhook", url.origin).toString();
       const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query", "pre_checkout_query"] });
-      return json({ ok: true, webhook: result });
+      const commands = await telegram(env, "setMyCommands", { commands: [
+        { command: "start", description: "Главное меню School Premium" },
+        { command: "auth", description: "Войти в профиль School Widget" },
+        { command: "buy", description: "Купить School Premium" },
+        { command: "premium", description: "Моя подписка" },
+        { command: "help", description: "Помощь и поддержка" }
+      ] });
+      return json({ ok: true, webhook: result, commands });
     }
     if (request.method === "POST" && url.pathname === "/api/auth/start") {
       await ensureSchema(env);
