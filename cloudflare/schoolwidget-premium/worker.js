@@ -86,10 +86,10 @@ async function handleUpdate(request, env) {
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
-      if (/^\\/start(?:@\\w+)?(?:\\s|$)/i.test(text)) await home(env, msg.chat.id, msg.from?.first_name);
-      else if (/^\\/buy(?:@\\w+)?(?:\\s|$)/i.test(text)) await plans(env, msg.chat.id);
-      else if (/^\\/premium(?:@\\w+)?(?:\\s|$)/i.test(text)) await status(env, msg.chat.id, msg.from.id);
-      else if (/^\\/help(?:@\\w+)?(?:\\s|$)/i.test(text)) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text)) await home(env, msg.chat.id, msg.from?.first_name);
+      else if (/^\/buy(?:@\w+)?(?:\s|$)/i.test(text)) await plans(env, msg.chat.id);
+      else if (/^\/premium(?:@\w+)?(?:\s|$)/i.test(text)) await status(env, msg.chat.id, msg.from.id);
+      else if (/^\/help(?:@\w+)?(?:\s|$)/i.test(text)) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
       else await home(env, msg.chat.id, msg.from?.first_name);
     }
     if (update.callback_query) {
