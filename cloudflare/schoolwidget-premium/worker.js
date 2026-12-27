@@ -60,11 +60,11 @@ async function plans(env, chatId) {
     [{ text: "⬅️ Назад", callback_data: "premium:home" }]
   ]);
 }
-async function documents(env, chatId) {
-  await send(env, chatId, "📚 Документы School Premium\n\nЗдесь доступны документы сервиса:", [
+async function documents(env, chatId, backCallback = "premium:home") {
+  await send(env, chatId, "📚 Документы School Premium\\n\\nВыбери документ, чтобы ознакомиться с ним:", [
     [{ text: "📄 Пользовательское соглашение", url: TERMS_URL }],
     [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
-    [{ text: "⬅️ Назад", callback_data: "premium:home" }]
+    [{ text: "⬅️ Назад", callback_data: backCallback }]
   ]);
 }
 async function status(env, chatId, telegramId) {
@@ -152,13 +152,16 @@ async function handleUpdate(request, env) {
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await send(env, chatId, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
       else if (data === "premium:documents") await documents(env, chatId);
+      else if (data.startsWith("premium:documents:")) {
+        const planId = data.slice("premium:documents:".length);
+        if (PLANS[planId]) await documents(env, chatId, "premium:plan:" + planId);
+      }
       else if (data.startsWith("premium:plan:")) {
         const planId = data.slice("premium:plan:".length);
         const plan = PLANS[planId];
         if (plan) {
-          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\nПеред оплатой ознакомься с пользовательским соглашением и политикой конфиденциальности. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
-            [{ text: "📄 Пользовательское соглашение", url: TERMS_URL }],
-            [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
+          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\\n\\nПеред оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
+            [{ text: "📚 Документы", callback_data: "premium:documents:" + planId }],
             [{ text: "⭐ Перейти к оплате", callback_data: "premium:pay:" + planId }],
             [{ text: "⬅️ К тарифам", callback_data: "premium:buy" }]
           ]);
