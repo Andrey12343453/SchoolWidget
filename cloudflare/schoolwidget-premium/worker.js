@@ -67,7 +67,7 @@ async function adminInput(env,msg){
   const k=String(s.setting_key),raw=String(msg.text||""),v=raw.trim();
   if(v==="/cancel"){await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await adminHome(env,msg.chat.id);return true;}
   if(/^(price|days)_/.test(k)&&(!/^\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}
-  if(/_url$/.test(k)&&!/^https:\/\/\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
+  if(/_url$/.test(k)&&!/^https:\/\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
   if(!v||raw.length>1500){await send(env,msg.chat.id,"Пустое или слишком длинное значение.");return true;}
   await setSetting(env,k,/^(price|days)_/.test(k)||/_url$/.test(k)?v:raw);
   if(!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
