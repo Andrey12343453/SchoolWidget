@@ -61,7 +61,7 @@ async function plans(env, chatId) {
   ]);
 }
 async function documents(env, chatId, backCallback = "premium:home") {
-  await send(env, chatId, "📚 Документы School Premium\\n\\nВыбери документ, чтобы ознакомиться с ним:", [
+  await send(env, chatId, "📚 Документы School Premium\n\nВыбери документ, чтобы ознакомиться с ним:", [
     [{ text: "📄 Пользовательское соглашение", url: TERMS_URL }],
     [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
     [{ text: "⬅️ Назад", callback_data: backCallback }]
@@ -160,7 +160,7 @@ async function handleUpdate(request, env) {
         const planId = data.slice("premium:plan:".length);
         const plan = PLANS[planId];
         if (plan) {
-          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\\n\\nПеред оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
+          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\nПеред оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
             [{ text: "📚 Документы", callback_data: "premium:documents:" + planId }],
             [{ text: "⭐ Перейти к оплате", callback_data: "premium:pay:" + planId }],
             [{ text: "⬅️ К тарифам", callback_data: "premium:buy" }]
