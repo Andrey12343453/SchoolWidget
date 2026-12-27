@@ -154,7 +154,9 @@ class MainActivity:Activity() {
  }
  override fun onPause() { morningTimerHandler.removeCallbacks(morningTimerTick); liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
  private fun handlePremiumShortcut() {
-  val target=intent.getStringExtra("premium_open") ?: return
+  val prefs=getSharedPreferences("school_premium_navigation",MODE_PRIVATE)
+  val target=prefs.getString("open",null) ?: intent.getStringExtra("premium_open") ?: return
+  prefs.edit().remove("open").apply()
   intent.removeExtra("premium_open")
   when(target) {
    "widgets" -> showWidgetSettings()
