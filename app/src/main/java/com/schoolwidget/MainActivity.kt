@@ -131,6 +131,7 @@ class MainActivity:Activity() {
    updateSystemBars()
    if(::pageHost.isInitialized) { buildUi(); render() }
   }
+  handlePremiumShortcut()
   PremiumManager.refreshIfNeeded(this) {
    val themeExpired=PremiumThemeStore.clearIfExpired(this)
    if(themeExpired && !isFinishing) {
@@ -152,6 +153,14 @@ class MainActivity:Activity() {
   SubscriptionGate.enforce(this)
  }
  override fun onPause() { morningTimerHandler.removeCallbacks(morningTimerTick); liquidBackdropView?.setActive(false); snowfallView?.setSnowEnabled(false); ambientGlowView?.setActive(false); persist(); super.onPause() }
+ private fun handlePremiumShortcut() {
+  val target=intent.getStringExtra("premium_open") ?: return
+  intent.removeExtra("premium_open")
+  when(target) {
+   "widgets" -> showWidgetSettings()
+   "notifications" -> showLessonReminderDialog()
+  }
+ }
  private fun showFirstLaunchStarDialog() {
   val prefs=getSharedPreferences("school_widget_onboarding",MODE_PRIVATE)
   if(prefs.getBoolean("github_star_prompt_shown",false)) return
