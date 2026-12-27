@@ -17,6 +17,9 @@ class PremiumActivity : Activity() {
     private lateinit var expiry: TextView
     private lateinit var details: TextView
     private lateinit var refreshButton: TextView
+    private lateinit var loginButton: TextView
+    private var loginNonce: String? = null
+    private var loginPolling = false
     private lateinit var content: LinearLayout
     private var loading = false
 
@@ -103,6 +106,9 @@ class PremiumActivity : Activity() {
             gravity = Gravity.CENTER
         }
         content.addView(details)
+
+        loginButton = actionButton("🔐  Войти через Telegram") { startTelegramLogin() }
+        content.addView(loginButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
 
         refreshButton = actionButton("↻  Обновить статус") { refreshStatus() }
         content.addView(refreshButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
@@ -196,6 +202,49 @@ class PremiumActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val nonce = loginNonce
+        if (nonce != null && !loginPolling) {
+            loginPolling = true
+            status.text = "Ожидаем подтверждение в Telegram…"
+            PremiumManager.completeTelegramLogin(this, nonce) { ok, error ->
+                loginPolling = false
+                loginNonce = null
+                if (ok) {
+                    status.text = "Telegram подключён"
+                    refreshStatus()
+                    Toast.makeText(this, "Telegram-аккаунт подключён", Toast.LENGTH_SHORT).show()
+                } else {
+                    status.text = "Не удалось войти"
+                    details.text = error ?: "Попробуй ещё раз."
+                }
+            }
+        }
+    }
+
+    private fun startTelegramLogin() {
+        loginButton.isEnabled = false
+        status.text = "Создаём защищённую ссылку…"
+        PremiumManager.beginTelegramLogin { nonce, botUrl, error ->
+            loginButton.isEnabled = true
+            if (nonce == null || botUrl == null) {
+                status.text = "Не удалось начать вход"
+                details.text = error ?: "Проверь интернет."
+                return@beginTelegramLogin
+            }
+            loginNonce = nonce
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
+                status.text = "Подтверди вход в боте и вернись в приложение"
+                details.text = "Нажми Start в @SchoolWidgetPremiumBot. После подтверждения вход завершится автоматически."
+            } catch (_: Exception) {
+                loginNonce = null
+                status.text = "Не удалось открыть Telegram"
+            }
+        }
     }
 
     private fun sectionTitle(title: String) = text(
