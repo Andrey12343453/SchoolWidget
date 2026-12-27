@@ -51,7 +51,9 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_star_orders (payload TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, plan_id TEXT NOT NULL, stars INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', telegram_charge_id TEXT UNIQUE, provider_charge_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_login_requests (nonce TEXT PRIMARY KEY, telegram_id TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_app_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)")
   ]);
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
@@ -212,7 +214,18 @@ async function handleUpdate(request, env) {
       if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
-      else if (text === "/start" || text.startsWith("/start@")) await home(env, msg.chat.id, msg.from?.first_name);
+      else if (text.startsWith("/start")) {
+        const payload = text.split(/\\s+/, 2)[1] || "";
+        if (payload.startsWith("auth_")) {
+          const nonce = payload.slice(5);
+          const request = await env.DB.prepare("SELECT nonce FROM premium_login_requests WHERE nonce = ? AND status = 'pending' AND expires_at > ?").bind(nonce, now()).first();
+          if (!request) await send(env, msg.chat.id, "Ссылка входа устарела. Вернись в приложение и начни вход заново.");
+          else {
+            await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'confirmed' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
+            await send(env, msg.chat.id, "✅ Telegram-аккаунт подтверждён. Вернись в School Widget — приложение завершит вход автоматически.");
+          }
+        } else await home(env, msg.chat.id, msg.from?.first_name);
+      }
       else if (text === "/buy" || text.startsWith("/buy@")) await plans(env, msg.chat.id);
       else if (text === "/premium" || text.startsWith("/premium@")) await status(env, msg.chat.id, msg.from.id);
       else if (text === "/help" || text === "/paysupport" || text.startsWith("/help@") || text.startsWith("/paysupport@")) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
@@ -333,19 +346,49 @@ export default {
       const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query", "pre_checkout_query"] });
       return json({ ok: true, webhook: result });
     }
+    if (request.method === "POST" && url.pathname === "/api/auth/start") {
+      await ensureSchema(env);
+      const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2,"0")).join("");
+      await env.DB.prepare("INSERT INTO premium_login_requests(nonce,status,created_at,expires_at) VALUES(?,'pending',?,?)").bind(nonce,now(),now()+600).run();
+      return json({ok:true,nonce,bot_url:"https://t.me/SchoolWidgetPremiumBot?start=auth_"+nonce,expires_in:600});
+    }
+    if (request.method === "POST" && url.pathname === "/api/auth/poll") {
+      await ensureSchema(env);
+      let body; try { body = await request.json(); } catch { return json({ok:false,error:"Invalid JSON"},400); }
+      const nonce=String(body.nonce||"");
+      if (!/^[a-f0-9]{48}$/.test(nonce)) return json({ok:false,error:"Invalid login request"},400);
+      const row=await env.DB.prepare("SELECT telegram_id,status,expires_at FROM premium_login_requests WHERE nonce=?").bind(nonce).first();
+      if (!row || Number(row.expires_at)<=now()) return json({ok:false,status:"expired"},410);
+      if (row.status!=="confirmed" || !row.telegram_id) return json({ok:true,status:"pending"});
+      const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,"0")).join("");
+      await env.DB.prepare("INSERT INTO premium_app_sessions(token_hash,telegram_id,expires_at,created_at) VALUES(?,?,?,?)").bind(digest,String(row.telegram_id),now()+90*86400,now()).run();
+      await env.DB.prepare("DELETE FROM premium_login_requests WHERE nonce=?").bind(nonce).run();
+      return json({ok:true,status:"authorized",token:raw,telegram_id:String(row.telegram_id)});
+    }
     if (request.method === "POST" && url.pathname === "/api/premium/status") {
       if (!env.APP_AUTH_URL) return json({ ok: false, error: "APP_AUTH_URL is not configured" }, 503);
       let body;
       try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
+      const premiumToken = String(body.premium_token || "");
       const token = String(body.token || "");
-      if (!token || token.length > 200) return json({ ok: false, error: "Missing session token" }, 400);
-      const authResponse = await fetch(env.APP_AUTH_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-      const auth = await authResponse.json().catch(() => ({}));
-      if (!authResponse.ok || auth.ok !== true || auth.authorized !== true || !auth.user_id) return json({ ok: false, authorized: false }, 401);
+      if ((!premiumToken || premiumToken.length > 128) && (!token || token.length > 200)) return json({ ok: false, error: "Missing session token" }, 400);
       await ensureSchema(env);
-      const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(auth.user_id)).first();
+      let userId = "";
+      if (premiumToken) {
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(premiumToken))),b=>b.toString(16).padStart(2,"0")).join("");
+        const session=await env.DB.prepare("SELECT telegram_id,expires_at FROM premium_app_sessions WHERE token_hash=?").bind(digest).first();
+        if (!session || Number(session.expires_at)<=now()) return json({ok:false,authorized:false},401);
+        userId=String(session.telegram_id);
+      } else {
+        const authResponse = await fetch(env.APP_AUTH_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+        const auth = await authResponse.json().catch(() => ({}));
+        if (!authResponse.ok || auth.ok !== true || auth.authorized !== true || !auth.user_id) return json({ ok: false, authorized: false }, 401);
+        userId=String(auth.user_id);
+      }
+      const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(userId).first();
       const expiry = row ? Number(row.expires_at) : 0;
-      return json({ ok: true, authorized: true, premium: expiry > now(), expires_at: expiry > now() ? expiry : null, user_id: String(auth.user_id) });
+      return json({ ok: true, authorized: true, premium: expiry > now(), expires_at: expiry > now() ? expiry : null, user_id: userId });
     }
     return json({ ok: false, error: "Not found" }, 404);
   }
