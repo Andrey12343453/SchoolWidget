@@ -213,7 +213,6 @@ async function handleUpdate(request, env) {
       const text = String(msg.text || "").trim();
       if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
-      else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
       else if (text === "/auth" || text.startsWith("/auth@")) {
         const pending = await env.DB.prepare(
           "SELECT nonce FROM premium_login_requests WHERE telegram_id = ? AND status = 'awaiting_command' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
@@ -237,6 +236,7 @@ async function handleUpdate(request, env) {
           }
         }
       }
+      else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
       else if (text.startsWith("/start")) {
         const payload = text.split(/\\s+/, 2)[1] || "";
         if (payload.startsWith("auth_")) {
