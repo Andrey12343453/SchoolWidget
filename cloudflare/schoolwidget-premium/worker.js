@@ -46,20 +46,24 @@ function homeKeyboard() {
   return [
     [{ text: "💎 Купить Premium", callback_data: "premium:buy" }],
     [{ text: "👤 Моя подписка", callback_data: "premium:status" }],
-    [{ text: "🆘 Помощь", callback_data: "premium:help" }]
+    [{ text: "🆘 Помощь", callback_data: "premium:help" }],
+    [{ text: "📄 Пользовательское соглашение", url: "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64" }],
+    [{ text: "🔒 Политика конфиденциальности", url: "https://telegra.ph/Politika-konfidencialnosti-12-07-89" }]
   ];
 }
 
 async function home(env, chatId, firstName) {
   const greeting = firstName ? ", " + firstName : "";
-  await send(env, chatId, "💎 Добро пожаловать в School Premium" + greeting + "!\n\nЗдесь можно оформить подписку для School Widget и посмотреть её статус.\n\nВыбери действие:", homeKeyboard());
+  await send(env, chatId, "💎 Добро пожаловать в School Premium" + greeting + "!\n\nЗдесь можно оформить подписку для School Widget и посмотреть её статус.\n\nПеред использованием ознакомься с пользовательским соглашением и политикой конфиденциальности — кнопки с документами ниже.\n\nВыбери действие:", homeKeyboard());
 }
 
 async function plans(env, chatId) {
-  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽\n3 месяца — 249 ₽\n12 месяцев — 699 ₽\n\nВыбери подходящий срок. Оплата пока находится в настройке.", [
+  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽\n3 месяца — 249 ₽\n12 месяцев — 699 ₽\n\nВыбери подходящий срок. Оплата пока находится в настройке.\n\nПродолжая оформление подписки, ознакомься с пользовательским соглашением и политикой конфиденциальности.", [
     [{ text: "1 месяц · 99 ₽", callback_data: "premium:plan:month" }],
     [{ text: "3 месяца · 249 ₽", callback_data: "premium:plan:quarter" }],
     [{ text: "12 месяцев · 699 ₽", callback_data: "premium:plan:year" }],
+    [{ text: "📄 Пользовательское соглашение", url: "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64" }],
+    [{ text: "🔒 Политика конфиденциальности", url: "https://telegra.ph/Politika-konfidencialnosti-12-07-89" }],
     [{ text: "⬅️ Назад", callback_data: "premium:home" }]
   ]);
 }
