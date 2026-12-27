@@ -63,7 +63,6 @@ function homeKeyboard() {
 async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await send(env,chatId,(await getSetting(env,"welcome_text"))+greeting+"\n\nВыбери действие в меню ниже:",homeKeyboard());}
 async function plans(env,ch){if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[{text:"⬅️ Назад",callback_data:"premium:home"}]]);return;}const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[[{text:"1 месяц · "+m.stars+" ⭐",callback_data:"premium:plan:month"}],[{text:"3 месяца · "+q.stars+" ⭐",callback_data:"premium:plan:quarter"}],[{text:"12 месяцев · "+y.stars+" ⭐",callback_data:"premium:plan:year"}],[{text:"⬅️ Назад",callback_data:"premium:home"}]]);}
 async function documents(env,ch,back="premium:home"){await send(env,ch,"📚 Документы School Premium:",[[{text:"📄 Пользовательское соглашение",url:await getSetting(env,"terms_url")}],[{text:"🔒 Политика конфиденциальности",url:await getSetting(env,"privacy_url")}],[{text:"⬅️ Назад",callback_data:back}]]);}
-async function status(
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
