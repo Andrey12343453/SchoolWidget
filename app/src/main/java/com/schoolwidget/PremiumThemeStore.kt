@@ -42,7 +42,7 @@ object PremiumThemeStore {
                 "app_glass_enabled", "animations", "corners", "compact", "material_you"
             ).forEach { key ->
                 val value = appearance.all[key]
-                if (value != null) original.put(key, value)
+                original.put(key, value ?: JSONObject.NULL)
             }
             meta.edit().putString(BACKUP, original.toString()).apply()
         }
