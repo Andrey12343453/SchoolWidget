@@ -15,6 +15,7 @@ object ScheduleProfileStore {
     private const val PREFS = "school_schedule_profiles"
     private const val KEY = "profiles"
     private const val RELOAD_KEY = "reload_main"
+    private const val LAST_ACTIVE = "last_active_snapshot"
 
     fun list(context: Context): List<ScheduleProfile> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
@@ -59,23 +60,47 @@ object ScheduleProfileStore {
         val array = try { JSONArray(prefs.getString(KEY, "[]") ?: "[]") } catch (_: Exception) { return false }
         val entry = (0 until array.length()).mapNotNull { array.optJSONObject(it) }.firstOrNull { it.optString("id") == id } ?: return false
         val snapshot = entry.optJSONObject("snapshot") ?: return false
-
-        try {
-            val app = snapshot.optJSONObject("schoolWidget") ?: JSONObject()
-            if (app.has("schedule_json")) {
-                context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE).edit()
-                    .putString("schedule_json", app.optString("schedule_json", "{}")).apply()
-            }
-            restorePreferences(context, "school_college_weekly_schedules", snapshot.optJSONObject("collegeWeeks"), clearFirst = true)
-            restorePreferences(context, "school_study_mode", snapshot.optJSONObject("studyMode"), clearFirst = true)
-            restorePreferences(context, "school_bell_settings", snapshot.optJSONObject("schoolBells"), clearFirst = true)
-            restorePreferences(context, "school_college_bells", snapshot.optJSONObject("collegeBells"), clearFirst = true)
-            prefs.edit().putBoolean(RELOAD_KEY, true).apply()
-            ScheduleWidget.updateAll(context)
-            return true
+        return try {
+            val currentMode = context.getSharedPreferences("school_study_mode", Context.MODE_PRIVATE)
+                .getBoolean("college_mode", false)
+            val backup = captureSnapshot(context, currentMode)
+            prefs.edit().putString(LAST_ACTIVE, backup.toString()).apply()
+            applySnapshot(context, snapshot)
         } catch (_: Exception) {
-            return false
+            false
         }
+    }
+
+    fun hasPreviousSchedule(context: Context): Boolean =
+        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LAST_ACTIVE, null).isNullOrBlank()
+
+    fun restorePreviousSchedule(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(LAST_ACTIVE, null) ?: return false
+        return try {
+            val previous = JSONObject(raw)
+            val currentMode = context.getSharedPreferences("school_study_mode", Context.MODE_PRIVATE)
+                .getBoolean("college_mode", false)
+            prefs.edit().putString(LAST_ACTIVE, captureSnapshot(context, currentMode).toString()).apply()
+            applySnapshot(context, previous)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun applySnapshot(context: Context, snapshot: JSONObject): Boolean {
+        val app = snapshot.optJSONObject("schoolWidget") ?: JSONObject()
+        if (app.has("schedule_json")) {
+            context.getSharedPreferences("school_widget_prefs", Context.MODE_PRIVATE).edit()
+                .putString("schedule_json", app.optString("schedule_json", "{}")).apply()
+        }
+        restorePreferences(context, "school_college_weekly_schedules", snapshot.optJSONObject("collegeWeeks"), clearFirst = true)
+        restorePreferences(context, "school_study_mode", snapshot.optJSONObject("studyMode"), clearFirst = true)
+        restorePreferences(context, "school_bell_settings", snapshot.optJSONObject("schoolBells"), clearFirst = true)
+        restorePreferences(context, "school_college_bells", snapshot.optJSONObject("collegeBells"), clearFirst = true)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(RELOAD_KEY, true).apply()
+        ScheduleWidget.updateAll(context)
+        return true
     }
 
     fun delete(context: Context, id: String) {
