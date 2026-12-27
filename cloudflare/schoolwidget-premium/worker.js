@@ -1,9 +1,11 @@
 const SERVICE = "School Premium";
 const PLANS = {
-  month: { title: "1 месяц", price: 99, days: 30 },
-  quarter: { title: "3 месяца", price: 249, days: 90 },
-  year: { title: "12 месяцев", price: 699, days: 365 }
+  month: { title: "1 месяц", priceRub: 99, stars: 72, days: 30 },
+  quarter: { title: "3 месяца", priceRub: 249, stars: 180, days: 90 },
+  year: { title: "12 месяцев", priceRub: 699, stars: 503, days: 365 }
 };
+const TERMS_URL = "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64";
+const PRIVACY_URL = "https://telegra.ph/Politika-konfidencialnosti-12-07-89";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -11,9 +13,7 @@ function json(data, status = 200) {
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
   });
 }
-
 function now() { return Math.floor(Date.now() / 1000); }
-
 async function telegram(env, method, body = {}) {
   if (!env.BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
   const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, {
@@ -25,23 +25,21 @@ async function telegram(env, method, body = {}) {
   if (!response.ok || !data.ok) throw new Error(data.description || "Telegram API error");
   return data.result;
 }
-
 async function send(env, chatId, text, keyboard) {
   const body = { chat_id: chatId, text, disable_web_page_preview: true };
   if (keyboard) body.reply_markup = { inline_keyboard: keyboard };
   return telegram(env, "sendMessage", body);
 }
-
 async function ensureSchema(env) {
   if (!env.DB) throw new Error("D1 binding DB is missing");
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_orders (order_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, plan_id TEXT NOT NULL, amount_rub INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', provider_payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_premium_orders_telegram ON premium_orders(telegram_id, created_at DESC)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_access (telegram_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_star_orders (payload TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, plan_id TEXT NOT NULL, stars INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', telegram_charge_id TEXT UNIQUE, provider_charge_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER)")
   ]);
 }
-
 function homeKeyboard() {
   return [
     [{ text: "💎 Купить Premium", callback_data: "premium:buy" }],
@@ -50,29 +48,25 @@ function homeKeyboard() {
     [{ text: "📚 Документы", callback_data: "premium:documents" }]
   ];
 }
-
 async function home(env, chatId, firstName) {
   const greeting = firstName ? ", " + firstName : "";
   await send(env, chatId, "💎 Добро пожаловать в School Premium" + greeting + "!\n\nЗдесь можно оформить подписку для School Widget и посмотреть её статус.\n\nВыбери действие в меню ниже:", homeKeyboard());
 }
-
 async function plans(env, chatId) {
-  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽\n3 месяца — 249 ₽\n12 месяцев — 699 ₽\n\nВыбери подходящий срок. Оплата пока находится в настройке.\n\nПеред оформлением подписки ознакомься с документами в разделе «Документы».", [
-    [{ text: "1 месяц · 99 ₽", callback_data: "premium:plan:month" }],
-    [{ text: "3 месяца · 249 ₽", callback_data: "premium:plan:quarter" }],
-    [{ text: "12 месяцев · 699 ₽", callback_data: "premium:plan:year" }],
+  await send(env, chatId, "💎 Тарифы School Premium:\n\n1 месяц — 99 ₽ · 72 ⭐\n3 месяца — 249 ₽ · 180 ⭐\n12 месяцев — 699 ₽ · 503 ⭐\n\nОплата цифровой подписки проходит внутри Telegram в Stars (⭐).", [
+    [{ text: "1 месяц · 72 ⭐", callback_data: "premium:plan:month" }],
+    [{ text: "3 месяца · 180 ⭐", callback_data: "premium:plan:quarter" }],
+    [{ text: "12 месяцев · 503 ⭐", callback_data: "premium:plan:year" }],
     [{ text: "⬅️ Назад", callback_data: "premium:home" }]
   ]);
 }
-
 async function documents(env, chatId) {
-  await send(env, chatId, "📚 Документы School Premium\n\nЗдесь доступны официальные документы сервиса:", [
-    [{ text: "📄 Пользовательское соглашение", url: "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64" }],
-    [{ text: "🔒 Политика конфиденциальности", url: "https://telegra.ph/Politika-konfidencialnosti-12-07-89" }],
+  await send(env, chatId, "📚 Документы School Premium\n\nЗдесь доступны документы сервиса:", [
+    [{ text: "📄 Пользовательское соглашение", url: TERMS_URL }],
+    [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
     [{ text: "⬅️ Назад", callback_data: "premium:home" }]
   ]);
 }
-
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
@@ -82,7 +76,52 @@ async function status(env, chatId, telegramId) {
   const date = new Date(Number(row.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
   await send(env, chatId, "💎 School Premium активен!\n\nДата окончания: " + date + " (МСК).", [[{ text: "🔄 Продлить", callback_data: "premium:buy" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
 }
-
+async function createStarInvoice(env, chatId, telegramId, planId) {
+  const plan = PLANS[planId];
+  if (!plan) return;
+  const payload = "sp_" + crypto.randomUUID().replace(/-/g, "");
+  await env.DB.prepare("INSERT INTO premium_star_orders (payload, telegram_id, plan_id, stars, days, status, created_at) VALUES (?, ?, ?, ?, ?, 'created', ?)")
+    .bind(payload, String(telegramId), planId, plan.stars, plan.days, now()).run();
+  await telegram(env, "sendInvoice", {
+    chat_id: chatId,
+    title: "School Premium — " + plan.title,
+    description: "Подписка School Premium на " + plan.title + " для School Widget.",
+    payload,
+    provider_token: "",
+    currency: "XTR",
+    prices: [{ label: "School Premium — " + plan.title, amount: plan.stars }],
+    start_parameter: "school-premium-" + planId
+  });
+}
+async function handlePreCheckout(env, query) {
+  const order = await env.DB.prepare("SELECT telegram_id, stars, status, created_at FROM premium_star_orders WHERE payload = ?").bind(String(query.invoice_payload || "")).first();
+  let ok = Boolean(order && order.status === "created" && String(order.telegram_id) === String(query.from.id) && query.currency === "XTR" && Number(query.total_amount) === Number(order.stars) && now() - Number(order.created_at) <= 86400);
+  await telegram(env, "answerPreCheckoutQuery", {
+    pre_checkout_query_id: query.id,
+    ok,
+    ...(ok ? {} : { error_message: "Счёт недействителен или устарел. Открой меню и создай новый." })
+  });
+}
+async function handleSuccessfulPayment(env, message) {
+  const payment = message.successful_payment;
+  const payload = String(payment.invoice_payload || "");
+  const chargeId = String(payment.telegram_payment_charge_id || "");
+  if (!payload || !chargeId || payment.currency !== "XTR") return;
+  const order = await env.DB.prepare("SELECT telegram_id, plan_id, stars, days, status, created_at FROM premium_star_orders WHERE payload = ?").bind(payload).first();
+  if (!order || order.status !== "created" || String(order.telegram_id) !== String(message.from.id) || Number(order.stars) !== Number(payment.total_amount) || now() - Number(order.created_at) > 86400) {
+    console.error("Unmatched Telegram Stars payment", payload);
+    return;
+  }
+  const updated = await env.DB.prepare("UPDATE premium_star_orders SET status = 'paid', telegram_charge_id = ?, provider_charge_id = ?, paid_at = ? WHERE payload = ? AND status = 'created'")
+    .bind(chargeId, String(payment.provider_payment_charge_id || ""), now(), payload).run();
+  if (Number(updated.meta?.changes || 0) !== 1) return;
+  const existing = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(message.from.id)).first();
+  const base = Math.max(now(), Number(existing?.expires_at || 0));
+  const expiresAt = base + Number(order.days) * 86400;
+  await env.DB.prepare("INSERT INTO premium_access (telegram_id, expires_at, updated_at) VALUES (?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = excluded.updated_at")
+    .bind(String(message.from.id), expiresAt, now()).run();
+  await send(env, message.chat.id, "✅ Оплата прошла успешно!\n\nSchool Premium активирован на " + order.days + " дней.\nПодписка продлена до: " + new Date(expiresAt * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" }) + " (МСК).", [[{ text: "👤 Моя подписка", callback_data: "premium:status" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
+}
 async function handleUpdate(request, env) {
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) return json({ ok: false }, 403);
   const update = await request.json();
@@ -92,13 +131,15 @@ async function handleUpdate(request, env) {
     if (Number(claimed.meta?.changes || 0) !== 1) return json({ ok: true, duplicate: true });
   }
   try {
+    if (update.pre_checkout_query) await handlePreCheckout(env, update.pre_checkout_query);
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
-      if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text)) await home(env, msg.chat.id, msg.from?.first_name);
+      if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
+      else if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text)) await home(env, msg.chat.id, msg.from?.first_name);
       else if (/^\/buy(?:@\w+)?(?:\s|$)/i.test(text)) await plans(env, msg.chat.id);
       else if (/^\/premium(?:@\w+)?(?:\s|$)/i.test(text)) await status(env, msg.chat.id, msg.from.id);
-      else if (/^\/help(?:@\w+)?(?:\s|$)/i.test(text)) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else if (/^\/(?:help|paysupport)(?:@\w+)?(?:\s|$)/i.test(text)) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
       else await home(env, msg.chat.id, msg.from?.first_name);
     }
     if (update.callback_query) {
@@ -112,8 +153,18 @@ async function handleUpdate(request, env) {
       else if (data === "premium:help") await send(env, chatId, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
       else if (data === "premium:documents") await documents(env, chatId);
       else if (data.startsWith("premium:plan:")) {
-        const plan = PLANS[data.slice("premium:plan:".length)];
-        if (plan) await send(env, chatId, "Выбран тариф: " + plan.title + " — " + plan.price + " ₽.\n\nСоздание платежей подключим после подтверждения точных API-параметров и webhook-подписи RollyPay. Реальные списания сейчас отключены.");
+        const planId = data.slice("premium:plan:".length);
+        const plan = PLANS[planId];
+        if (plan) {
+          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\nПеред оплатой ознакомься с пользовательским соглашением и политикой конфиденциальности. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
+            [{ text: "📄 Пользовательское соглашение", url: TERMS_URL }],
+            [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
+            [{ text: "⭐ Перейти к оплате", callback_data: "premium:pay:" + planId }],
+            [{ text: "⬅️ К тарифам", callback_data: "premium:buy" }]
+          ]);
+        }
+      } else if (data.startsWith("premium:pay:")) {
+        await createStarInvoice(env, chatId, cb.from.id, data.slice("premium:pay:".length));
       }
     }
   } catch (error) {
@@ -121,19 +172,18 @@ async function handleUpdate(request, env) {
   }
   return json({ ok: true });
 }
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: SERVICE });
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "disabled_pending_provider_documentation", livePaymentsEnabled: false });
+      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "telegram_stars", livePaymentsEnabled: true });
     }
     if (request.method === "POST" && url.pathname === "/telegram/webhook") return handleUpdate(request, env);
     if (request.method === "POST" && url.pathname === "/setup/telegram") {
       if (!env.SETUP_SECRET || request.headers.get("Authorization") !== "Bearer " + env.SETUP_SECRET) return json({ ok: false, error: "Unauthorized" }, 401);
       const hookUrl = new URL("/telegram/webhook", url.origin).toString();
-      const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] });
+      const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query", "pre_checkout_query"] });
       return json({ ok: true, webhook: result });
     }
     if (request.method === "POST" && url.pathname === "/api/premium/status") {
