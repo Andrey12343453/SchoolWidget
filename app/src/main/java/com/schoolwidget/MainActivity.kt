@@ -2063,6 +2063,13 @@ private fun setButtonLabel(button:android.view.View,value:String) {
    refreshPreview()
   }
   widgetMaterialYouSwitch.setOnCheckedChangeListener { _, checked ->
+   if(checked && !PremiumManager.isActive(this)) {
+    widgetMaterialYouSwitch.isChecked=false
+    PremiumGate.requirePremium(this,PremiumFeature.PREMIUM_WIDGETS) {
+     widgetMaterialYouSwitch.isChecked=true
+    }
+    return@setOnCheckedChangeListener
+   }
    widgetMaterialYou=checked
    if(checked) {
     selectedTheme="custom"
@@ -2082,11 +2089,29 @@ private fun setButtonLabel(button:android.view.View,value:String) {
   panel.addView(swatches)
   panel.addView(section("СВОЙ ЦВЕТ · ПОВЕРНИ КРУГ"))
   panel.addView(wheel,LinearLayout.LayoutParams(-1,dp(220)))
-  wheel.onColorChanged={c->widgetMaterialYouSwitch.isChecked=false;selectedColor=c;selectedTheme="custom";customChosen=true;refreshPreview()}
+  wheel.onColorChanged={c->
+   if(!PremiumManager.isActive(this)) {
+    PremiumGate.requirePremium(this,PremiumFeature.PREMIUM_WIDGETS) {
+     widgetMaterialYouSwitch.isChecked=false
+     selectedColor=c;selectedTheme="custom";customChosen=true;refreshPreview()
+    }
+   } else {
+    widgetMaterialYouSwitch.isChecked=false
+    selectedColor=c;selectedTheme="custom";customChosen=true;refreshPreview()
+   }
+  }
   val hexRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val hexApply=Button(this).apply{text="Применить";textSize=12f;setTextColor(Color.WHITE);setBackgroundColor(0xFF41417A.toInt());setOnClickListener{
    val raw=hex.text.toString().trim().removePrefix("#")
-   try { if(!raw.matches(Regex("[0-9A-Fa-f]{6}"))) throw IllegalArgumentException();widgetMaterialYouSwitch.isChecked=false;selectedColor=Color.parseColor("#$raw");selectedTheme="custom";customChosen=true;refreshPreview();wheel.setSelectedColorFromOutside(selectedColor) } catch(_:Exception){Toast.makeText(this@MainActivity,"Введи цвет в формате #RRGGBB",Toast.LENGTH_SHORT).show()}
+   try {
+    if(!raw.matches(Regex("[0-9A-Fa-f]{6}"))) throw IllegalArgumentException()
+    val applyColor={
+     widgetMaterialYouSwitch.isChecked=false
+     selectedColor=Color.parseColor("#$raw");selectedTheme="custom";customChosen=true
+     refreshPreview();wheel.setSelectedColorFromOutside(selectedColor)
+    }
+    PremiumGate.requirePremium(this@MainActivity,PremiumFeature.PREMIUM_WIDGETS,applyColor)
+   } catch(_:Exception){Toast.makeText(this@MainActivity,"Введи цвет в формате #RRGGBB",Toast.LENGTH_SHORT).show()}
   }}
   hexRow.addView(hex,LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(8)});hexRow.addView(hexApply,LinearLayout.LayoutParams(-2,dp(46)))
   panel.addView(hexRow);refreshPreview()
@@ -3046,7 +3071,7 @@ private fun openSourceCode() {
   panel.addView(enabled,LinearLayout.LayoutParams(-1,dp(52)))
   panel.addView(label("ЗА СКОЛЬКО МИНУТ",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   val intervals=listOf(1,2,5,10)
-  val labels=intervals.map{"За $it минуту" + if(it==1) "" else "т"}
+  val labels=listOf("За 1 минуту","За 2 минуты","За 5 минут","За 10 минут")
   val delay=Spinner(this).apply{
    adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
    setSelection(intervals.indexOf(prefs.getInt("minutes",2)).coerceAtLeast(0))
