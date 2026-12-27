@@ -43,7 +43,7 @@ async function ensureSchema(env) {
   ]);
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
-const DEFAULT_SETTINGS={price_month:"72",price_quarter:"180",price_year:"503",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"" + await getSetting(env, "before_payment_text") + ""};
+const DEFAULT_SETTINGS={price_month:"72",price_quarter:"180",price_year:"503",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями."};
 async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_value FROM premium_settings WHERE setting_key=?").bind(key).first();return r?String(r.setting_value):DEFAULT_SETTINGS[key];}
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,stars:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
@@ -61,7 +61,6 @@ function homeKeyboard() {
   ];
 }
 async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await send(env,chatId,(await getSetting(env,"welcome_text"))+greeting+"\n\nВыбери действие в меню ниже:",homeKeyboard());}
-async function plans(
 async function plans(env,ch){if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[{text:"⬅️ Назад",callback_data:"premium:home"}]]);return;}const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[[{text:"1 месяц · "+m.stars+" ⭐",callback_data:"premium:plan:month"}],[{text:"3 месяца · "+q.stars+" ⭐",callback_data:"premium:plan:quarter"}],[{text:"12 месяцев · "+y.stars+" ⭐",callback_data:"premium:plan:year"}],[{text:"⬅️ Назад",callback_data:"premium:home"}]]);}
 async function documents(
 async function documents(env,ch,back="premium:home"){await send(env,ch,"📚 Документы School Premium:",[[{text:"📄 Пользовательское соглашение",url:await getSetting(env,"terms_url")}],[{text:"🔒 Политика конфиденциальности",url:await getSetting(env,"privacy_url")}],[{text:"⬅️ Назад",callback_data:back}]]);}
@@ -76,7 +75,6 @@ async function status(env, chatId, telegramId) {
   await send(env, chatId, "💎 School Premium активен!\n\nДата окончания: " + date + " (МСК).", [[{ text: "🔄 Продлить", callback_data: "premium:buy" }], [{ text: "⬅️ Главное меню", callback_data: "premium:home" }]]);
 }
 async function createStarInvoice(env,ch,id,planId){if(await setting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.");return;}const p=await getPlan(env,planId);if(!p)return;const payload="sp_"+crypto.randomUUID().replace(/-/g,"");await env.DB.prepare("INSERT INTO premium_star_orders(payload,telegram_id,plan_id,stars,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(payload,String(id),planId,p.stars,p.days,now()).run();await telegram(env,"sendInvoice",{chat_id:ch,title:"School Premium — "+p.title,description:"Подписка School Premium на "+p.title+" для School Widget.",payload,provider_token:"",currency:"XTR",prices:[{label:"School Premium — "+p.title,amount:p.stars}],start_parameter:"school-premium-"+planId});}
-async function handlePreCheckout(
 async function handlePreCheckout(env, query) {
   const order = await env.DB.prepare("SELECT telegram_id, stars, status, created_at FROM premium_star_orders WHERE payload = ?").bind(String(query.invoice_payload || "")).first();
   let ok = Boolean(order && order.status === "created" && String(order.telegram_id) === String(query.from.id) && query.currency === "XTR" && Number(query.total_amount) === Number(order.stars) && now() - Number(order.created_at) <= 86400);
@@ -179,7 +177,7 @@ async function handleUpdate(request, env) {
         const planId = data.slice("premium:plan:".length);
         const plan = await getPlan(env, planId);
         if (plan) {
-          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\nПеред оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.", [
+          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\n" + await getSetting(env, "before_payment_text") + "", [
             [{ text: "📚 Документы", callback_data: "premium:documents:" + planId }],
             [{ text: "⭐ Перейти к оплате", callback_data: "premium:pay:" + planId }],
             [{ text: "⬅️ К тарифам", callback_data: "premium:buy" }]
