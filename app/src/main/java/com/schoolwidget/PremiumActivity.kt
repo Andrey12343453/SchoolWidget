@@ -122,7 +122,29 @@ class PremiumActivity : Activity() {
                 isFocusable = true
                 setOnClickListener {
                     PremiumGate.requirePremium(this@PremiumActivity, feature) {
-                        Toast.makeText(this@PremiumActivity, "Доступ открыт: " + feature.title, Toast.LENGTH_SHORT).show()
+                        when (feature) {
+                            PremiumFeature.PREMIUM_PETS -> {
+                                startActivity(Intent(this@PremiumActivity, SchoolPetsActivity::class.java))
+                                finish()
+                            }
+                            PremiumFeature.SCHEDULE_PROFILES -> {
+                                startActivity(Intent(this@PremiumActivity, ScheduleProfilesActivity::class.java))
+                                finish()
+                            }
+                            PremiumFeature.PREMIUM_WIDGETS, PremiumFeature.LIVE_BACKGROUNDS -> {
+                                getSharedPreferences("school_premium_navigation", MODE_PRIVATE)
+                                    .edit().putString("open", "widgets").apply()
+                                finish()
+                            }
+                            PremiumFeature.SMART_NOTIFICATIONS -> {
+                                getSharedPreferences("school_premium_navigation", MODE_PRIVATE)
+                                    .edit().putString("open", "notifications").apply()
+                                finish()
+                            }
+                            PremiumFeature.PREMIUM_THEMES -> {
+                                Toast.makeText(this@PremiumActivity, "Выбери тему в разделе ниже", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 }
             }
