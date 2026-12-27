@@ -79,7 +79,11 @@ object PremiumManager {
         val cachedTokenMatches = token.isNotBlank() &&
             prefs.getString(TOKEN_FINGERPRINT_KEY, null) == tokenFingerprint(token)
         val now = System.currentTimeMillis() / 1000L
-        if (cachedTokenMatches && checkedAt > 0L && now - checkedAt < CHECK_INTERVAL_SECONDS) {
+        val cachedPremiumStillValid = prefs.getBoolean(ACTIVE_KEY, false) &&
+            prefs.getLong(EXPIRES_KEY, 0L) > now
+        if (cachedTokenMatches && cachedPremiumStillValid &&
+            checkedAt > 0L && now - checkedAt < CHECK_INTERVAL_SECONDS
+        ) {
             callback?.let { main.post { it(cachedStatus(context)) } }
             return
         }
