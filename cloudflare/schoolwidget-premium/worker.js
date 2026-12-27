@@ -25,10 +25,22 @@ async function telegram(env, method, body = {}) {
   if (!response.ok || !data.ok) throw new Error(data.description || "Telegram API error");
   return data.result;
 }
-async function send(env, chatId, text, keyboard) {
+async function send(env, chatId, text, keyboard, entities) {
   const body = { chat_id: chatId, text, disable_web_page_preview: true };
   if (keyboard) body.reply_markup = { inline_keyboard: keyboard };
+  if (Array.isArray(entities) && entities.length) body.entities = entities;
   return telegram(env, "sendMessage", body);
+}
+async function sendConfigured(env, chatId, key, prefix = "", suffix = "", keyboard) {
+  const value = await getSetting(env, key);
+  let entities = [];
+  try {
+    const saved = JSON.parse((await getSetting(env, key + "_entities")) || "[]");
+    if (Array.isArray(saved)) entities = saved
+      .filter(x => x && x.type === "custom_emoji" && typeof x.custom_emoji_id === "string" && Number.isInteger(x.offset) && Number.isInteger(x.length) && x.offset >= 0 && x.length > 0 && x.offset + x.length <= value.length)
+      .map(x => ({ type: "custom_emoji", offset: x.offset + prefix.length, length: x.length, custom_emoji_id: x.custom_emoji_id }));
+  } catch {}
+  return send(env, chatId, prefix + value + suffix, keyboard, entities);
 }
 async function ensureSchema(env) {
   if (!env.DB) throw new Error("D1 binding DB is missing");
@@ -49,7 +61,25 @@ async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premi
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,stars:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
 async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"💰 Цены",callback_data:"admin:prices"}],[{text:"📅 Сроки",callback_data:"admin:days"}],[{text:"📚 Документы",callback_data:"admin:docs"}],[{text:"✏️ Тексты",callback_data:"admin:texts"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
 async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\nОтправь новое значение. Отмена: /cancel");}
-async function adminInput(env,msg){const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();if(!s)return false;const k=String(s.setting_key),v=String(msg.text||"").trim();if(v==="/cancel"){await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await adminHome(env,msg.chat.id);return true;}if(/^(price|days)_/.test(k)&&(!/^\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}if(/_url$/.test(k)&&!/^https:\/\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}if(!v||v.length>1500){await send(env,msg.chat.id,"Пустое или слишком длинное значение.");return true;}await setSetting(env,k,v);await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await send(env,msg.chat.id,"✅ Сохранено.",[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);return true;}
+async function adminInput(env,msg){
+  const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();
+  if(!s)return false;
+  const k=String(s.setting_key),raw=String(msg.text||""),v=raw.trim();
+  if(v==="/cancel"){await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await adminHome(env,msg.chat.id);return true;}
+  if(/^(price|days)_/.test(k)&&(!/^\\d+$/.test(v)||Number(v)<1||Number(v)>(k.startsWith("price_")?100000:3650))){await send(env,msg.chat.id,"Введи корректное положительное число или /cancel.");return true;}
+  if(/_url$/.test(k)&&!/^https:\\/\\//i.test(v)){await send(env,msg.chat.id,"Ссылка должна начинаться с https://.");return true;}
+  if(!v||raw.length>1500){await send(env,msg.chat.id,"Пустое или слишком длинное значение.");return true;}
+  await setSetting(env,k,/^(price|days)_/.test(k)||/_url$/.test(k)?v:raw);
+  if(!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
+    const custom=(Array.isArray(msg.entities)?msg.entities:[])
+      .filter(x=>x.type==="custom_emoji"&&typeof x.custom_emoji_id==="string"&&Number.isInteger(x.offset)&&Number.isInteger(x.length)&&x.offset>=0&&x.length>0&&x.offset+x.length<=raw.length)
+      .map(x=>({type:"custom_emoji",offset:x.offset,length:x.length,custom_emoji_id:x.custom_emoji_id}));
+    await setSetting(env,k+"_entities",JSON.stringify(custom));
+  }
+  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+  await send(env,msg.chat.id,"✅ Сохранено. Telegram Premium-эмодзи будут передаваться как специальные сущности.",[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
+  return true;
+}
 async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(stars),0) s FROM premium_star_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ⭐\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 async function adminOrders(env,chat){const q=await env.DB.prepare("SELECT plan_id,stars,telegram_id,paid_at FROM premium_star_orders WHERE status='paid' ORDER BY paid_at DESC LIMIT 10").all();const rows=q.results||[];await send(env,chat,"🧾 Последние оплаты\n\n"+(rows.map((x,i)=>(i+1)+". "+x.plan_id+" — "+x.stars+" ⭐; ID "+x.telegram_id+"; "+new Date(Number(x.paid_at)*1000).toLocaleString("ru-RU")).join("\n")||"Оплат пока нет."),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 function homeKeyboard() {
@@ -60,7 +90,7 @@ function homeKeyboard() {
     [{ text: "📚 Документы", callback_data: "premium:documents" }]
   ];
 }
-async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await send(env,chatId,(await getSetting(env,"welcome_text"))+greeting+"\n\nВыбери действие в меню ниже:",homeKeyboard());}
+async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await sendConfigured(env,chatId,"welcome_text","",greeting+"\n\nВыбери действие в меню ниже:",homeKeyboard());}
 async function plans(env,ch){if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[{text:"⬅️ Назад",callback_data:"premium:home"}]]);return;}const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[[{text:"1 месяц · "+m.stars+" ⭐",callback_data:"premium:plan:month"}],[{text:"3 месяца · "+q.stars+" ⭐",callback_data:"premium:plan:quarter"}],[{text:"12 месяцев · "+y.stars+" ⭐",callback_data:"premium:plan:year"}],[{text:"⬅️ Назад",callback_data:"premium:home"}]]);}
 async function documents(env,ch,back="premium:home"){await send(env,ch,"📚 Документы School Premium:",[[{text:"📄 Пользовательское соглашение",url:await getSetting(env,"terms_url")}],[{text:"🔒 Политика конфиденциальности",url:await getSetting(env,"privacy_url")}],[{text:"⬅️ Назад",callback_data:back}]]);}
 async function status(env, chatId, telegramId) {
@@ -175,7 +205,7 @@ async function handleUpdate(request, env) {
         const planId = data.slice("premium:plan:".length);
         const plan = await getPlan(env, planId);
         if (plan) {
-          await send(env, chatId, "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\n" + await getSetting(env, "before_payment_text") + "", [
+          await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\n", "", [
             [{ text: "📚 Документы", callback_data: "premium:documents:" + planId }],
             [{ text: "⭐ Перейти к оплате", callback_data: "premium:pay:" + planId }],
             [{ text: "⬅️ К тарифам", callback_data: "premium:buy" }]
