@@ -138,15 +138,19 @@ class ScheduleWidget : AppWidgetProvider() {
                 1 // WIDGET_CATEGORY_HOME_SCREEN
             )
             val keyguardStyle = hostCategory == 2 // WIDGET_CATEGORY_KEYGUARD
-            // Some launchers (including compact home-screen grids) report a very
-            // narrow widget area. The two-column classic card cannot fit there:
-            // its lesson time gets ellipsized. Switch to the single-column layout
-            // automatically while preserving the user's selected style on larger sizes.
+            // Respect the style explicitly selected by the user.
+            // Some OEM launchers (notably TECNO/HIO S) report incorrect minimum
+            // widget dimensions for large cards. Auto-switching from classic to
+            // compact based on those values silently hides the classic side panel,
+            // weekday indicators and upcoming-lesson blocks.
             val minWidthDp = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
             val minHeightDp = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-            val autoCompact = !keyguardStyle && (minWidthDp in 1..239 || minHeightDp in 1..99)
-            val compactStyle = widgetStyle == "compact" || autoCompact
+            val compactStyle = widgetStyle == "compact"
             val focusStyle = keyguardStyle || widgetStyle == "focus" || widgetStyle == "winter" || compactStyle
+            WidgetDebugLog.log(
+                context,
+                "Виджет #$id: стиль=$widgetStyle, макет=${if (keyguardStyle) "lock" else if (compactStyle) "compact" else if (focusStyle) "focus" else "classic"}, minSize=${minWidthDp}x${minHeightDp}dp"
+            )
             val winterStyle = widgetStyle == "winter"
             val layout = when {
                 keyguardStyle -> R.layout.widget_schedule_lock
