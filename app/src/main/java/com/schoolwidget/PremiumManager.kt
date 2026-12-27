@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 data class SchoolPremiumStatus(
@@ -23,6 +24,7 @@ object PremiumManager {
     private const val ACTIVE_KEY = "premium_active"
     private const val EXPIRES_KEY = "premium_expires_at"
     private const val CHECKED_KEY = "premium_checked_at"
+    private const val TOKEN_FINGERPRINT_KEY = "premium_token_fingerprint"
     private const val CHECK_INTERVAL_SECONDS = 10L * 60L
     private const val MAX_OFFLINE_SECONDS = 24L * 60L * 60L
 
@@ -33,8 +35,18 @@ object PremiumManager {
         !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(TOKEN_KEY, null).isNullOrBlank()
 
+    private fun tokenFingerprint(token: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(token.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     fun isActive(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString(TOKEN_KEY, null).orEmpty()
+        if (token.isBlank()) return false
+        val storedFingerprint = prefs.getString(TOKEN_FINGERPRINT_KEY, null)
+        if (storedFingerprint.isNullOrBlank() || storedFingerprint != tokenFingerprint(token)) return false
         val now = System.currentTimeMillis() / 1000L
         return prefs.getBoolean(ACTIVE_KEY, false) &&
             prefs.getLong(EXPIRES_KEY, 0L) > now
@@ -109,6 +121,7 @@ object PremiumManager {
                         prefs.edit()
                             .remove(ACTIVE_KEY)
                             .remove(EXPIRES_KEY)
+                            .remove(TOKEN_FINGERPRINT_KEY)
                             .putLong(CHECKED_KEY, System.currentTimeMillis() / 1000L)
                             .apply()
                         SchoolPremiumStatus(false, false, null, "Сессия Telegram истекла. Переподключи аккаунт в приложении.")
@@ -125,6 +138,7 @@ object PremiumManager {
                         prefs.edit()
                             .putBoolean(ACTIVE_KEY, active)
                             .putLong(EXPIRES_KEY, expires ?: 0L)
+                            .putString(TOKEN_FINGERPRINT_KEY, tokenFingerprint(token))
                             .putLong(CHECKED_KEY, System.currentTimeMillis() / 1000L)
                             .apply()
                         SchoolPremiumStatus(true, active, expires)
