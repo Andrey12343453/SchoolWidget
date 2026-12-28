@@ -6,6 +6,9 @@ const PLANS = {
 };
 const TERMS_URL = "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64";
 const PRIVACY_URL = "https://telegra.ph/Politika-konfidencialnosti-12-07-89";
+const EMOJI_PACKS = ["NewsEmoji", "AnimatedIconsEmoji", "PremiumIcons", "Status_by_TimDesign", "NeonEmoji", "LoadingEmojiPack"];
+let emojiPackMapPromise = null;
+
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -25,10 +28,48 @@ async function telegram(env, method, body = {}) {
   if (!response.ok || !data.ok) throw new Error(data.description || "Telegram API error");
   return data.result;
 }
+async function getPackEmojiMap(env) {
+  if (!emojiPackMapPromise) {
+    emojiPackMapPromise = Promise.all(EMOJI_PACKS.map(async name => {
+      try { return await telegram(env, "getStickerSet", { name }); }
+      catch { return null; }
+    })).then(sets => {
+      const map = {};
+      for (const set of sets) {
+        for (const sticker of (set?.stickers || [])) {
+          if (sticker.type !== "custom_emoji" || !sticker.custom_emoji_id || !sticker.emoji || !(sticker.is_animated || sticker.is_video)) continue;
+          if (!map[sticker.emoji]) map[sticker.emoji] = sticker.custom_emoji_id;
+        }
+      }
+      return map;
+    }).catch(() => ({}));
+  }
+  return emojiPackMapPromise;
+}
+async function packEntities(text, existing = []) {
+  const map = await getPackEmojiMap({ BOT_TOKEN: globalThis.__unused_bot_token });
+  return [];
+}
 async function send(env, chatId, text, keyboard, entities) {
   const body = { chat_id: chatId, text, disable_web_page_preview: true };
   if (keyboard) body.reply_markup = { inline_keyboard: keyboard };
-  if (Array.isArray(entities) && entities.length) body.entities = entities;
+  const map = await getPackEmojiMap(env);
+  const generated = [];
+  const occupied = (entities || []).map(e => [e.offset, e.offset + e.length]);
+  const symbols = Object.keys(map).sort((a, b) => b.length - a.length);
+  for (const symbol of symbols) {
+    let at = 0;
+    while ((at = text.indexOf(symbol, at)) !== -1) {
+      const end = at + symbol.length;
+      if (!occupied.some(([start, stop]) => at < stop && end > start)) {
+        generated.push({ type: "custom_emoji", offset: at, length: symbol.length, custom_emoji_id: map[symbol] });
+        occupied.push([at, end]);
+      }
+      at = end;
+    }
+  }
+  const allEntities = [...(entities || []), ...generated];
+  if (allEntities.length) body.entities = allEntities;
   return telegram(env, "sendMessage", body);
 }
 async function sendConfigured(env, chatId, key, prefix = "", suffix = "", keyboard) {
@@ -96,6 +137,11 @@ async function uiButton(env,key,fallback,action={}) {
   const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
   const button={text,...action};
   if(/^\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
+  else {
+    const map = await getPackEmojiMap(env);
+    const match = Object.keys(map).sort((a,b)=>b.length-a.length).find(symbol => fallback.includes(symbol));
+    if (match) button.icon_custom_emoji_id = map[match];
+  }
   return button;
 }
 async function uiKeyboard(env,rows){return Promise.all(rows.map(row=>Promise.all(row.map(([key,label,action])=>uiButton(env,key,label,action)))));}
