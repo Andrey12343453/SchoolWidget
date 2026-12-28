@@ -610,7 +610,7 @@ async function handleUpdate(request, env) {
           await env.DB.prepare("INSERT INTO premium_orders(order_id,telegram_id,plan_id,amount_rub,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(orderId, String(cb.from.id), planId, plan.priceRub, plan.days, now()).run();
           try {
             const payment = await createRollyPayPayment(env, { order_id: orderId, amount_rub: plan.priceRub, plan_id: planId, plan_title: plan.title });
-            await send(env, chatId, "🧪 Тестовый платёж создан.\\n\\nТариф: " + plan.title + "\\nСумма: " + plan.priceRub + " ₽\\n\\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются.",
+            await send(env, chatId, "🧪 Тестовый платёж создан.\n\nТариф: " + plan.title + "\nСумма: " + plan.priceRub + " ₽\n\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются.",
               [[{ text: "🧪 Открыть тестовую оплату", url: payment.pay_url }], [await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
           } catch (error) {
             await env.DB.prepare("UPDATE premium_orders SET status='error' WHERE order_id=? AND status='created'").bind(orderId).run();
