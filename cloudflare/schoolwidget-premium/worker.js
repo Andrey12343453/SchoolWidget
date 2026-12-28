@@ -205,7 +205,7 @@ status_empty_text:"У тебя пока нет активной подписки
 status_active_text:"💎 School Premium активен!",
 documents_text:"📚 Документы School Premium:",
 payment_unavailable_text:"💳 Оплата в рублях пока не подключена. Покупка временно недоступна. Уже активные подписки продолжают работать.",
-auth_start_text:"👋 Telegram подключён к запросу входа School Widget.\n\nТеперь отправь команду /auth.",
+auth_start_text:"📱 Запрос на вход создан. Вернись в приложение и подтверди подключение в Telegram.",
 auth_confirm_text:"🔐 Подтверждение входа\n\nВойти в School Widget под этим Telegram-аккаунтом? Если подписки нет, войдёшь без Premium. Если она есть, приложение получит Premium до даты окончания.",
 auth_success_text:"✅ Вход подтверждён. Вернись в School Widget — подключение завершится автоматически.",
 auth_cancel_text:"Вход отменён. Чтобы подключить аккаунт, начни процесс заново в School Widget."
@@ -439,29 +439,11 @@ async function handleUpdate(request, env) {
       }
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (text === "/auth" || text.startsWith("/auth@")) {
-        const pending = await env.DB.prepare(
-          "SELECT nonce FROM premium_login_requests WHERE telegram_id = ? AND status = 'awaiting_command' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
-        ).bind(String(msg.from.id), now()).first();
-        if (!pending) {
-          await send(env, msg.chat.id,
-            "Сначала открой School Widget → School Premium → «Войти через Telegram».\n\nПосле перехода в этот бот нажми Start, затем отправь /auth.");
-        } else {
-          const updated = await env.DB.prepare(
-            "UPDATE premium_login_requests SET status = 'awaiting_confirmation' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_command' AND expires_at > ?"
-          ).bind(pending.nonce, String(msg.from.id), now()).run();
-          if (Number(updated.meta?.changes || 0) === 1) {
-            await sendConfigured(env,msg.chat.id,"auth_confirm_text","","",[[
-                { text: "✅ Войти", callback_data: "login:confirm:" + pending.nonce },
-                { text: "✖️ Не входить", callback_data: "login:cancel:" + pending.nonce }
-              ]]);
-          } else {
-            await send(env, msg.chat.id, "Запрос входа уже обработан или истёк. Начни вход заново в приложении.");
-          }
-        }
+        await send(env, msg.chat.id, "Команда /auth больше не нужна.\n\nОткрой School Widget → School Premium → «Войти через Telegram». В боте нажми Start, затем подтверди вход кнопкой «Войти». Приложение подключится автоматически.");
       }
       else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
       else if (text.startsWith("/start")) {
-        const payload = text.split(/\\s+/, 2)[1] || "";
+          const payload = text.match(/^\/start(?:@[A-Za-z0-9_]+)?(?:\s+(\S+))?/i)?.[1] || "";
         if (payload.startsWith("auth_")) {
           const nonce = payload.slice(5);
           const request = await env.DB.prepare("SELECT nonce FROM premium_login_requests WHERE nonce = ? AND status = 'pending' AND expires_at > ?").bind(nonce, now()).first();
@@ -621,17 +603,16 @@ async function handleUpdate(request, env) {
             const payment = await createRollyPayPayment(env, { order_id: orderId, amount_rub: plan.priceRub, plan_id: planId, plan_title: plan.title });
             await send(env, chatId, "🧪 Тестовый платёж создан.\n\nТариф: " + plan.title + "\nСумма: " + plan.priceRub + " ₽\n\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются.",
               [[{ text: "🧪 Открыть тестовую оплату", url: payment.pay_url }], [await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
-          } catch (error) {
-            await env.DB.prepare("UPDATE premium_orders SET status='error' WHERE order_id=? AND status='created'").bind(orderId).run();
-            console.error("RollyPay create payment failed:", String(error).slice(0, 250));
-            await send(env, chatId, "Не удалось создать тестовый платёж. Проверь API Key, настройки кассы и журнал Worker.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
-          }
-        }
-      }
-    }
   } catch (error) {
     console.error("Telegram update failed:", String(error).slice(0, 300));
+    const failedChat = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
+    if (failedChat) {
+      try {
+        await send(env, failedChat, "⚠️ Не удалось обработать вход. Вернись в приложение School Widget и нажми «Войти через Telegram» ещё раз.");
+      } catch {}
+    }
   }
+  
   return json({ ok: true });
 }
 export default {
@@ -639,7 +620,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: SERVICE });
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "rollypay_sandbox", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: false });
+      return json({ ok: true, service: SERVICE, telegramLoginFlow: "start-payload-confirm-v2", databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "rollypay_sandbox", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: false });
     }
     if (request.method === "POST" && url.pathname === "/telegram/webhook") return handleUpdate(request, env);
     if (request.method === "POST" && url.pathname === "/rollypay/webhook") return handleRollyPayWebhook(request, env);
@@ -649,7 +630,6 @@ export default {
       const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] });
       const commands = await telegram(env, "setMyCommands", { commands: [
         { command: "start", description: "Главное меню School Premium" },
-        { command: "auth", description: "Войти в профиль School Widget" },
         { command: "buy", description: "Купить School Premium" },
         { command: "premium", description: "Моя подписка" },
         { command: "help", description: "Помощь и поддержка" }
@@ -662,6 +642,7 @@ export default {
       const deviceId = String(body.device_id || "").slice(0, 80);
       if (!/^[a-zA-Z0-9-]{8,80}$/.test(deviceId)) return json({ok:false,error:"Invalid device id"},400);
       const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2,"0")).join("");
+      await env.DB.prepare("UPDATE premium_login_requests SET status='cancelled' WHERE device_id=? AND status IN ('pending','awaiting_confirmation') AND expires_at>?").bind(deviceId,now()).run();
       await env.DB.prepare("INSERT INTO premium_login_requests(nonce,device_id,status,created_at,expires_at) VALUES(?,?,'pending',?,?)").bind(nonce,deviceId,now(),now()+600).run();
       return json({ok:true,nonce,device_id:deviceId,bot_url:"https://t.me/SchoolWidgetPremiumBot?start=auth_"+nonce,expires_in:600});
     }
