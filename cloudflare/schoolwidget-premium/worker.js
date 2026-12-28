@@ -12,7 +12,7 @@ const EMOJI_PACKS = [
   // Additional animated icon and status packs discovered in public Telegram pack listings.
   "ApplicationEmoji", "emojipack_sm", "FinanceEmoji", "MajorEmojis", "RestrictedEmoji",
   "SparklesEmoji", "SignsEmoji", "OutlineEmoji", "FlameEmoji", "HeartsEmoji",
-  "BubbleEmoji", "IconicFlagsEmoji"
+  "BubbleEmoji", "IconicFlagsEmoji", "AdaptivePixelEmoji", "vector_icons_by_fStikBot", "adaptive_reaction_words"
 ];
 let emojiPackMapPromise = null;
 
