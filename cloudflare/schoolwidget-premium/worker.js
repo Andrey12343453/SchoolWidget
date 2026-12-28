@@ -46,10 +46,6 @@ async function getPackEmojiMap(env) {
   }
   return emojiPackMapPromise;
 }
-async function packEntities(text, existing = []) {
-  const map = await getPackEmojiMap({ BOT_TOKEN: globalThis.__unused_bot_token });
-  return [];
-}
 async function send(env, chatId, text, keyboard, entities) {
   const body = { chat_id: chatId, text, disable_web_page_preview: true };
   if (keyboard) body.reply_markup = { inline_keyboard: keyboard };
