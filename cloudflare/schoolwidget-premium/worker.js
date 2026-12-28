@@ -49,7 +49,6 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_premium_orders_telegram ON premium_orders(telegram_id, created_at DESC)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_access (telegram_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_star_orders (payload TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, plan_id TEXT NOT NULL, stars INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', telegram_charge_id TEXT UNIQUE, provider_charge_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_login_requests (nonce TEXT PRIMARY KEY, telegram_id TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
@@ -161,63 +160,9 @@ async function status(env, chatId, telegramId) {
     [await uiButton(env,"status_home","⬅️ Главное меню",{callback_data:"premium:home"})]
   ]);
 }
-async function createStarInvoice(env,ch,id,planId){if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.");return;}const p=await getPlan(env,planId);if(!p)return;const payload="sp_"+crypto.randomUUID().replace(/-/g,"");await env.DB.prepare("INSERT INTO premium_star_orders(payload,telegram_id,plan_id,stars,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(payload,String(id),planId,p.stars,p.days,now()).run();await telegram(env,"sendInvoice",{chat_id:ch,title:"School Premium — "+p.title,description:"Подписка School Premium на "+p.title+" для School Widget.",payload,provider_token:"",currency:"XTR",prices:[{label:"School Premium — "+p.title,amount:p.stars}],start_parameter:"school-premium-"+planId});}
-async function handlePreCheckout(env, query) {
-  const order = await env.DB.prepare("SELECT telegram_id, stars, status, created_at FROM premium_star_orders WHERE payload = ?").bind(String(query.invoice_payload || "")).first();
-  let ok = Boolean(order && order.status === "created" && String(order.telegram_id) === String(query.from.id) && query.currency === "XTR" && Number(query.total_amount) === Number(order.stars) && now() - Number(order.created_at) <= 86400);
-  await telegram(env, "answerPreCheckoutQuery", {
-    pre_checkout_query_id: query.id,
-    ok,
-    ...(ok ? {} : { error_message: "Счёт недействителен или устарел. Открой меню и создай новый." })
-  });
-}
-async function handleSuccessfulPayment(env, message) {
-  const payment = message.successful_payment;
-  const payload = String(payment.invoice_payload || "");
-  const chargeId = String(payment.telegram_payment_charge_id || "");
-  if (!payload || !chargeId || payment.currency !== "XTR") return;
-  const order = await env.DB.prepare("SELECT telegram_id, plan_id, stars, days, status, created_at FROM premium_star_orders WHERE payload = ?").bind(payload).first();
-  if (!order || order.status !== "created" || String(order.telegram_id) !== String(message.from.id) || Number(order.stars) !== Number(payment.total_amount) || now() - Number(order.created_at) > 86400) {
-    console.error("Unmatched Telegram Stars payment", payload);
-    return;
-  }
-  const updated = await env.DB.prepare("UPDATE premium_star_orders SET status = 'paid', telegram_charge_id = ?, provider_charge_id = ?, paid_at = ? WHERE payload = ? AND status = 'created'")
-    .bind(chargeId, String(payment.provider_payment_charge_id || ""), now(), payload).run();
-  if (Number(updated.meta?.changes || 0) !== 1) return;
-  const existing = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(message.from.id)).first();
-  const base = Math.max(now(), Number(existing?.expires_at || 0));
-  const expiresAt = base + Number(order.days) * 86400;
-  await env.DB.prepare("INSERT INTO premium_access (telegram_id, expires_at, updated_at) VALUES (?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = excluded.updated_at")
-    .bind(String(message.from.id), expiresAt, now()).run();
-  await send(env, message.chat.id, "✅ Оплата прошла успешно!\n\nSchool Premium активирован на " + order.days + " дней.\nПодписка продлена до: " + new Date(expiresAt * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" }) + " (МСК).", [
-    [await uiButton(env,"paid_status","👤 Моя подписка",{callback_data:"premium:status"})],
-    [await uiButton(env,"paid_home","⬅️ Главное меню",{callback_data:"premium:home"})]
-  ]);
-}
 async function handleUpdate(request, env) {
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) return json({ ok: false }, 403);
   const update = await request.json();
-
-  // Telegram requires an answer to pre_checkout_query within 10 seconds.
-  // Handle it before schema setup and webhook de-duplication so unrelated
-  // database work cannot leave the checkout spinner running.
-  if (update.pre_checkout_query) {
-    try {
-      await handlePreCheckout(env, update.pre_checkout_query);
-    } catch (error) {
-      console.error("Pre-checkout handling failed:", String(error).slice(0, 500));
-      try {
-        await telegram(env, "answerPreCheckoutQuery", {
-          pre_checkout_query_id: update.pre_checkout_query.id,
-          ok: false,
-          error_message: "Не удалось проверить заказ. Вернись в бот и создай новый счёт."
-        });
-      } catch (answerError) {
-        console.error("Pre-checkout fallback failed:", String(answerError).slice(0, 300));
-      }
-    }
-    return json({ ok: true });
-  }
 
   await ensureSchema(env);
   if (update.update_id !== undefined) {
@@ -367,7 +312,7 @@ async function handleUpdate(request, env) {
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await send(env, chatId,
-        "💎 Что такое School Premium?\n\nЭто дополнительная подписка для School Widget. Она открывает расширенные возможности и оформление, но не обязательна: основные функции приложения остаются бесплатными.\n\nВ Premium входят:\n🐾 3D-питомцы и дополнительные реакции.\n🧊 Дополнительные стили виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенные шаблоны расписания.\n🔔 Дополнительные сценарии умных уведомлений.\n🎨 Эксклюзивные темы.\n\nКак это работает?\n1. Выбери срок подписки и оплати счёт в Telegram Stars.\n2. В приложении войди через тот же Telegram-аккаунт.\n3. School Widget проверит подписку и включит Premium-функции на оплаченный срок.\n4. Когда срок закончится, Premium-функции отключатся, а обычные функции приложения останутся доступны.\n\nПодписка привязана к Telegram-аккаунту. Если возник вопрос по оплате или доступу, напиши в @SchoolWidgetHelpBot.",
+        "💎 Что такое School Premium?\n\nЭто дополнительная подписка для School Widget. Она открывает расширенные возможности и оформление, но не обязательна: основные функции приложения остаются бесплатными.\n\nВ Premium входят:\n🐾 3D-питомцы и дополнительные реакции.\n🧊 Дополнительные стили виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенные шаблоны расписания.\n🔔 Дополнительные сценарии умных уведомлений.\n🎨 Эксклюзивные темы.\n\nКак это работает?\n1. Выбери срок подписки.\n2. Оплата в рублях появится позже — сейчас покупка временно недоступна.\n3. После запуска оплаты подтверждённый платёж активирует Premium на оплаченный срок.\n4. Когда срок закончится, Premium-функции отключатся, а обычные функции приложения останутся доступны.\n\nПодписка привязана к Telegram-аккаунту. Если возник вопрос по оплате или доступу, напиши в @SchoolWidgetHelpBot.",
         [[await uiButton(env,"help_plans","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],[await uiButton(env,"help_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
       else if (data === "premium:documents") await documents(env, chatId);
       else if (data.startsWith("premium:documents:")) {
