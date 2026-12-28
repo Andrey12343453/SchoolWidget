@@ -6,7 +6,14 @@ const PLANS = {
 };
 const TERMS_URL = "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64";
 const PRIVACY_URL = "https://telegra.ph/Politika-konfidencialnosti-12-07-89";
-const EMOJI_PACKS = ["NewsEmoji", "AnimatedIconsEmoji", "PremiumIcons", "Status_by_TimDesign", "NeonEmoji", "LoadingEmojiPack"];
+const EMOJI_PACKS = [
+  // Existing packs retain priority so previously working emoji remain preferred.
+  "NewsEmoji", "AnimatedIconsEmoji", "PremiumIcons", "Status_by_TimDesign", "NeonEmoji", "LoadingEmojiPack",
+  // Additional animated icon and status packs discovered in public Telegram pack listings.
+  "ApplicationEmoji", "emojipack_sm", "FinanceEmoji", "MajorEmojis", "RestrictedEmoji",
+  "SparklesEmoji", "SignsEmoji", "OutlineEmoji", "FlameEmoji", "HeartsEmoji",
+  "BubbleEmoji", "IconicFlagsEmoji"
+];
 let emojiPackMapPromise = null;
 
 
@@ -51,13 +58,13 @@ async function getPackEmojiMap(env) {
   return emojiPackMapPromise;
 }
 async function send(env, chatId, text, keyboard, entities) {
-  const body = { chat_id: chatId, text, disable_web_page_preview: true };
-  if (keyboard) body.reply_markup = { inline_keyboard: keyboard };
   const map = await getPackEmojiMap(env);
   const generated = [];
   const occupied = (entities || []).map(e => [e.offset, e.offset + e.length]);
   const symbols = Object.keys(map).sort((a, b) => b.length - a.length);
-  // Match emoji with or without the optional variation selector (U+FE0F).
+
+  // Telegram entity offsets are UTF-16 code units, matching JavaScript string indexes.
+  // Match each emoji while tolerating an optional variation selector.
   for (let at = 0; at < text.length;) {
     let matched = null;
     for (const symbol of symbols) {
@@ -83,26 +90,41 @@ async function send(env, chatId, text, keyboard, entities) {
       at += String.fromCodePoint(text.codePointAt(at)).length;
     }
   }
+
   const allEntities = [...(entities || []), ...generated];
+  const wireKeyboard = (restoreFallback = false, removeIcons = false) => keyboard
+    ? keyboard.map(row => row.map(button => {
+        const clean = { ...button };
+        const fallbackText = clean.__fallback_text;
+        delete clean.__fallback_text;
+        if (removeIcons) {
+          delete clean.icon_custom_emoji_id;
+          if (restoreFallback && fallbackText) clean.text = fallbackText;
+        }
+        return clean;
+      }))
+    : undefined;
+
+  const body = { chat_id: chatId, text, disable_web_page_preview: true };
+  if (keyboard) body.reply_markup = { inline_keyboard: wireKeyboard(false, false) };
   if (allEntities.length) body.entities = allEntities;
+
   try {
     return await telegram(env, "sendMessage", body);
-  } catch (error) {
-    // Keep the bot usable if Telegram rejects custom emoji for this bot account.
-    const fallback = { ...body };
-    delete fallback.entities;
-    if (fallback.reply_markup?.inline_keyboard) {
-      fallback.reply_markup = {
-        inline_keyboard: fallback.reply_markup.inline_keyboard.map(row =>
-          row.map(button => {
-            const clean = { ...button };
-            delete clean.icon_custom_emoji_id;
-            return clean;
-          })
-        )
-      };
+  } catch (firstError) {
+    // First retry: keep message animations, but remove keyboard icons.
+    // This prevents one unsupported button icon from downgrading the whole message.
+    const fallbackButtons = { ...body };
+    if (keyboard) fallbackButtons.reply_markup = { inline_keyboard: wireKeyboard(true, true) };
+    try {
+      return await telegram(env, "sendMessage", fallbackButtons);
+    } catch (secondError) {
+      // Last resort for bots that are not currently permitted to send custom emoji.
+      // Keep ordinary Unicode emoji as a graceful fallback.
+      const plain = { ...fallbackButtons };
+      delete plain.entities;
+      return telegram(env, "sendMessage", plain);
     }
-    return telegram(env, "sendMessage", fallback);
   }
 }
 async function sendConfigured(env, chatId, key, prefix = "", suffix = "", keyboard) {
@@ -196,12 +218,39 @@ async function uiButton(env,key,fallback,action={}) {
   const text=(await getSetting(env,"ui_"+key+"_text"))||fallback;
   const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
   const button={text,...action};
+  const map = await getPackEmojiMap(env);
   if(/^\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
   else if(icon!=="none") {
-    const map = await getPackEmojiMap(env);
-    const normalizedFallback = normalizeEmoji(fallback);
-    const match = Object.keys(map).sort((a,b)=>b.length-a.length).find(symbol => normalizedFallback.includes(symbol));
+    const normalizedText = normalizeEmoji(text);
+    const match = Object.keys(map).sort((a,b)=>b.length-a.length).find(symbol => normalizedText.startsWith(symbol));
     if (match) button.icon_custom_emoji_id = map[match];
+  }
+
+  // A Telegram button icon is displayed before the label. Remove the same leading
+  // Unicode glyph from the label to avoid showing e.g. two diamonds side by side.
+  // Preserve the original label privately in case Telegram rejects the custom icon.
+  if (button.icon_custom_emoji_id) {
+    const original = String(button.text);
+    const keys = Object.keys(map).sort((a,b)=>b.length-a.length);
+    for (const symbol of keys) {
+      let end = 0;
+      let candidate = "";
+      while (end < original.length && candidate.length <= symbol.length + 2) {
+        const point = String.fromCodePoint(original.codePointAt(end));
+        candidate += point;
+        end += point.length;
+        const normalized = normalizeEmoji(candidate);
+        if (normalized === symbol) {
+          if (original[end] === "\uFE0F" || original[end] === "\uFE0E") end++;
+          while (original[end] === " ") end++;
+          button.__fallback_text = original;
+          button.text = original.slice(end);
+          break;
+        }
+        if (!symbol.startsWith(normalized)) break;
+      }
+      if (button.__fallback_text) break;
+    }
   }
   return button;
 }
