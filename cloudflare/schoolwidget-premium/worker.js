@@ -173,7 +173,7 @@ async function handleUpdate(request, env) {
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
-      else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
+      if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (text === "/auth" || text.startsWith("/auth@")) {
         const pending = await env.DB.prepare(
           "SELECT nonce FROM premium_login_requests WHERE telegram_id = ? AND status = 'awaiting_command' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
