@@ -201,12 +201,49 @@ object PremiumManager {
      * Android exposes manufacturer/model, not a universal retail-name API.
      */
     private fun friendlyDeviceName(): String {
-        val manufacturer = Build.MANUFACTURER.trim()
-        val model = Build.MODEL.trim().ifBlank { Build.DEVICE.trim() }
-        val brand = Build.BRAND.trim().ifBlank { manufacturer }
-        if (manufacturer.equals("samsung", ignoreCase = true) ||
-            brand.equals("samsung", ignoreCase = true)
-        ) {
+        fun clean(value: String): String? {
+            val result = value.trim().replace(Regex("\\s+"), " ")
+            return result.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+        }
+
+        val manufacturer = clean(Build.MANUFACTURER)
+        val rawBrand = clean(Build.BRAND)
+        val model = clean(Build.MODEL) ?: clean(Build.DEVICE) ?: "Android"
+        val brandKey = (rawBrand ?: manufacturer ?: "Android").lowercase(java.util.Locale.ROOT)
+        val brand = when (brandKey) {
+            "google" -> "Google"
+            "xiaomi" -> "Xiaomi"
+            "redmi" -> "Redmi"
+            "poco" -> "POCO"
+            "samsung" -> "Samsung"
+            "oneplus" -> "OnePlus"
+            "oppo" -> "OPPO"
+            "vivo" -> "vivo"
+            "realme" -> "realme"
+            "huawei" -> "HUAWEI"
+            "honor" -> "HONOR"
+            "motorola" -> "Motorola"
+            "sony" -> "Sony"
+            "asus" -> "ASUS"
+            "nothing" -> "Nothing"
+            "tecno" -> "TECNO"
+            "infinix" -> "Infinix"
+            "zte" -> "ZTE"
+            "nubia" -> "nubia"
+            "lenovo" -> "Lenovo"
+            "nokia", "hmd global", "hmd" -> "Nokia"
+            "meizu" -> "MEIZU"
+            "sharp" -> "SHARP"
+            "lg" -> "LG"
+            "alcatel" -> "Alcatel"
+            else -> (rawBrand ?: manufacturer ?: "Android").replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(java.util.Locale.ROOT) else it.toString()
+            }
+        }
+
+        // Samsung publishes model codes (for example SM-S938B) on some devices.
+        // Translate known product families; keep the real model code for unknown ones.
+        if (brand == "Samsung") {
             val code = model.uppercase(java.util.Locale.ROOT).replace(" ", "")
             val samsungModels = listOf(
                 "SM-S938" to "Samsung Galaxy S25 Ultra",
@@ -227,17 +264,16 @@ object PremiumManager {
                 "SM-F731" to "Samsung Galaxy Z Flip5"
             )
             samsungModels.firstOrNull { (prefix, _) -> code.startsWith(prefix) }?.let { return it.second }
-            if (model.contains("Galaxy", ignoreCase = true)) {
-                return if (model.startsWith("Samsung", ignoreCase = true)) model else "Samsung $model"
-            }
-            return "Samsung $model".take(80)
         }
 
-        val displayModel = model.ifBlank { "Android" }
-        return if (displayModel.startsWith(brand, ignoreCase = true)) {
-            displayModel.take(80)
-        } else {
-            "$brand $displayModel".trim().take(80)
+        // Build.MODEL is Android's end-user-visible product name. Prefix it with
+        // the retail brand when the vendor supplies only a short model label.
+        val startsWithBrand = model.startsWith(brand, ignoreCase = true)
+        val startsWithManufacturer = !manufacturer.isNullOrBlank() &&
+            model.startsWith(manufacturer, ignoreCase = true)
+        return when {
+            startsWithBrand || startsWithManufacturer -> model.take(80)
+            else -> "$brand $model".trim().take(80)
         }
     }
 
