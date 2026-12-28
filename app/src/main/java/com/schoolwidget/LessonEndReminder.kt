@@ -37,8 +37,9 @@ object LessonEndReminderScheduler {
   val alarm=context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
   prefs.getStringSet(IDS,emptySet()).orEmpty().forEach{alarm.cancel(pending(context,it))}
   prefs.edit().remove(IDS).apply()
-  if(!prefs.getBoolean("end_enabled",false))return
-  val minutesBefore=prefs.getInt("end_minutes",2).coerceIn(1,2)
+  if(!prefs.getBoolean("end_enabled",false) || !PremiumManager.isActive(context))return
+  val requestedMinutes=prefs.getInt("end_minutes",2)
+  val minutesBefore=requestedMinutes.takeIf{it in setOf(1,2,5,10)} ?: 2
   val college=context.getSharedPreferences("school_study_mode",Context.MODE_PRIVATE).getBoolean("college_mode",false)
   val scheduled=mutableSetOf<String>()
   for(offset in 0..13) {
