@@ -228,7 +228,7 @@ class PremiumActivity : Activity() {
     private fun startTelegramLogin() {
         loginButton.isEnabled = false
         status.text = "Создаём защищённую ссылку…"
-        PremiumManager.beginTelegramLogin { nonce, botUrl, error ->
+        PremiumManager.beginTelegramLogin(this) { nonce, botUrl, error ->
             loginButton.isEnabled = true
             if (nonce == null || botUrl == null) {
                 status.text = "Не удалось начать вход"
@@ -239,7 +239,7 @@ class PremiumActivity : Activity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
                 status.text = "Подтверди вход в боте и вернись в приложение"
-                details.text = "Нажми Start в @SchoolWidgetPremiumBot, затем отправь команду /auth и нажми «Войти». После подтверждения вернись сюда — профиль подключится автоматически."
+                details.text = "Нажми Start в @SchoolWidgetPremiumBot и подтверди вход кнопкой «Войти». Команду /auth вводить не нужно. После подтверждения вернись сюда — профиль подключится автоматически."
             } catch (_: Exception) {
                 loginNonce = null
                 status.text = "Не удалось открыть Telegram"
