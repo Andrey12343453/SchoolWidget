@@ -23,6 +23,7 @@ object PremiumManager {
     private const val AUTH_START = "$BASE/api/auth/start"
     private const val AUTH_POLL = "$BASE/api/auth/poll"
     private const val PREMIUM_TOKEN_KEY = "premium_login_token"
+    private const val DEVICE_ID_KEY = "premium_device_id"
     private const val PREMIUM_TELEGRAM_ID_KEY = "premium_telegram_id"
     private const val PREFS = "school_widget_subscription"
     private const val TOKEN_KEY = "session_token"
@@ -184,7 +185,17 @@ object PremiumManager {
         }
     }
 
-    fun beginTelegramLogin(callback: (String?, String?, String?) -> Unit) {
+    private fun deviceId(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getString(DEVICE_ID_KEY, null)
+        if (!saved.isNullOrBlank()) return saved
+        val created = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString(DEVICE_ID_KEY, created).apply()
+        return created
+    }
+
+    fun beginTelegramLogin(context: Context, callback: (String?, String?, String?) -> Unit) {
+        val installId = deviceId(context)
         executor.execute {
             try {
                 val connection=(URL(AUTH_START).openConnection() as HttpURLConnection).apply {
@@ -192,7 +203,7 @@ object PremiumManager {
                     doOutput=true; setRequestProperty("Content-Type","application/json")
                 }
                 val result=try {
-                    connection.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+                    connection.outputStream.use { it.write(JSONObject().put("device_id", installId).toString().toByteArray(StandardCharsets.UTF_8)) }
                     val code=connection.responseCode
                     val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader(StandardCharsets.UTF_8)?.use{it.readText()} ?: "{}"
@@ -211,6 +222,7 @@ object PremiumManager {
             try {
                 var token:String?=null
                 var telegramId:String?=null
+                val installId = deviceId(app)
                 val deadline=System.currentTimeMillis()+10*60*1000L
                 while(System.currentTimeMillis()<deadline && token==null) {
                     val connection=(URL(AUTH_POLL).openConnection() as HttpURLConnection).apply {
@@ -218,7 +230,7 @@ object PremiumManager {
                         doOutput=true; setRequestProperty("Content-Type","application/json")
                     }
                     val j=try {
-                        connection.outputStream.use { it.write(JSONObject().put("nonce",nonce).toString().toByteArray(StandardCharsets.UTF_8)) }
+                        connection.outputStream.use { it.write(JSONObject().put("nonce",nonce).put("device_id",installId).toString().toByteArray(StandardCharsets.UTF_8)) }
                         val code=connection.responseCode
                         val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)
                             ?.bufferedReader(StandardCharsets.UTF_8)?.use{it.readText()} ?: "{}"
