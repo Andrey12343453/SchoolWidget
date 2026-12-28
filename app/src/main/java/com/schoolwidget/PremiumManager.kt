@@ -109,6 +109,7 @@ object PremiumManager {
             return
         }
 
+        val wasPremiumActive = isActive(appContext)
         executor.execute {
             val result = try {
                 val connection = (URL(API).openConnection() as HttpURLConnection).apply {
@@ -183,7 +184,17 @@ object PremiumManager {
                     }
                 )
             }
-            main.post { callback(result) }
+            main.post {
+                val isPremiumActiveNow = isActive(appContext)
+                if (wasPremiumActive != isPremiumActiveNow) {
+                    // Re-apply entitlement-dependent features immediately after a verified
+                    // purchase, renewal, expiry, or revoked subscription.
+                    LessonStartReminderScheduler.refresh(appContext)
+                    LessonEndReminderScheduler.refresh(appContext)
+                    ScheduleWidget.updateAll(appContext)
+                }
+                callback(result)
+            }
         }
     }
 
