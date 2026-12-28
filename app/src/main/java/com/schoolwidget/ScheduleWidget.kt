@@ -482,8 +482,9 @@ class ScheduleWidget : AppWidgetProvider() {
                     if (videoEnabled) {
                         WidgetDebugLog.log(context, "Виджет #$id: видео не удалось прочитать полностью, используется фото/обычный фон")
                     }
-                    val backgroundBitmap = if (!backgroundUri.isNullOrBlank()) {
-                        WidgetDebugLog.log(context,"Виджет: найден сохранённый фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
+                    val photoBackgroundAllowed = PremiumManager.isActive(context)
+                    val backgroundBitmap = if (photoBackgroundAllowed && !backgroundUri.isNullOrBlank()) {
+                        WidgetDebugLog.log(context,"Виджет: найден Premium-фон, URI scheme=${android.net.Uri.parse(backgroundUri).scheme}")
                         decodeWidgetBackground(context, android.net.Uri.parse(backgroundUri))
                     } else null
                     if (backgroundBitmap != null) {
