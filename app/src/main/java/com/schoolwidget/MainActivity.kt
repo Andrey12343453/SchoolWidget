@@ -3069,41 +3069,42 @@ private fun openSourceCode() {
  }
  private fun showLessonReminderDialog(){
   val prefs=getSharedPreferences("school_lesson_notifications",MODE_PRIVATE)
+  val premiumAvailable=PremiumManager.isActive(this)
+  val intervals=if(premiumAvailable) listOf(1,2,5,10) else listOf(1,2)
+  val labels=if(premiumAvailable) listOf("За 1 минуту","За 2 минуты","За 5 минут","За 10 минут")
+   else listOf("За 1 минуту · бесплатно","За 2 минуты · бесплатно")
   val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
   val enabled=GlassControls.switch(this, uiAccent()).apply{text="Напоминать о начале уроков";isChecked=prefs.getBoolean("enabled",false);setTextColor(Color.WHITE);textSize=14f}
   panel.addView(enabled,LinearLayout.LayoutParams(-1,dp(52)))
   panel.addView(label("ЗА СКОЛЬКО МИНУТ",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
-  val intervals=listOf(1,2,5,10)
-  val labels=listOf("За 1 минуту · бесплатно","За 2 минуты · бесплатно","✦ За 5 минут · Premium","✦ За 10 минут · Premium")
   val delay=Spinner(this).apply{
    adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
-   setSelection(intervals.indexOf(prefs.getInt("minutes",2)).coerceAtLeast(0))
+   setSelection(intervals.indexOf(prefs.getInt("minutes",2)).takeIf{it>=0} ?: 1)
   }
   panel.addView(delay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
-  val premiumAvailable=PremiumManager.isActive(this)
   val endEnabled=GlassControls.switch(this, uiAccent()).apply{
    text=if(premiumAvailable) "Напоминать об окончании уроков" else "✦ Напоминать об окончании уроков · Premium"
-   isChecked=prefs.getBoolean("end_enabled",false)
-   setTextColor(Color.WHITE)
+   isChecked=premiumAvailable && prefs.getBoolean("end_enabled",false)
+   isEnabled=premiumAvailable
+   setTextColor(if(premiumAvailable) Color.WHITE else 0xFF8993AA.toInt())
   }
   panel.addView(endEnabled,LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
-  panel.addView(label("1–2 минуты доступны бесплатно; интервалы 5–10 минут и напоминание об окончании входят в School Premium.",10f,0xFF9FA9BC.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2)})
-  panel.addView(label("ЗА СКОЛЬКО МИНУТ ДО КОНЦА",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
-  val endDelay=Spinner(this).apply{
-   adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
-   setSelection(intervals.indexOf(prefs.getInt("end_minutes",2)).coerceAtLeast(0))
+  panel.addView(label(if(premiumAvailable) "Доступны интервалы 1, 2, 5 и 10 минут. Напоминание об окончании входит в School Premium." else "Бесплатно доступны только 1–2 минуты. Интервалы 5–10 минут и напоминание об окончании урока доступны в School Premium.",10f,0xFF9FA9BC.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2)})
+  if(!premiumAvailable) {
+   val premiumInfo=glassButton("Открыть School Premium",true)
+   premiumInfo.setOnClickListener{startActivity(Intent(this,PremiumActivity::class.java))}
+   panel.addView(premiumInfo,LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(10)})
   }
-  panel.addView(endDelay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
   val dialog=AlertDialog.Builder(this).setTitle("Напоминания об уроках").setView(panel)
    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create()
   dialog.setOnShowListener {
    keepDialogButtonsInline(dialog)
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
     val startMinutes=intervals[delay.selectedItemPosition.coerceIn(intervals.indices)]
-    val finishMinutes=intervals[endDelay.selectedItemPosition.coerceIn(intervals.indices)]
     val save={
      prefs.edit().putBoolean("enabled",enabled.isChecked).putInt("minutes",startMinutes)
-      .putBoolean("end_enabled",endEnabled.isChecked).putInt("end_minutes",finishMinutes).apply()
+      .putBoolean("end_enabled",premiumAvailable && endEnabled.isChecked)
+      .putInt("end_minutes",prefs.getInt("end_minutes",2).takeIf{it in setOf(1,2,5,10)} ?: 2).apply()
      LessonStartReminderScheduler.refresh(this)
      LessonEndReminderScheduler.refresh(this)
      Toast.makeText(this,"Настройки напоминаний сохранены",Toast.LENGTH_SHORT).show()
