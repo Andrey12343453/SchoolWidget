@@ -16,7 +16,6 @@
         android:supportsRtl="true">
         <activity android:name=".PlannerActivity" android:exported="false" />
         <activity android:name=".SchoolPetsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SchoolAiActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PremiumActivity" android:exported="false" />
         <activity android:name=".ScheduleProfilesActivity" android:exported="false" />
         <activity android:name=".LiquidGlassLabActivity" android:exported="false" android:hardwareAccelerated="true" />
