@@ -2,8 +2,6 @@ package com.schoolwidget
 
 import android.app.Activity
 import android.content.Intent
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -20,7 +18,6 @@ class PremiumActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var refreshButton: TextView
     private lateinit var loginButton: TextView
-    private lateinit var commandButton: TextView
     private var loginNonce: String? = null
     private var loginPolling = false
     private lateinit var content: LinearLayout
@@ -29,6 +26,8 @@ class PremiumActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        loginNonce = getSharedPreferences("school_widget_subscription", MODE_PRIVATE)
+            .getString("premium_pending_login_nonce", null)
         refreshStatus()
     }
 
@@ -109,17 +108,6 @@ class PremiumActivity : Activity() {
             gravity = Gravity.CENTER
         }
         content.addView(details)
-
-        commandButton = actionButton("📋  Скопировать команду для бота") {
-            val command = loginNonce?.let { "/start auth_$it" }
-            if (!command.isNullOrBlank()) {
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Команда входа School Widget", command))
-                Toast.makeText(this, "Команда скопирована. Отправь её боту.", Toast.LENGTH_LONG).show()
-            }
-        }
-        commandButton.visibility = TextView.GONE
-        content.addView(commandButton, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
 
         loginButton = actionButton("🔐  Войти через Telegram") { startTelegramLogin() }
         content.addView(loginButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
@@ -220,13 +208,18 @@ class PremiumActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val nonce = loginNonce
-        if (nonce != null && !loginPolling) {
+        val prefs = getSharedPreferences("school_widget_subscription", MODE_PRIVATE)
+        val nonce = loginNonce ?: prefs.getString("premium_pending_login_nonce", null)
+        if (!nonce.isNullOrBlank() && !loginPolling) {
+            loginNonce = nonce
             loginPolling = true
             status.text = "Ожидаем подтверждение в Telegram…"
+            details.text = "Подтверди вход кнопкой «Войти» в чате SchoolWidgetPremiumBot. После подтверждения приложение подключится автоматически."
             PremiumManager.completeTelegramLogin(this, nonce) { ok, error ->
                 loginPolling = false
                 loginNonce = null
+                prefs.edit().remove("premium_pending_login_nonce").apply()
+                loginButton.isEnabled = true
                 if (ok) {
                     status.text = "Telegram подключён"
                     refreshStatus()
@@ -241,23 +234,31 @@ class PremiumActivity : Activity() {
 
     private fun startTelegramLogin() {
         loginButton.isEnabled = false
-        status.text = "Создаём защищённую ссылку…"
+        status.text = "Создаём защищённый запрос…"
+        details.text = "Сейчас откроется Telegram. Нажми Start, затем подтверди вход кнопкой «Войти»."
         PremiumManager.beginTelegramLogin(this) { nonce, botUrl, error ->
-            loginButton.isEnabled = true
             if (nonce == null || botUrl == null) {
+                loginButton.isEnabled = true
                 status.text = "Не удалось начать вход"
                 details.text = error ?: "Проверь интернет."
                 return@beginTelegramLogin
             }
             loginNonce = nonce
-            commandButton.visibility = TextView.VISIBLE
+            getSharedPreferences("school_widget_subscription", MODE_PRIVATE).edit()
+                .putString("premium_pending_login_nonce", nonce)
+                .apply()
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
-                status.text = "Заверши вход в Telegram"
-                details.text = "Если Telegram просто открыл чат без кнопки Start, вернись сюда, нажми «Скопировать команду для бота» и отправь её в @SchoolWidgetPremiumBot. После подтверждения «Войти» приложение подключится автоматически."
+                status.text = "Подтверди вход в Telegram"
+                details.text = "В боте появится запрос School Widget с кнопкой «Войти». Нажми её и вернись в приложение — аккаунт подключится автоматически."
             } catch (_: Exception) {
                 loginNonce = null
+                getSharedPreferences("school_widget_subscription", MODE_PRIVATE).edit()
+                    .remove("premium_pending_login_nonce")
+                    .apply()
+                loginButton.isEnabled = true
                 status.text = "Не удалось открыть Telegram"
+                details.text = "Проверь, установлен ли Telegram, и попробуй ещё раз."
             }
         }
     }
