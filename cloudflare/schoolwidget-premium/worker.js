@@ -603,6 +603,14 @@ async function handleUpdate(request, env) {
             const payment = await createRollyPayPayment(env, { order_id: orderId, amount_rub: plan.priceRub, plan_id: planId, plan_title: plan.title });
             await send(env, chatId, "🧪 Тестовый платёж создан.\n\nТариф: " + plan.title + "\nСумма: " + plan.priceRub + " ₽\n\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются.",
               [[{ text: "🧪 Открыть тестовую оплату", url: payment.pay_url }], [await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+          } catch (error) {
+            await env.DB.prepare("UPDATE premium_orders SET status='error' WHERE order_id=? AND status='created'").bind(orderId).run();
+            console.error("RollyPay create payment failed:", String(error).slice(0, 250));
+            await send(env, chatId, "Не удалось создать тестовый платёж. Проверь API Key, настройки кассы и журнал Worker.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+          }
+        }
+      }
+    }
   } catch (error) {
     console.error("Telegram update failed:", String(error).slice(0, 300));
     const failedChat = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
@@ -612,9 +620,9 @@ async function handleUpdate(request, env) {
       } catch {}
     }
   }
-  
   return json({ ok: true });
 }
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
