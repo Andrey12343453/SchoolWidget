@@ -111,17 +111,37 @@ async function ensureSchema(env) {
   ]);
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
-const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями."};
+const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
+welcome_text:"💎 Добро пожаловать в School Premium!",
+before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.",
+plans_text:"School Premium — подписка для расширенных возможностей School Widget.\\n\\n🐾 Premium Pets — 3D-питомцы и реакции.\\n🧊 Premium Widgets — дополнительные оформления виджетов.\\n🎞 Живые оформления и видеообои.\\n📅 Расширенное расписание.\\n🔔 Умные уведомления.\\n🎨 Эксклюзивные темы.\\n\\nОсновные функции приложения остаются бесплатными.",
+help_text:"💎 School Premium открывает дополнительные возможности и оформление School Widget.\\n\\nВ Premium входят: 3D-питомцы, дополнительные виджеты, живые оформления, расширенное расписание, умные уведомления и эксклюзивные темы.\\n\\nПодписка привязана к Telegram-аккаунту. По вопросам доступа напиши в @SchoolWidgetHelpBot.",
+status_empty_text:"У тебя пока нет активной подписки School Premium.",
+status_active_text:"💎 School Premium активен!",
+documents_text:"📚 Документы School Premium:",
+payment_unavailable_text:"💳 Оплата в рублях пока не подключена. Покупка временно недоступна. Уже активные подписки продолжают работать.",
+auth_start_text:"👋 Telegram подключён к запросу входа School Widget.\\n\\nТеперь отправь команду /auth.",
+auth_confirm_text:"🔐 Подтверждение входа\\n\\nВойти в School Widget под этим Telegram-аккаунтом? Если подписки нет, войдёшь без Premium. Если она есть, приложение получит Premium до даты окончания.",
+auth_success_text:"✅ Вход подтверждён. Вернись в School Widget — подключение завершится автоматически.",
+auth_cancel_text:"Вход отменён. Чтобы подключить аккаунт, начни процесс заново в School Widget."
+};
+const MESSAGE_FIELDS=[["welcome_text","Приветствие"],["plans_text","Описание тарифов"],["help_text","Что входит в Premium"],["before_payment_text","Текст перед оплатой"],["status_empty_text","Нет подписки"],["status_active_text","Активная подписка"],["documents_text","Документы"],["payment_unavailable_text","Оплата пока недоступна"],["auth_start_text","Подключение Telegram"],["auth_confirm_text","Подтверждение входа"],["auth_success_text","Успешный вход"],["auth_cancel_text","Отмена входа"]];
 async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_value FROM premium_settings WHERE setting_key=?").bind(key).first();return r?String(r.setting_value):DEFAULT_SETTINGS[key];}
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,priceRub:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
-async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"💰 Цены",callback_data:"admin:prices"}],[{text:"📅 Сроки",callback_data:"admin:days"}],[{text:"📚 Документы",callback_data:"admin:docs"}],[{text:"✏️ Тексты",callback_data:"admin:texts"}],[{text:"🔘 Кнопки и Premium-иконки",callback_data:"admin:buttons"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
-async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\nОтправь новое значение. Отмена: /cancel");}
+async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"📝 Изменить сообщения",callback_data:"admin:texts"}],[{text:"🔘 Изменить кнопки",callback_data:"admin:buttons"}],[{text:"💰 Цены и сроки",callback_data:"admin:prices"}],[{text:"📚 Ссылки на документы",callback_data:"admin:docs"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
+async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\\n\\nОтправь новое значение одним сообщением. Можно использовать переносы строк и Premium Emoji.\\n/reset — вернуть исходное значение; /cancel — отмена.");}
 async function adminInput(env,msg){
  const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();
  if(!s)return false;
  const k=String(s.setting_key),raw=String(msg.text||""),v=raw.trim();
  if(v==="/cancel"){await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();await adminHome(env,msg.chat.id);return true;}
+ if(v==="/reset"){
+  await env.DB.prepare("DELETE FROM premium_settings WHERE setting_key IN (?,?)").bind(k,k+"_entities").run();
+  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+  await send(env,msg.chat.id,"↩️ Возвращено исходное значение.",[[{text:"📝 Сообщения",callback_data:"admin:texts"}],[{text:"🔘 Кнопки",callback_data:"admin:buttons"}],[{text:"⚙️ Панель",callback_data:"admin:home"}]]);
+  return true;
+ }
  if(k.startsWith("ui_")&&k.endsWith("_icon")){
   if(v==="/clear")await setSetting(env,k,"");
   else{
@@ -198,7 +218,7 @@ async function plans(env,ch){
 }
 
 async function documents(env,ch,back="premium:home"){
- await send(env,ch,"📚 Документы School Premium:",[
+ await sendConfigured(env,ch,"documents_text","","",[
   [await uiButton(env,"docs_terms","📄 Пользовательское соглашение",{url:await getSetting(env,"terms_url")})],
   [await uiButton(env,"docs_privacy","🔒 Политика конфиденциальности",{url:await getSetting(env,"privacy_url")})],
   [await uiButton(env,"docs_back","⬅️ Назад",{callback_data:back})]
@@ -208,14 +228,14 @@ async function documents(env,ch,back="premium:home"){
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
-    await send(env, chatId, "У тебя пока нет активной подписки School Premium.", [
+    await sendConfigured(env,chatId,"status_empty_text","","",[
       [await uiButton(env,"status_buy","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],
       [await uiButton(env,"status_home","⬅️ Главное меню",{callback_data:"premium:home"})]
     ]);
     return;
   }
   const date = new Date(Number(row.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
-  await send(env, chatId, "💎 School Premium активен!\n\nДата окончания: " + date + " (МСК).", [
+  await sendConfigured(env,chatId,"status_active_text","","\\n\\nДата окончания: "+date+" (МСК).",[
     [await uiButton(env,"status_extend","🔄 Продлить",{callback_data:"premium:buy"})],
     [await uiButton(env,"status_home","⬅️ Главное меню",{callback_data:"premium:home"})]
   ]);
@@ -246,9 +266,7 @@ async function handleUpdate(request, env) {
             "UPDATE premium_login_requests SET status = 'awaiting_confirmation' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_command' AND expires_at > ?"
           ).bind(pending.nonce, String(msg.from.id), now()).run();
           if (Number(updated.meta?.changes || 0) === 1) {
-            await send(env, msg.chat.id,
-              "🔐 Подтверждение входа\n\nВойти в School Widget под этим Telegram-аккаунтом?\n\nЕсли у аккаунта нет School Premium, ты просто войдёшь в профиль без Premium. Если подписка есть, приложение получит Premium до даты её окончания.",
-              [[
+            await sendConfigured(env,msg.chat.id,"auth_confirm_text","","",[[
                 { text: "✅ Войти", callback_data: "login:confirm:" + pending.nonce },
                 { text: "✖️ Не входить", callback_data: "login:cancel:" + pending.nonce }
               ]]);
@@ -267,8 +285,7 @@ async function handleUpdate(request, env) {
             await send(env, msg.chat.id, "Ссылка входа устарела или уже использована. Вернись в приложение и начни вход заново.");
           } else {
             await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'awaiting_command' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
-            await send(env, msg.chat.id,
-              "👋 Telegram подключён к запросу входа School Widget.\n\nТеперь отправь команду /auth, чтобы подтвердить, что хочешь войти именно этим Telegram-аккаунтом.");
+            await sendConfigured(env,msg.chat.id,"auth_start_text");
           }
         } else await home(env, msg.chat.id);
       }
@@ -291,13 +308,13 @@ async function handleUpdate(request, env) {
         } else if (action === "confirm") {
           const changed = await env.DB.prepare("UPDATE premium_login_requests SET status = 'confirmed' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_confirmation' AND expires_at > ?").bind(nonce, String(cb.from.id), now()).run();
           if (Number(changed.meta?.changes || 0) === 1) {
-            await send(env, chatId, "✅ Вход подтверждён. Вернись в School Widget — подключение завершится автоматически.");
+            await sendConfigured(env,chatId,"auth_success_text");
           } else {
             await send(env, chatId, "Ссылка входа уже истекла или была использована. Начни вход заново в приложении.");
           }
         } else {
           await env.DB.prepare("UPDATE premium_login_requests SET status = 'cancelled' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_confirmation'").bind(nonce, String(cb.from.id)).run();
-          await send(env, chatId, "Вход отменён. Чтобы подключить аккаунт, начни процесс заново в School Widget.");
+          await sendConfigured(env,chatId,"auth_cancel_text");
         }
       } else if (data.startsWith("admin:") && isOwner(env, cb.from.id)) {
         if (data === "admin:home") await adminHome(env, chatId);
@@ -317,15 +334,15 @@ async function handleUpdate(request, env) {
           [{ text: "Политика", callback_data: "admin:edit:privacy_url" }],
           [{ text: "⬅️ Назад", callback_data: "admin:home" }]
         ]);
-        else if (data === "admin:texts") await send(env, chatId, "Выбери текст:", [
-          [{ text: "Приветствие", callback_data: "admin:edit:welcome_text" }],
-          [{ text: "Перед оплатой", callback_data: "admin:edit:before_payment_text" }],
-          [{ text: "⬅️ Назад", callback_data: "admin:home" }]
+        else if (data === "admin:texts") await send(env,chatId,"📝 Редактор сообщений\\nВыбери сообщение:",[
+          ...MESSAGE_FIELDS.map(([key,label])=>[{text:label,callback_data:"admin:edit:"+key}]),
+          [{text:"⬅️ В панель владельца",callback_data:"admin:home"}]
         ]);
         else if (data === "admin:buttons") await send(env,chatId,"Выбери кнопку:",[
           [{text:"Купить Premium",callback_data:"admin:button:home_buy"}],
           [{text:"Моя подписка",callback_data:"admin:button:home_status"}],
           [{text:"Помощь",callback_data:"admin:button:home_help"}],
+          [{text:"Что входит в Premium",callback_data:"admin:button:home_about"}],
           [{text:"Документы",callback_data:"admin:button:home_docs"}],
           [{text:"Тариф: 1 месяц",callback_data:"admin:button:plan_month"}],
           [{text:"Тариф: 3 месяца",callback_data:"admin:button:plan_quarter"}],
@@ -363,7 +380,17 @@ async function handleUpdate(request, env) {
             price_month: "Новая цена на месяц в рублях:", price_quarter: "Новая цена на 3 месяца в рублях:", price_year: "Новая цена на год в рублях:",
             days_month: "Новый срок на месяц в днях:", days_quarter: "Новый срок на 3 месяца в днях:", days_year: "Новый срок на год в днях:",
             terms_url: "Новая ссылка соглашения (https://...):", privacy_url: "Новая ссылка политики (https://...):",
-            welcome_text: "Новый текст приветствия:", before_payment_text: "Новый текст перед оплатой:"
+            welcome_text: "Новый текст приветствия:", before_payment_text: "Новый текст перед оплатой:",
+            plans_text:"Описание тарифов:",
+            help_text:"Описание Premium и инструкция:",
+            status_empty_text:"Сообщение, когда Premium не активен:",
+            status_active_text:"Заголовок активной подписки:",
+            documents_text:"Заголовок документов:",
+            payment_unavailable_text:"Сообщение о недоступной оплате:",
+            auth_start_text:"Сообщение после открытия Telegram:",
+            auth_confirm_text:"Вопрос подтверждения входа:",
+            auth_success_text:"Сообщение после подтверждения:",
+            auth_cancel_text:"Сообщение после отмены:"
           };
           if (prompts[key]) await adminEdit(env, chatId, cb.from.id, key, prompts[key]);
         }
