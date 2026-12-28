@@ -126,27 +126,6 @@ async function hashAppToken(token) {
 async function showAppCodeMenu(env, chatId, telegramId) {
   const channel = String(env.CHANNEL || CHANNEL).replace(/^@/, "");
 
-  // Не предлагаем повторный вход пользователю, у которого уже есть
-  // действующая D1-сессия приложения.
-  try {
-    await ensureAppCodeSchema(env);
-    const activeSession = await env.DB.prepare(
-      "SELECT token_hash FROM sw_telegram_login_sessions_v1 WHERE telegram_id = ? AND expires_at > ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1"
-    ).bind(String(telegramId), appNow()).first();
-
-    if (activeSession) {
-      await sendMessage(
-        env,
-        chatId,
-        "✅ Ты уже вошёл в School Widget через Telegram.\n\nПовторно получать код не нужно. Просто вернись в приложение и открой School AI MAX."
-      );
-      return;
-    }
-  } catch (error) {
-    // Если проверка статуса временно недоступна, не блокируем саму страницу входа.
-    console.error("Could not check existing Telegram app session:", error);
-  }
-
   await sendMessage(
     env,
     chatId,
