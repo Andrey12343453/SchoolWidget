@@ -138,7 +138,10 @@ object PremiumManager {
                             .remove(TOKEN_FINGERPRINT_KEY)
                             .remove(PREMIUM_TELEGRAM_ID_KEY)
                             .putLong(CHECKED_KEY, System.currentTimeMillis() / 1000L)
-                        if (premiumToken != null) edit.remove(PREMIUM_TOKEN_KEY) else edit.remove(TOKEN_KEY)
+                        // Premium authentication is independent from the School Widget channel session.
+                        // A failed Premium status check must never erase the legacy subscription token;
+                        // SubscriptionGate is the only component that validates and clears that token.
+                        if (premiumToken != null) edit.remove(PREMIUM_TOKEN_KEY)
                         edit.apply()
                         SchoolPremiumStatus(false, false, null, "Сессия Telegram истекла. Переподключи аккаунт в приложении.")
                     } else if (code !in 200..299 || !json.optBoolean("ok", false)) {
