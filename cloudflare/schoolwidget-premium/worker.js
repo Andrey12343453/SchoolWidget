@@ -359,7 +359,7 @@ function safeHexEqual(a, b) {
   return diff === 0;
 }
 async function verifyRollyPaySignature(rawBody, timestamp, signature, secret) {
-  if (!timestamp || !/^\\d+$/.test(timestamp) || !signature || !secret) return false;
+  if (!timestamp || !/^[0-9]+$/.test(timestamp) || !signature || !secret) return false;
   const seconds = Number(timestamp);
   if (!Number.isSafeInteger(seconds) || Math.abs(now() - seconds) > 600) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
