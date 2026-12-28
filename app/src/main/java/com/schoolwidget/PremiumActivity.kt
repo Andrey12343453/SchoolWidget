@@ -2,6 +2,8 @@ package com.schoolwidget
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -18,6 +20,7 @@ class PremiumActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var refreshButton: TextView
     private lateinit var loginButton: TextView
+    private lateinit var commandButton: TextView
     private var loginNonce: String? = null
     private var loginPolling = false
     private lateinit var content: LinearLayout
@@ -106,6 +109,17 @@ class PremiumActivity : Activity() {
             gravity = Gravity.CENTER
         }
         content.addView(details)
+
+        commandButton = actionButton("📋  Скопировать команду для бота") {
+            val command = loginNonce?.let { "/start auth_$it" }
+            if (!command.isNullOrBlank()) {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Команда входа School Widget", command))
+                Toast.makeText(this, "Команда скопирована. Отправь её боту.", Toast.LENGTH_LONG).show()
+            }
+        }
+        commandButton.visibility = TextView.GONE
+        content.addView(commandButton, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
 
         loginButton = actionButton("🔐  Войти через Telegram") { startTelegramLogin() }
         content.addView(loginButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
@@ -236,10 +250,11 @@ class PremiumActivity : Activity() {
                 return@beginTelegramLogin
             }
             loginNonce = nonce
+            commandButton.visibility = TextView.VISIBLE
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
-                status.text = "Подтверди вход в боте и вернись в приложение"
-                details.text = "Нажми Start в @SchoolWidgetPremiumBot и подтверди вход кнопкой «Войти». Команду /auth вводить не нужно. После подтверждения вернись сюда — профиль подключится автоматически."
+                status.text = "Заверши вход в Telegram"
+                details.text = "Если Telegram просто открыл чат без кнопки Start, вернись сюда, нажми «Скопировать команду для бота» и отправь её в @SchoolWidgetPremiumBot. После подтверждения «Войти» приложение подключится автоматически."
             } catch (_: Exception) {
                 loginNonce = null
                 status.text = "Не удалось открыть Telegram"
