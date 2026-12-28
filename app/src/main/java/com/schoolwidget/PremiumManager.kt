@@ -1,6 +1,7 @@
 package com.schoolwidget
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -195,6 +196,51 @@ object PremiumManager {
         return created
     }
 
+    /**
+     * Friendly model name for the Telegram login confirmation.
+     * Android exposes manufacturer/model, not a universal retail-name API.
+     */
+    private fun friendlyDeviceName(): String {
+        val manufacturer = Build.MANUFACTURER.trim()
+        val model = Build.MODEL.trim().ifBlank { Build.DEVICE.trim() }
+        val brand = Build.BRAND.trim().ifBlank { manufacturer }
+        if (manufacturer.equals("samsung", ignoreCase = true) ||
+            brand.equals("samsung", ignoreCase = true)
+        ) {
+            val code = model.uppercase(java.util.Locale.ROOT).replace(" ", "")
+            val samsungModels = listOf(
+                "SM-S938" to "Samsung Galaxy S25 Ultra",
+                "SM-S936" to "Samsung Galaxy S25+",
+                "SM-S931" to "Samsung Galaxy S25",
+                "SM-S928" to "Samsung Galaxy S24 Ultra",
+                "SM-S926" to "Samsung Galaxy S24+",
+                "SM-S921" to "Samsung Galaxy S24",
+                "SM-S918" to "Samsung Galaxy S23 Ultra",
+                "SM-S916" to "Samsung Galaxy S23+",
+                "SM-S911" to "Samsung Galaxy S23",
+                "SM-S908" to "Samsung Galaxy S22 Ultra",
+                "SM-S906" to "Samsung Galaxy S22+",
+                "SM-S901" to "Samsung Galaxy S22",
+                "SM-F956" to "Samsung Galaxy Z Fold6",
+                "SM-F741" to "Samsung Galaxy Z Flip6",
+                "SM-F946" to "Samsung Galaxy Z Fold5",
+                "SM-F731" to "Samsung Galaxy Z Flip5"
+            )
+            samsungModels.firstOrNull { (prefix, _) -> code.startsWith(prefix) }?.let { return it.second }
+            if (model.contains("Galaxy", ignoreCase = true)) {
+                return if (model.startsWith("Samsung", ignoreCase = true)) model else "Samsung $model"
+            }
+            return "Samsung $model".take(80)
+        }
+
+        val displayModel = model.ifBlank { "Android" }
+        return if (displayModel.startsWith(brand, ignoreCase = true)) {
+            displayModel.take(80)
+        } else {
+            "$brand $displayModel".trim().take(80)
+        }
+    }
+
     fun beginTelegramLogin(context: Context, callback: (String?, String?, String?) -> Unit) {
         val installId = deviceId(context)
         executor.execute {
@@ -204,7 +250,15 @@ object PremiumManager {
                     doOutput=true; setRequestProperty("Content-Type","application/json")
                 }
                 val result=try {
-                    connection.outputStream.use { it.write(JSONObject().put("device_id", installId).toString().toByteArray(StandardCharsets.UTF_8)) }
+                    connection.outputStream.use {
+                        it.write(
+                            JSONObject()
+                                .put("device_id", installId)
+                                .put("device_name", friendlyDeviceName())
+                                .toString()
+                                .toByteArray(StandardCharsets.UTF_8)
+                        )
+                    }
                     val code=connection.responseCode
                     val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader(StandardCharsets.UTF_8)?.use{it.readText()} ?: "{}"
