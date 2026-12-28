@@ -108,7 +108,7 @@ async function homeKeyboard(env) {
   [["home_docs","📚 Документы",{callback_data:"premium:documents"}]]
  ]);
 }
-async function home(env,chatId,firstName){const greeting=firstName?", "+firstName:"";await sendConfigured(env,chatId,"welcome_text","",greeting+"\n\nВыбери действие в меню ниже:",await homeKeyboard(env));}
+async function home(env,chatId){await sendConfigured(env,chatId,"welcome_text","","\n\nВыбери действие в меню ниже:",await homeKeyboard(env));}
 
 async function plans(env,ch){
  if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]]);return;}
@@ -210,7 +210,7 @@ async function handleUpdate(request, env) {
             await send(env, msg.chat.id,
               "👋 Telegram подключён к запросу входа School Widget.\n\nТеперь отправь команду /auth, чтобы подтвердить, что хочешь войти именно этим Telegram-аккаунтом.");
           }
-        } else await home(env, msg.chat.id, msg.from?.first_name);
+        } else await home(env, msg.chat.id);
       }
       else if (text === "/buy" || text.startsWith("/buy@")) await plans(env, msg.chat.id);
       else if (text === "/premium" || text.startsWith("/premium@")) await status(env, msg.chat.id, msg.from.id);
@@ -307,7 +307,7 @@ async function handleUpdate(request, env) {
           };
           if (prompts[key]) await adminEdit(env, chatId, cb.from.id, key, prompts[key]);
         }
-      } else if (data === "premium:home") await home(env, chatId, cb.from?.first_name);
+      } else if (data === "premium:home") await home(env, chatId);
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await send(env, chatId,
