@@ -173,7 +173,6 @@ async function handleUpdate(request, env) {
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
-      if (msg.successful_payment) await handleSuccessfulPayment(env, msg);
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (text === "/auth" || text.startsWith("/auth@")) {
         const pending = await env.DB.prepare(
@@ -349,7 +348,7 @@ export default {
     if (request.method === "POST" && url.pathname === "/setup/telegram") {
       if (!env.SETUP_SECRET || request.headers.get("Authorization") !== "Bearer " + env.SETUP_SECRET) return json({ ok: false, error: "Unauthorized" }, 401);
       const hookUrl = new URL("/telegram/webhook", url.origin).toString();
-      const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query", "pre_checkout_query"] });
+      const result = await telegram(env, "setWebhook", { url: hookUrl, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] });
       const commands = await telegram(env, "setMyCommands", { commands: [
         { command: "start", description: "Главное меню School Premium" },
         { command: "auth", description: "Войти в профиль School Widget" },
