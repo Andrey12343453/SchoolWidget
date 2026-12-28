@@ -1,8 +1,8 @@
 const SERVICE = "School Premium";
 const PLANS = {
-  month: { title: "1 месяц", priceRub: 99, stars: 72, days: 30 },
-  quarter: { title: "3 месяца", priceRub: 249, stars: 180, days: 90 },
-  year: { title: "12 месяцев", priceRub: 699, stars: 503, days: 365 }
+  month: { title: "1 месяц", priceRub: 99, days: 30 },
+  quarter: { title: "3 месяца", priceRub: 249, days: 90 },
+  year: { title: "12 месяцев", priceRub: 699, days: 365 }
 };
 const TERMS_URL = "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64";
 const PRIVACY_URL = "https://telegra.ph/Politika-konfidencialnosti-12-07-89";
@@ -57,10 +57,10 @@ async function ensureSchema(env) {
   ]);
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
-const DEFAULT_SETTINGS={price_month:"72",price_quarter:"180",price_year:"503",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями."};
+const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",welcome_text:"💎 Добро пожаловать в School Premium!",before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями."};
 async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_value FROM premium_settings WHERE setting_key=?").bind(key).first();return r?String(r.setting_value):DEFAULT_SETTINGS[key];}
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
-async function getPlan(env,id){const p=PLANS[id];return p?{...p,stars:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
+async function getPlan(env,id){const p=PLANS[id];return p?{...p,priceRub:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
 async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"💰 Цены",callback_data:"admin:prices"}],[{text:"📅 Сроки",callback_data:"admin:days"}],[{text:"📚 Документы",callback_data:"admin:docs"}],[{text:"✏️ Тексты",callback_data:"admin:texts"}],[{text:"🔘 Кнопки и Premium-иконки",callback_data:"admin:buttons"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
 async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\nОтправь новое значение. Отмена: /cancel");}
 async function adminInput(env,msg){
@@ -90,8 +90,8 @@ async function adminInput(env,msg){
  await send(env,msg.chat.id,"✅ Сохранено.",[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
  return true;
 }
-async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(stars),0) s FROM premium_star_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ⭐\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
-async function adminOrders(env,chat){const q=await env.DB.prepare("SELECT plan_id,stars,telegram_id,paid_at FROM premium_star_orders WHERE status='paid' ORDER BY paid_at DESC LIMIT 10").all();const rows=q.results||[];await send(env,chat,"🧾 Последние оплаты\n\n"+(rows.map((x,i)=>(i+1)+". "+x.plan_id+" — "+x.stars+" ⭐; ID "+x.telegram_id+"; "+new Date(Number(x.paid_at)*1000).toLocaleString("ru-RU")).join("\n")||"Оплат пока нет."),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
+async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(amount_rub),0) s FROM premium_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ₽\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
+async function adminOrders(env,chat){const q=await env.DB.prepare("SELECT plan_id,amount_rub,telegram_id,paid_at FROM premium_orders WHERE status='paid' ORDER BY paid_at DESC LIMIT 10").all();const rows=q.results||[];await send(env,chat,"🧾 Последние оплаты\n\n"+(rows.map((x,i)=>(i+1)+". "+x.plan_id+" — "+x.amount_rub+" ₽; ID "+x.telegram_id+"; "+new Date(Number(x.paid_at)*1000).toLocaleString("ru-RU")).join("\n")||"Оплат пока нет."),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 async function uiButton(env,key,fallback,action={}) {
   const text=(await getSetting(env,"ui_"+key+"_text"))||fallback;
   const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
@@ -114,7 +114,7 @@ async function home(env,chatId,firstName){const greeting=firstName?", "+firstNam
 async function plans(env,ch){
  if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]]);return;}
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
- const price = p => p.stars+" ⭐ / "+p.priceRub+" ₽";
+ const price = p => p.priceRub+" ₽";
  await send(env,ch,
   "💎 Тарифы School Premium\n\n"+
   "School Premium — платная подписка для расширенных возможностей School Widget. Она нужна тем, кто хочет больше персонализации и дополнительных инструментов для учёбы.\n\n"+
@@ -129,7 +129,7 @@ async function plans(env,ch){
   "1 месяц — "+price(m)+"\n"+
   "3 месяца — "+price(q)+"\n"+
   "12 месяцев — "+price(y)+"\n\n"+
-  "Оплата в этом боте проходит Telegram Stars. Цена в рублях указана для ориентира; списание будет в ⭐.",
+  "Оплата в рублях появится позже. Сейчас покупка временно недоступна.",
   [
    [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
    [await uiButton(env,"plan_quarter","3 месяца · "+price(q),{callback_data:"premium:plan:quarter"})],
@@ -356,7 +356,7 @@ async function handleUpdate(request, env) {
         else if (data.startsWith("admin:edit:")) {
           const key = data.slice("admin:edit:".length);
           const prompts = {
-            price_month: "Новая цена на месяц в ⭐:", price_quarter: "Новая цена на 3 месяца в ⭐:", price_year: "Новая цена на год в ⭐:",
+            price_month: "Новая цена на месяц в рублях:", price_quarter: "Новая цена на 3 месяца в рублях:", price_year: "Новая цена на год в рублях:",
             days_month: "Новый срок на месяц в днях:", days_quarter: "Новый срок на 3 месяца в днях:", days_year: "Новый срок на год в днях:",
             terms_url: "Новая ссылка соглашения (https://...):", privacy_url: "Новая ссылка политики (https://...):",
             welcome_text: "Новый текст приветствия:", before_payment_text: "Новый текст перед оплатой:"
@@ -378,14 +378,14 @@ async function handleUpdate(request, env) {
         const planId = data.slice("premium:plan:".length);
         const plan = await getPlan(env, planId);
         if (plan) {
-          await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» — " + plan.stars + " ⭐ / " + plan.priceRub + " ₽.\n\nОплата будет списана в Telegram Stars.\n\n", "", [
+          await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» — " + plan.priceRub + " ₽.\n\nОплата в рублях пока не подключена. Покупка временно недоступна.\n\n", "", [
             [await uiButton(env, "pay_docs", "📚 Документы", { callback_data: "premium:documents:" + planId })],
-            [await uiButton(env, "pay_checkout", "⭐ Перейти к оплате", { callback_data: "premium:pay:" + planId })],
+            [await uiButton(env, "pay_checkout", "Оплата скоро появится", { callback_data: "premium:pay:" + planId })],
             [await uiButton(env, "pay_back", "⬅️ К тарифам", { callback_data: "premium:buy" })]
           ]);
         }
       } else if (data.startsWith("premium:pay:")) {
-        await createStarInvoice(env, chatId, cb.from.id, data.slice("premium:pay:".length));
+        await send(env, chatId, "💳 Оплата только в рублях будет добавлена позже. Сейчас покупка School Premium временно недоступна. Уже активные подписки продолжают работать.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
       }
     }
   } catch (error) {
@@ -398,7 +398,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: SERVICE });
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "telegram_stars", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: true });
+      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "rubles_placeholder", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: false });
     }
     if (request.method === "POST" && url.pathname === "/telegram/webhook") return handleUpdate(request, env);
     if (request.method === "POST" && url.pathname === "/setup/telegram") {
