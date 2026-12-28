@@ -104,6 +104,7 @@ async function homeKeyboard(env) {
  return uiKeyboard(env,[
   [["home_buy","💎 Купить Premium",{callback_data:"premium:buy"}]],
   [["home_status","👤 Моя подписка",{callback_data:"premium:status"}]],
+  [["home_about","✨ Что входит в Premium?",{callback_data:"premium:help"}]],
   [["home_help","🆘 Помощь",{callback_data:"premium:help"}]],
   [["home_docs","📚 Документы",{callback_data:"premium:documents"}]]
  ]);
