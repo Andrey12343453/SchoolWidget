@@ -115,19 +115,19 @@ async function plans(env,ch){
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
  const price = p => p.stars+" ⭐ / "+p.priceRub+" ₽";
  await send(env,ch,
-  "💎 Тарифы School Premium\\n\\n"+
-  "School Premium — платная подписка для расширенных возможностей School Widget. Она нужна тем, кто хочет больше персонализации и дополнительных инструментов для учёбы.\\n\\n"+
-  "🐾 Premium Pets — 3D-питомцы, дополнительные варианты и реакции.\\n"+
-  "🧊 Premium Widgets — дополнительные оформления и настройки виджетов.\\n"+
-  "🎞 Живые оформления — анимированные фоны и видеообои.\\n"+
-  "📅 Расширенное расписание — дополнительные шаблоны и профили.\\n"+
-  "🔔 Умные уведомления — расширенные сценарии напоминаний.\\n"+
-  "🎨 Premium Themes — эксклюзивные темы оформления.\\n\\n"+
-  "Базовые функции расписания и виджетов остаются доступны бесплатно. Premium не обязателен для обычного использования приложения.\\n\\n"+
-  "Выбери срок подписки:\\n"+
-  "1 месяц — "+price(m)+"\\n"+
-  "3 месяца — "+price(q)+"\\n"+
-  "12 месяцев — "+price(y)+"\\n\\n"+
+  "💎 Тарифы School Premium\n\n"+
+  "School Premium — платная подписка для расширенных возможностей School Widget. Она нужна тем, кто хочет больше персонализации и дополнительных инструментов для учёбы.\n\n"+
+  "🐾 Premium Pets — 3D-питомцы, дополнительные варианты и реакции.\n"+
+  "🧊 Premium Widgets — дополнительные оформления и настройки виджетов.\n"+
+  "🎞 Живые оформления — анимированные фоны и видеообои.\n"+
+  "📅 Расширенное расписание — дополнительные шаблоны и профили.\n"+
+  "🔔 Умные уведомления — расширенные сценарии напоминаний.\n"+
+  "🎨 Premium Themes — эксклюзивные темы оформления.\n\n"+
+  "Базовые функции расписания и виджетов остаются доступны бесплатно. Premium не обязателен для обычного использования приложения.\n\n"+
+  "Выбери срок подписки:\n"+
+  "1 месяц — "+price(m)+"\n"+
+  "3 месяца — "+price(q)+"\n"+
+  "12 месяцев — "+price(y)+"\n\n"+
   "Оплата в этом боте проходит Telegram Stars. Цена в рублях указана для ориентира; списание будет в ⭐.",
   [
    [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
@@ -235,14 +235,14 @@ async function handleUpdate(request, env) {
         ).bind(String(msg.from.id), now()).first();
         if (!pending) {
           await send(env, msg.chat.id,
-            "Сначала открой School Widget → School Premium → «Войти через Telegram».\\n\\nПосле перехода в этот бот нажми Start, затем отправь /auth.");
+            "Сначала открой School Widget → School Premium → «Войти через Telegram».\n\nПосле перехода в этот бот нажми Start, затем отправь /auth.");
         } else {
           const updated = await env.DB.prepare(
             "UPDATE premium_login_requests SET status = 'awaiting_confirmation' WHERE nonce = ? AND telegram_id = ? AND status = 'awaiting_command' AND expires_at > ?"
           ).bind(pending.nonce, String(msg.from.id), now()).run();
           if (Number(updated.meta?.changes || 0) === 1) {
             await send(env, msg.chat.id,
-              "🔐 Подтверждение входа\\n\\nВойти в School Widget под этим Telegram-аккаунтом?\\n\\nЕсли у аккаунта нет School Premium, ты просто войдёшь в профиль без Premium. Если подписка есть, приложение получит Premium до даты её окончания.",
+              "🔐 Подтверждение входа\n\nВойти в School Widget под этим Telegram-аккаунтом?\n\nЕсли у аккаунта нет School Premium, ты просто войдёшь в профиль без Premium. Если подписка есть, приложение получит Premium до даты её окончания.",
               [[
                 { text: "✅ Войти", callback_data: "login:confirm:" + pending.nonce },
                 { text: "✖️ Не входить", callback_data: "login:cancel:" + pending.nonce }
@@ -263,7 +263,7 @@ async function handleUpdate(request, env) {
           } else {
             await env.DB.prepare("UPDATE premium_login_requests SET telegram_id = ?, status = 'awaiting_command' WHERE nonce = ? AND status = 'pending'").bind(String(msg.from.id), nonce).run();
             await send(env, msg.chat.id,
-              "👋 Telegram подключён к запросу входа School Widget.\\n\\nТеперь отправь команду /auth, чтобы подтвердить, что хочешь войти именно этим Telegram-аккаунтом.");
+              "👋 Telegram подключён к запросу входа School Widget.\n\nТеперь отправь команду /auth, чтобы подтвердить, что хочешь войти именно этим Telegram-аккаунтом.");
           }
         } else await home(env, msg.chat.id, msg.from?.first_name);
       }
@@ -366,7 +366,7 @@ async function handleUpdate(request, env) {
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await send(env, chatId,
-        "💎 Что такое School Premium?\\n\\nЭто дополнительная подписка для School Widget. Она открывает расширенные возможности и оформление, но не обязательна: основные функции приложения остаются бесплатными.\\n\\nВ Premium входят:\\n🐾 3D-питомцы и дополнительные реакции.\\n🧊 Дополнительные стили виджетов.\\n🎞 Живые оформления и видеообои.\\n📅 Расширенные шаблоны расписания.\\n🔔 Дополнительные сценарии умных уведомлений.\\n🎨 Эксклюзивные темы.\\n\\nКак это работает?\\n1. Выбери срок подписки и оплати счёт в Telegram Stars.\\n2. В приложении войди через тот же Telegram-аккаунт.\\n3. School Widget проверит подписку и включит Premium-функции на оплаченный срок.\\n4. Когда срок закончится, Premium-функции отключатся, а обычные функции приложения останутся доступны.\\n\\nПодписка привязана к Telegram-аккаунту. Если возник вопрос по оплате или доступу, напиши в @SchoolWidgetHelpBot.",
+        "💎 Что такое School Premium?\n\nЭто дополнительная подписка для School Widget. Она открывает расширенные возможности и оформление, но не обязательна: основные функции приложения остаются бесплатными.\n\nВ Premium входят:\n🐾 3D-питомцы и дополнительные реакции.\n🧊 Дополнительные стили виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенные шаблоны расписания.\n🔔 Дополнительные сценарии умных уведомлений.\n🎨 Эксклюзивные темы.\n\nКак это работает?\n1. Выбери срок подписки и оплати счёт в Telegram Stars.\n2. В приложении войди через тот же Telegram-аккаунт.\n3. School Widget проверит подписку и включит Premium-функции на оплаченный срок.\n4. Когда срок закончится, Premium-функции отключатся, а обычные функции приложения останутся доступны.\n\nПодписка привязана к Telegram-аккаунту. Если возник вопрос по оплате или доступу, напиши в @SchoolWidgetHelpBot.",
         [[await uiButton(env,"help_plans","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],[await uiButton(env,"help_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
       else if (data === "premium:documents") await documents(env, chatId);
       else if (data.startsWith("premium:documents:")) {
