@@ -26,7 +26,6 @@ object PremiumManager {
     private const val DEVICE_ID_KEY = "premium_device_id"
     private const val PREMIUM_TELEGRAM_ID_KEY = "premium_telegram_id"
     private const val PREFS = "school_widget_subscription"
-    private const val TOKEN_KEY = "session_token"
     private const val ACTIVE_KEY = "premium_active"
     private const val EXPIRES_KEY = "premium_expires_at"
     private const val CHECKED_KEY = "premium_checked_at"
@@ -38,8 +37,8 @@ object PremiumManager {
     private val main = Handler(Looper.getMainLooper())
 
     fun hasSession(context: Context): Boolean =
-        (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREMIUM_TOKEN_KEY, null).isNullOrBlank() ||
-            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null).isNullOrBlank())
+        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(PREMIUM_TOKEN_KEY, null).isNullOrBlank()
 
     private fun tokenFingerprint(token: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -49,7 +48,7 @@ object PremiumManager {
 
     fun isActive(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val token = prefs.getString(PREMIUM_TOKEN_KEY, null) ?: prefs.getString(TOKEN_KEY, null).orEmpty()
+        val token = prefs.getString(PREMIUM_TOKEN_KEY, null).orEmpty()
         if (token.isBlank()) return false
         val storedFingerprint = prefs.getString(TOKEN_FINGERPRINT_KEY, null)
         if (storedFingerprint.isNullOrBlank() || storedFingerprint != tokenFingerprint(token)) return false
@@ -81,7 +80,7 @@ object PremiumManager {
     fun refreshIfNeeded(context: Context, callback: ((SchoolPremiumStatus) -> Unit)? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val checkedAt = prefs.getLong(CHECKED_KEY, 0L)
-        val token = prefs.getString(PREMIUM_TOKEN_KEY, null) ?: prefs.getString(TOKEN_KEY, null).orEmpty()
+        val token = prefs.getString(PREMIUM_TOKEN_KEY, null).orEmpty()
         val cachedTokenMatches = token.isNotBlank() &&
             prefs.getString(TOKEN_FINGERPRINT_KEY, null) == tokenFingerprint(token)
         val now = System.currentTimeMillis() / 1000L
@@ -100,12 +99,11 @@ object PremiumManager {
     fun refresh(context: Context, callback: (SchoolPremiumStatus) -> Unit) {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val premiumToken = prefs.getString(PREMIUM_TOKEN_KEY, null)
-        val token = premiumToken ?: prefs.getString(TOKEN_KEY, null)
+        val token = prefs.getString(PREMIUM_TOKEN_KEY, null)
 
         if (token.isNullOrBlank()) {
             main.post {
-                callback(SchoolPremiumStatus(false, false, null, "Сначала войди в School Widget через Telegram."))
+                callback(SchoolPremiumStatus(false, false, null, "Нажми «Войти через Telegram», чтобы подключить аккаунт School Premium."))
             }
             return
         }
@@ -124,7 +122,7 @@ object PremiumManager {
                 }
                 try {
                     connection.outputStream.use {
-                        it.write(JSONObject().put(if (prefs.getString(PREMIUM_TOKEN_KEY, null) != null) "premium_token" else "token", token).toString().toByteArray(StandardCharsets.UTF_8))
+                        it.write(JSONObject().put("premium_token", token).toString().toByteArray(StandardCharsets.UTF_8))
                     }
                     val code = connection.responseCode
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -141,7 +139,7 @@ object PremiumManager {
                         // Premium authentication is independent from the School Widget channel session.
                         // A failed Premium status check must never erase the legacy subscription token;
                         // SubscriptionGate is the only component that validates and clears that token.
-                        if (premiumToken != null) edit.remove(PREMIUM_TOKEN_KEY)
+                        edit.remove(PREMIUM_TOKEN_KEY)
                         edit.apply()
                         SchoolPremiumStatus(false, false, null, "Сессия Telegram истекла. Переподключи аккаунт в приложении.")
                     } else if (code !in 200..299 || !json.optBoolean("ok", false)) {
