@@ -3083,7 +3083,7 @@ private fun openSourceCode() {
   val premiumAvailable=PremiumManager.isActive(this)
   val endEnabled=GlassControls.switch(this, uiAccent()).apply{
    text=if(premiumAvailable) "Напоминать об окончании уроков" else "✦ Напоминать об окончании уроков · Premium"
-   isChecked=prefs.getBoolean("end_enabled",false) && premiumAvailable
+   isChecked=prefs.getBoolean("end_enabled",false)
    setTextColor(Color.WHITE)
   }
   panel.addView(endEnabled,LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
@@ -3109,7 +3109,7 @@ private fun openSourceCode() {
      Toast.makeText(this,"Настройки напоминаний сохранены",Toast.LENGTH_SHORT).show()
      dialog.dismiss()
     }
-    if(startMinutes>2 || endEnabled.isChecked) {
+    if((enabled.isChecked && startMinutes>2) || endEnabled.isChecked) {
      PremiumGate.requirePremium(this,PremiumFeature.SMART_NOTIFICATIONS,save)
     } else save()
    }
