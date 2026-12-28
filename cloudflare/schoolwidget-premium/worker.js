@@ -287,10 +287,10 @@ async function showLinkedDevices(env, chatId, telegramId) {
       "INSERT INTO premium_device_actions(action_id, telegram_id, device_id, action_type, created_at, expires_at) VALUES(?,?,?,'device',?,?)"
     ).bind(actionId, userId, String(device.device_id), now(), now() + 600).run();
     const cleanName = String(device.device_name || "Android-устройство")
-      .replace(/[\r\n\u0000-\u001F]/g, " ").trim().slice(0, 52) || "Android-устройство";
+      .replace(/[\r\n\u0000-\u001F]/g, " ").trim().slice(0, 42) || "Android-устройство";
     const count = Number(device.session_count || 0);
     keyboard.push([{
-      text: "📵 " + cleanName + (count > 1 ? " · " + count + " сеанса" : ""),
+      text: "📵 " + cleanName + (count > 1 ? " · " + count + " сессий" : ""),
       callback_data: "device:select:" + actionId
     }]);
   }
