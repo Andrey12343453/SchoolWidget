@@ -7,13 +7,17 @@ const PLANS = {
 const TERMS_URL = "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64";
 const PRIVACY_URL = "https://telegra.ph/Politika-konfidencialnosti-12-07-89";
 const EMOJI_PACKS = [
-  // Existing packs retain priority so previously working emoji remain preferred.
+  // Original packs that already supplied working animated emojis.
   "NewsEmoji", "AnimatedIconsEmoji", "PremiumIcons", "Status_by_TimDesign", "NeonEmoji", "LoadingEmojiPack",
-  // Additional animated icon and status packs discovered in public Telegram pack listings.
-  "ApplicationEmoji", "emojipack_sm", "FinanceEmoji", "MajorEmojis", "RestrictedEmoji",
-  "SparklesEmoji", "SignsEmoji", "OutlineEmoji", "FlameEmoji", "HeartsEmoji",
-  "BubbleEmoji", "IconicFlagsEmoji", "AdaptivePixelEmoji", "vector_icons_by_fStikBot", "adaptive_reaction_words",
-  "TGPremiumIcons", "AnimatedDuolingoEmoji", "EffectEmoji"
+  // Confirmed public animated emoji packs and Telegram icon collections.
+  "CatPawsEmoji", "MovieIcons", "TopicIcons", "GameIcons", "AdaptivePixelEmoji",
+  "TGPremiumIcons", "FinanceEmoji", "AnimatedEmoji", "SparksEmoji", "ChamomileEmoji",
+  "EmoticonEmoji", "WaterworldEmoji", "RestrictedEmoji", "BubbleEmoji", "HeartsEmoji",
+  "ChristmasThemeEmoji", "SnowRabbitEmoji", "AnimatedCuteCatsEmoji", "ColorReactions",
+  "Battery_Life", "Premium_Icon", "AdaptiveIcons", "AdaptivePremium", "AdaptiveLines",
+  "DMJTGWebAicons", "magiccult_adaptiveEmoji", "EmojiCategories", "AttractivePack",
+  "FlagsPack", "SharkEmoji", "MottyEmoji", "PandaEmoji", "NyaEmoji", "OliverEmoji",
+  "KoalaEmoji", "VeggiesEmoji", "ColorfulFontEmoji", "BalloonyEmoji", "MickeyMouseEmoji"
 ];
 let emojiPackMapPromise = null;
 
@@ -323,7 +327,13 @@ async function handleUpdate(request, env) {
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
-      if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
+      if ((text === "/emoji" || text.startsWith("/emoji@")) && isOwner(env, msg.from.id)) {
+        const map = await getPackEmojiMap(env);
+        const wanted = ["💎","🐾","🧊","🎞️","📅","🔔","🎨","💳","✨","📚","✅","🔒"];
+        const rows = wanted.map(symbol => symbol + " — " + (map[normalizeEmoji(symbol)] ? "найдено ✅" : "не найдено ⚠️"));
+        await send(env,msg.chat.id,"🔎 Проверка анимированных Premium-эмодзи\\n\\n"+rows.join("\\n")+"\\n\\nЗагружено соответствий: "+Object.keys(map).length,[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
+      }
+      else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (text === "/auth" || text.startsWith("/auth@")) {
         const pending = await env.DB.prepare(
           "SELECT nonce FROM premium_login_requests WHERE telegram_id = ? AND status = 'awaiting_command' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
