@@ -7,17 +7,16 @@ const PLANS = {
 const TERMS_URL = "https://telegra.ph/Polzovatelskoe-soglashenie-12-07-64";
 const PRIVACY_URL = "https://telegra.ph/Politika-konfidencialnosti-12-07-89";
 const EMOJI_PACKS = [
-  // Original packs that already supplied working animated emojis.
   "NewsEmoji", "AnimatedIconsEmoji", "PremiumIcons", "Status_by_TimDesign", "NeonEmoji", "LoadingEmojiPack",
-  // Confirmed public animated emoji packs and Telegram icon collections.
   "CatPawsEmoji", "MovieIcons", "TopicIcons", "GameIcons", "AdaptivePixelEmoji",
   "TGPremiumIcons", "FinanceEmoji", "AnimatedEmoji", "SparksEmoji", "ChamomileEmoji",
   "EmoticonEmoji", "WaterworldEmoji", "RestrictedEmoji", "BubbleEmoji", "HeartsEmoji",
   "ChristmasThemeEmoji", "SnowRabbitEmoji", "AnimatedCuteCatsEmoji", "ColorReactions",
   "Battery_Life", "Premium_Icon", "AdaptiveIcons", "AdaptivePremium", "AdaptiveLines",
-  "DMJTGWebAicons", "magiccult_adaptiveEmoji", "EmojiCategories", "AttractivePack",
-  "FlagsPack", "SharkEmoji", "MottyEmoji", "PandaEmoji", "NyaEmoji", "OliverEmoji",
-  "KoalaEmoji", "VeggiesEmoji", "ColorfulFontEmoji", "BalloonyEmoji", "MickeyMouseEmoji"
+  "DMJTGWebAicons", "magiccult_adaptiveEmoji", "EmojiCategories", "AttractivePack", "FlagsPack",
+  "ApplicationEmoji", "emojipack_sm", "brands_jaba",
+  "BackToSchoolEmojiFromKatejka", "cedrl", "Ice_tankisstka", "SeasonsSozdavay_design",
+  "NatureEmojis", "AnimatedReactions", "AnimatedReactionsAdaptive"
 ];
 let emojiPackMapPromise = null;
 
@@ -42,6 +41,21 @@ async function telegram(env, method, body = {}) {
 }
 function normalizeEmoji(value) {
   return String(value || "").replace(/[\\uFE0E\\uFE0F]/g, "");
+}
+const EMOJI_ALIASES = {
+  "🧊": ["❄️", "❄", "🌨️", "⛄"],
+  "🎞": ["🎬", "🎥", "📽"],
+  "📅": ["🗓️", "🗓", "📆"],
+  "🎨": ["🖌️", "🖌", "🖍️", "🖍", "✏️"]
+};
+function findAnimatedEmoji(map, symbol) {
+  const key = normalizeEmoji(symbol);
+  if (map[key]) return { id: map[key], matched: key, alias: false };
+  for (const candidate of (EMOJI_ALIASES[key] || [])) {
+    const aliasKey = normalizeEmoji(candidate);
+    if (map[aliasKey]) return { id: map[aliasKey], matched: aliasKey, alias: true };
+  }
+  return null;
 }
 async function getPackEmojiMap(env) {
   if (!emojiPackMapPromise) {
@@ -72,7 +86,7 @@ async function send(env, chatId, text, keyboard, entities) {
   const map = await getPackEmojiMap(env);
   const generated = [];
   const occupied = (entities || []).map(e => [e.offset, e.offset + e.length]);
-  const symbols = Object.keys(map).sort((a, b) => b.length - a.length);
+  const symbols = [...new Set([...Object.keys(map), ...Object.keys(EMOJI_ALIASES).map(normalizeEmoji)])].sort((a, b) => b.length - a.length);
 
   // Telegram entity offsets are UTF-16 code units, matching JavaScript string indexes.
   // Match each emoji while tolerating an optional variation selector.
@@ -86,7 +100,11 @@ async function send(env, chatId, text, keyboard, entities) {
         candidate += point;
         end += point.length;
         const normalized = normalizeEmoji(candidate);
-        if (normalized === symbol) { matched = { start: at, end, id: map[symbol] }; break; }
+        if (normalized === symbol) {
+          const found = findAnimatedEmoji(map, symbol);
+          if (found) matched = { start: at, end, id: found.id };
+          break;
+        }
         if (!symbol.startsWith(normalized)) break;
       }
       if (matched) break;
@@ -330,7 +348,10 @@ async function handleUpdate(request, env) {
       if ((text === "/emoji" || text.startsWith("/emoji@")) && isOwner(env, msg.from.id)) {
         const map = await getPackEmojiMap(env);
         const wanted = ["💎","🐾","🧊","🎞️","📅","🔔","🎨","💳","✨","📚","✅","🔒"];
-        const rows = wanted.map(symbol => symbol + " — " + (map[normalizeEmoji(symbol)] ? "найдено ✅" : "не найдено ⚠️"));
+        const rows = wanted.map(symbol => {
+          const found = findAnimatedEmoji(map, symbol);
+          return symbol + " — " + (found ? (found.alias ? "найдено по похожему значку ✅" : "найдено ✅") : "не найдено ⚠️");
+        });
         await send(env,msg.chat.id,"🔎 Проверка анимированных Premium-эмодзи\\n\\n"+rows.join("\\n")+"\\n\\nЗагружено соответствий: "+Object.keys(map).length,[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
       }
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
