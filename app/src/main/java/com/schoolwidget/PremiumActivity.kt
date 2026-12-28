@@ -150,6 +150,10 @@ class PremiumActivity : Activity() {
                                     .edit().putString("open", "notifications").apply()
                                 finish()
                             }
+                            PremiumFeature.ELECTRONIC_DIARY -> {
+                                startActivity(Intent(this@PremiumActivity, DiaryActivity::class.java))
+                                finish()
+                            }
                             PremiumFeature.PREMIUM_THEMES -> {
                                 scroll.post { scroll.smoothScrollTo(0, themesHeader.top) }
                             }
