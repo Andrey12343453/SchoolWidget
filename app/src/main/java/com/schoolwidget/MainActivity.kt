@@ -2143,15 +2143,29 @@ private fun setButtonLabel(button:android.view.View,value:String) {
   val glassText=label("Жидкое стекло\nПолупрозрачный фон",14f,Color.WHITE,true)
   val glass=GlassControls.switch(this, uiAccent()).apply{isChecked=glassEnabled;setOnCheckedChangeListener{_,checked->glassEnabled=checked;refreshPreview()}}
   glassRow.addView(glassText,LinearLayout.LayoutParams(0,-2,1f));glassRow.addView(glass);panel.addView(glassRow)
-  val photoButton=glassButton(if(prefs.getString("widget_background_uri",null).isNullOrBlank()) "▧  Выбрать фото из галереи" else "▧  Изменить фото фона",true).apply{
+  val photoButton=glassButton(if(prefs.getString("widget_background_uri",null).isNullOrBlank()) "▧  Выбрать фото из галереи · PREMIUM" else "▧  Изменить фото фона · PREMIUM",true).apply{
    setOnClickListener {
-    val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
-    startActivityForResult(pick,9401)
+    PremiumGate.requirePremium(this@MainActivity,PremiumFeature.PREMIUM_WIDGETS) {
+     val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
+     try { startActivityForResult(pick,9401) }
+     catch(_:Exception) { Toast.makeText(this@MainActivity,"Не удалось открыть галерею",Toast.LENGTH_SHORT).show() }
+    }
    }
   }
-  panel.addView(section("СВОЁ ФОТО НА ФОНЕ"))
+  panel.addView(section("СВОЁ ФОТО НА ФОНЕ · PREMIUM"))
+  panel.addView(label("Загрузи личное фото — оно будет отображаться вместо стандартного фона. Настрой затемнение, чтобы текст расписания оставался читаемым.",10f,0xFF9FA9BC.toInt()))
   panel.addView(photoButton,LinearLayout.LayoutParams(-1,dp(46)))
-  val photoOpacity=GlassControls.seekBar(this, uiAccent()).apply{max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)}
+  val photoOpacity=GlassControls.seekBar(this, uiAccent()).apply{
+   max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)
+   isEnabled=PremiumManager.isActive(this)
+   alpha=if(isEnabled) 1f else 0.55f
+   setOnTouchListener { _, event ->
+    if(event.action==android.view.MotionEvent.ACTION_DOWN && !PremiumManager.isActive(this@MainActivity)) {
+     PremiumGate.requirePremium(this@MainActivity,PremiumFeature.PREMIUM_WIDGETS) {}
+     true
+    } else false
+   }
+  }
   panel.addView(label("Затемнение фото — чтобы расписание оставалось читаемым",11f,0xFFB8B8C8.toInt()))
   panel.addView(photoOpacity,LinearLayout.LayoutParams(-1,dp(72)))
   val clearPhoto=glassButton("Убрать фото").apply{setOnClickListener{
