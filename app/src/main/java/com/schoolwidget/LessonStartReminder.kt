@@ -47,7 +47,9 @@ object LessonStartReminderScheduler {
         prefs.edit().remove(IDS).apply()
         if (!prefs.getBoolean("enabled", false)) return
 
-        val minutesBefore = prefs.getInt("minutes", 2).coerceIn(1, 2)
+        val requestedMinutes = prefs.getInt("minutes", 2)
+        val allowedMinutes = if (PremiumManager.isActive(context)) setOf(1, 2, 5, 10) else setOf(1, 2)
+        val minutesBefore = requestedMinutes.takeIf { it in allowedMinutes } ?: 2
         val college = context.getSharedPreferences("school_study_mode", Context.MODE_PRIVATE)
             .getBoolean("college_mode", false)
         val scheduled = mutableSetOf<String>()
