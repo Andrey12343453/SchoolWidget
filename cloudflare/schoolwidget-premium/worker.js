@@ -161,7 +161,11 @@ async function adminInput(env,msg){
   }
  }
  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
- if(!k.startsWith("ui_")&&!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
+ if(k.startsWith("ui_")){
+  const buttonKey=k.slice(3).replace(/_(text|icon)$/,"");
+  const preview=await uiButton(env,buttonKey,"Предпросмотр",{callback_data:"admin:home"});
+  await send(env,msg.chat.id,"👁 Предпросмотр кнопки:",[[preview]]);
+ }else if(!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
   await sendConfigured(env,msg.chat.id,k);
  }
  await send(env,msg.chat.id,"✅ Сохранено. Предпросмотр выше; изменения уже применены.",[[{text:"📝 Сообщения",callback_data:"admin:texts"}],[{text:"🔘 Кнопки",callback_data:"admin:buttons"}],[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
