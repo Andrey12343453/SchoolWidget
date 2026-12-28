@@ -303,11 +303,12 @@ async function homeKeyboard(env) {
   [["home_buy","💎 Купить Premium",{callback_data:"premium:buy"}]],
   [["home_status","👤 Моя подписка",{callback_data:"premium:status"}]],
   [["home_about","✨ Что входит в Premium?",{callback_data:"premium:help"}]],
+  [["home_update","📥 Скачать обновление",{url:"https://t.me/schoolwidget/63"}]],
   [["home_help","🆘 Помощь",{callback_data:"premium:help"}]],
   [["home_docs","📚 Документы",{callback_data:"premium:documents"}]]
  ]);
 }
-async function home(env,chatId){await sendConfigured(env,chatId,"welcome_text","","\n\nВыбери действие в меню ниже:",await homeKeyboard(env));}
+async function home(env,chatId){await sendConfigured(env,chatId,"welcome_text","","\n\nЧтобы приложение работало корректно и виджеты адаптивно отображались, установи последнюю версию School Widget. В приложении открой «Настройки» → «Проверить обновление» и скачай самое новое обновление.\n\nВыбери действие в меню ниже:",await homeKeyboard(env));}
 
 async function plans(env,ch){
  if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]]);return;}
@@ -458,6 +459,7 @@ async function handleUpdate(request, env) {
           [{text:"Моя подписка",callback_data:"admin:button:home_status"}],
           [{text:"Помощь",callback_data:"admin:button:home_help"}],
           [{text:"Что входит в Premium",callback_data:"admin:button:home_about"}],
+          [{text:"Скачать обновление",callback_data:"admin:button:home_update"}],
           [{text:"Документы",callback_data:"admin:button:home_docs"}],
           [{text:"Тариф: 1 месяц",callback_data:"admin:button:plan_month"}],
           [{text:"Тариф: 3 месяца",callback_data:"admin:button:plan_quarter"}],
