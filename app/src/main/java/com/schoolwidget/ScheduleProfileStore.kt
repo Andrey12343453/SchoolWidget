@@ -36,6 +36,8 @@ object ScheduleProfileStore {
         if (trimmed.length < 2) return false
         val profiles = list(context).toMutableList()
         if (profiles.any { it.name.equals(trimmed, ignoreCase = true) }) return false
+        // Enforce the free-plan limit at the storage layer as well as in the UI.
+        if (profiles.size >= 2 && !PremiumManager.isActive(context)) return false
 
         val collegeMode = context.getSharedPreferences("school_study_mode", Context.MODE_PRIVATE)
             .getBoolean("college_mode", false)
