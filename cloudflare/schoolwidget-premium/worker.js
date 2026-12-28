@@ -441,7 +441,6 @@ async function handleUpdate(request, env) {
       else if (text === "/auth" || text.startsWith("/auth@")) {
         await send(env, msg.chat.id, "Команда /auth больше не нужна.\n\nОткрой School Widget → School Premium → «Войти через Telegram». В боте нажми Start, затем подтверди вход кнопкой «Войти». Приложение подключится автоматически.");
       }
-      else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
       else if (text.startsWith("/start")) {
           const payload = text.match(/^\/start(?:@[A-Za-z0-9_]+)?(?:\s+(\S+))?/i)?.[1] || "";
         if (payload.startsWith("auth_")) {
@@ -466,6 +465,7 @@ async function handleUpdate(request, env) {
       else if (text === "/buy" || text.startsWith("/buy@")) await plans(env, msg.chat.id);
       else if (text === "/premium" || text.startsWith("/premium@")) await status(env, msg.chat.id, msg.from.id);
       else if (text === "/help" || text === "/paysupport" || text.startsWith("/help@") || text.startsWith("/paysupport@")) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
       else await home(env, msg.chat.id, msg.from?.first_name);
     }
     if (update.callback_query) {
