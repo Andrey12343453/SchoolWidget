@@ -143,9 +143,9 @@ class ScheduleProfilesActivity : Activity() {
         list.removeAllViews()
         val profiles = ScheduleProfileStore.list(this)
         limitLabel.text = if (PremiumManager.isActive(this)) {
-            "Сохранено профилей: ${profiles.size} · без ограничений"
+            "Сохранено профилей: ${profiles.size} · можно создавать без ограничений"
         } else {
-            "Бесплатный лимит: ${profiles.size.coerceAtMost(2)}/2 профиля · Premium снимает ограничение"
+            "Сохранено профилей: ${profiles.size} · бесплатно можно создать до 2; сохранённые профили остаются доступны"
         }
         if (profiles.isEmpty()) {
             list.addView(text(
