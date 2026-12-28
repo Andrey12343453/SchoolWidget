@@ -59,11 +59,11 @@ class ScheduleProfilesActivity : Activity() {
             setPadding(dp(8), 0, dp(18), 0)
             setOnClickListener { finish() }
         })
-        header.addView(text("Профили расписания", 21f, Color.WHITE, true))
+        header.addView(text("Расширенное расписание", 21f, Color.WHITE, true))
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         root.addView(text(
-            "Сохраняй разные варианты расписания и переключайся между ними. Каждый профиль хранит свои уроки, режим школы/колледжа и звонки.",
+            "Сохраняй отдельные расписания для разных периодов, школ и колледжа. Каждый профиль хранит уроки, режим обучения и звонки.",
             12f, 0xFFC5D0E2.toInt()
         ).apply { setPadding(dp(4), 0, dp(4), dp(12)) })
 
