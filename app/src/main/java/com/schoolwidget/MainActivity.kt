@@ -2157,7 +2157,7 @@ private fun setButtonLabel(button:android.view.View,value:String) {
   panel.addView(photoButton,LinearLayout.LayoutParams(-1,dp(46)))
   val photoOpacity=GlassControls.seekBar(this, uiAccent()).apply{
    max=75;progress=prefs.getInt("widget_background_dim",42).coerceIn(0,75)
-   isEnabled=PremiumManager.isActive(this)
+   isEnabled=PremiumManager.isActive(this@MainActivity)
    alpha=if(isEnabled) 1f else 0.55f
    setOnTouchListener { _, event ->
     if(event.action==android.view.MotionEvent.ACTION_DOWN && !PremiumManager.isActive(this@MainActivity)) {
