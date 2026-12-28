@@ -190,10 +190,11 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_login_requests (nonce TEXT PRIMARY KEY, telegram_id TEXT, device_id TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_login_requests (nonce TEXT PRIMARY KEY, telegram_id TEXT, device_id TEXT, device_name TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_app_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)")
   ]);
   try { await env.DB.prepare("ALTER TABLE premium_login_requests ADD COLUMN device_id TEXT").run(); } catch {}
+  try { await env.DB.prepare("ALTER TABLE premium_login_requests ADD COLUMN device_name TEXT").run(); } catch {}
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
 const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
@@ -453,8 +454,9 @@ async function handleUpdate(request, env) {
             if (Number(claimed.meta?.changes || 0) !== 1) {
               await send(env,msg.chat.id,"Запрос входа уже использован или истёк. Начни вход заново в приложении.");
             } else {
-              const login = await env.DB.prepare("SELECT device_id FROM premium_login_requests WHERE nonce = ?").bind(nonce).first();
-              await sendConfigured(env,msg.chat.id,"auth_confirm_text","Устройство: "+String(login?.device_id || "неизвестно")+"\\n\\n","",[[
+              const login = await env.DB.prepare("SELECT device_name FROM premium_login_requests WHERE nonce = ?").bind(nonce).first();
+              const deviceName = String(login?.device_name || "Android-устройство").replace(/[\\r\\n\\u0000-\\u001F]/g, " ").slice(0, 80);
+              await sendConfigured(env,msg.chat.id,"auth_confirm_text","Устройство: "+deviceName+"\\n\\n","",[[
                 { text: "✅ Войти", callback_data: "login:confirm:" + nonce },
                 { text: "✖️ Не входить", callback_data: "login:cancel:" + nonce }
               ]]);
@@ -648,10 +650,11 @@ export default {
       await ensureSchema(env);
       let body = {}; try { body = await request.json(); } catch {}
       const deviceId = String(body.device_id || "").slice(0, 80);
+      const deviceName = String(body.device_name || "Android-устройство").replace(/[\\r\\n\\u0000-\\u001F]/g, " ").trim().slice(0, 80) || "Android-устройство";
       if (!/^[a-zA-Z0-9-]{8,80}$/.test(deviceId)) return json({ok:false,error:"Invalid device id"},400);
       const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2,"0")).join("");
       await env.DB.prepare("UPDATE premium_login_requests SET status='cancelled' WHERE device_id=? AND status IN ('pending','awaiting_confirmation') AND expires_at>?").bind(deviceId,now()).run();
-      await env.DB.prepare("INSERT INTO premium_login_requests(nonce,device_id,status,created_at,expires_at) VALUES(?,?,'pending',?,?)").bind(nonce,deviceId,now(),now()+600).run();
+      await env.DB.prepare("INSERT INTO premium_login_requests(nonce,device_id,device_name,status,created_at,expires_at) VALUES(?,?,?,'pending',?,?)").bind(nonce,deviceId,deviceName,now(),now()+600).run();
       return json({ok:true,nonce,device_id:deviceId,bot_url:"https://t.me/SchoolWidgetPremiumBot?start=auth_"+nonce,expires_in:600});
     }
     if (request.method === "POST" && url.pathname === "/api/auth/poll") {
