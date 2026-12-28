@@ -21,6 +21,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Validate Cloudflare Worker syntax
+        shell: bash
+        run: |
+          node --input-type=module --check < cloudflare/schoolwidget-premium/worker.js
+          node --input-type=module --check < cloudflare/schoolwidget-subscribe-code-worker.js
       - name: Extract New Year video frames for Android widget
         shell: bash
         run: |
