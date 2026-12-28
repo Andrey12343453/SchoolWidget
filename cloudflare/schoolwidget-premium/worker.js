@@ -114,14 +114,14 @@ function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===Str
 const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
 welcome_text:"💎 Добро пожаловать в School Premium!",
 before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.",
-plans_text:"School Premium — подписка для расширенных возможностей School Widget.\\n\\n🐾 Premium Pets — 3D-питомцы и реакции.\\n🧊 Premium Widgets — дополнительные оформления виджетов.\\n🎞 Живые оформления и видеообои.\\n📅 Расширенное расписание.\\n🔔 Умные уведомления.\\n🎨 Эксклюзивные темы.\\n\\nОсновные функции приложения остаются бесплатными.",
-help_text:"💎 School Premium открывает дополнительные возможности и оформление School Widget.\\n\\nВ Premium входят: 3D-питомцы, дополнительные виджеты, живые оформления, расширенное расписание, умные уведомления и эксклюзивные темы.\\n\\nПодписка привязана к Telegram-аккаунту. По вопросам доступа напиши в @SchoolWidgetHelpBot.",
+plans_text:"School Premium — подписка для расширенных возможностей School Widget.\n\n🐾 Premium Pets — 3D-питомцы и реакции.\n🧊 Premium Widgets — дополнительные оформления виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенное расписание.\n🔔 Умные уведомления.\n🎨 Эксклюзивные темы.\n\nОсновные функции приложения остаются бесплатными.",
+help_text:"💎 School Premium открывает дополнительные возможности и оформление School Widget.\n\nВ Premium входят: 3D-питомцы, дополнительные виджеты, живые оформления, расширенное расписание, умные уведомления и эксклюзивные темы.\n\nПодписка привязана к Telegram-аккаунту. По вопросам доступа напиши в @SchoolWidgetHelpBot.",
 status_empty_text:"У тебя пока нет активной подписки School Premium.",
 status_active_text:"💎 School Premium активен!",
 documents_text:"📚 Документы School Premium:",
 payment_unavailable_text:"💳 Оплата в рублях пока не подключена. Покупка временно недоступна. Уже активные подписки продолжают работать.",
-auth_start_text:"👋 Telegram подключён к запросу входа School Widget.\\n\\nТеперь отправь команду /auth.",
-auth_confirm_text:"🔐 Подтверждение входа\\n\\nВойти в School Widget под этим Telegram-аккаунтом? Если подписки нет, войдёшь без Premium. Если она есть, приложение получит Premium до даты окончания.",
+auth_start_text:"👋 Telegram подключён к запросу входа School Widget.\n\nТеперь отправь команду /auth.",
+auth_confirm_text:"🔐 Подтверждение входа\n\nВойти в School Widget под этим Telegram-аккаунтом? Если подписки нет, войдёшь без Premium. Если она есть, приложение получит Premium до даты окончания.",
 auth_success_text:"✅ Вход подтверждён. Вернись в School Widget — подключение завершится автоматически.",
 auth_cancel_text:"Вход отменён. Чтобы подключить аккаунт, начни процесс заново в School Widget."
 };
@@ -130,7 +130,7 @@ async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,priceRub:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
 async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"📝 Изменить сообщения",callback_data:"admin:texts"}],[{text:"🔘 Изменить кнопки",callback_data:"admin:buttons"}],[{text:"💰 Цены и сроки",callback_data:"admin:prices"}],[{text:"📚 Ссылки на документы",callback_data:"admin:docs"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
-async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\\n\\nОтправь новое значение одним сообщением. Можно использовать переносы строк и Premium Emoji.\\n/reset — вернуть исходное значение; /cancel — отмена.");}
+async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\n\nОтправь новое значение одним сообщением. Можно использовать переносы строк и Premium Emoji.\n/reset — вернуть исходное значение; /cancel — отмена.");}
 async function adminInput(env,msg){
  const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();
  if(!s)return false;
@@ -143,7 +143,7 @@ async function adminInput(env,msg){
   return true;
  }
  if(k.startsWith("ui_")&&k.endsWith("_icon")){
-  if(v==="/clear")await setSetting(env,k,"");
+  if(v==="/clear")await setSetting(env,k,"none");
   else{
    const entity=(Array.isArray(msg.entities)?msg.entities:[]).find(x=>x.type==="custom_emoji"&&typeof x.custom_emoji_id==="string");
    const iconId=entity?entity.custom_emoji_id:v;
@@ -171,7 +171,7 @@ async function uiButton(env,key,fallback,action={}) {
   const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
   const button={text,...action};
   if(/^\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
-  else {
+  else if(icon!=="none") {
     const map = await getPackEmojiMap(env);
     const match = Object.keys(map).sort((a,b)=>b.length-a.length).find(symbol => fallback.includes(symbol));
     if (match) button.icon_custom_emoji_id = map[match];
@@ -336,7 +336,6 @@ async function handleUpdate(request, env) {
           [{text:"Тариф: 12 месяцев",callback_data:"admin:button:plan_year"}],
           [{text:"Назад к тарифам",callback_data:"admin:button:plans_back"}],
           [{text:"Документы перед оплатой",callback_data:"admin:button:pay_docs"}],
-          [{text:"Тарифы: назад",callback_data:"admin:button:plans_back"}],
           [{text:"Нет подписки: тарифы",callback_data:"admin:button:status_buy"}],
           [{text:"Продлить подписку",callback_data:"admin:button:status_extend"}],
           [{text:"Статус: главное меню",callback_data:"admin:button:status_home"}],
