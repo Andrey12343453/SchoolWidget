@@ -28,7 +28,7 @@ function json(data, status = 200) {
   });
 }
 function now() { return Math.floor(Date.now() / 1000); }
-function paymentMode(env) { return String(env.ROLLYPAY_MODE || "sandbox").toLowerCase() === "live" ? "live" : "sandbox"; }
+function paymentMode(_env) { return "live"; }
 async function telegram(env, method, body = {}) {
   if (!env.BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
   const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, {
