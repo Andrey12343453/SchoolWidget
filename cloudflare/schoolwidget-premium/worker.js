@@ -66,7 +66,25 @@ async function send(env, chatId, text, keyboard, entities) {
   }
   const allEntities = [...(entities || []), ...generated];
   if (allEntities.length) body.entities = allEntities;
-  return telegram(env, "sendMessage", body);
+  try {
+    return await telegram(env, "sendMessage", body);
+  } catch (error) {
+    // Keep the bot usable if Telegram rejects custom emoji for this bot account.
+    const fallback = { ...body };
+    delete fallback.entities;
+    if (fallback.reply_markup?.inline_keyboard) {
+      fallback.reply_markup = {
+        inline_keyboard: fallback.reply_markup.inline_keyboard.map(row =>
+          row.map(button => {
+            const clean = { ...button };
+            delete clean.icon_custom_emoji_id;
+            return clean;
+          })
+        )
+      };
+    }
+    return telegram(env, "sendMessage", fallback);
+  }
 }
 async function sendConfigured(env, chatId, key, prefix = "", suffix = "", keyboard) {
   const value = await getSetting(env, key);
