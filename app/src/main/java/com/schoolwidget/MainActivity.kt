@@ -1258,7 +1258,6 @@ class MainActivity:Activity() {
    content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   }
   setting("School Premium",PremiumManager.cachedSummary(this)){startActivity(Intent(this,PremiumActivity::class.java))}
-  setting("Электронный дневник","«Моя школа» · расписание, оценки и домашние задания"){PremiumGate.requirePremium(this@MainActivity,PremiumFeature.ELECTRONIC_DIARY){startActivity(Intent(this@MainActivity,DiaryActivity::class.java))}}
   setting("Расширенное расписание","Сохраняй профили занятий, режимы обучения и звонки; бесплатно доступны 2 профиля"){startActivity(Intent(this,ScheduleProfilesActivity::class.java))}
   setting("School Pets","Выбрать питомца, настроить анимации и звуки"){startActivity(Intent(this,SchoolPetsActivity::class.java))}
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}

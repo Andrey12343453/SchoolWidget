@@ -15,7 +15,6 @@
         android:theme="@style/SchoolWidgetAppTheme"
         android:supportsRtl="true">
         <activity android:name=".PlannerActivity" android:exported="false" />
-        <activity android:name=".DiaryActivity" android:exported="false" />
         <activity android:name=".SchoolPetsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PremiumActivity" android:exported="false" />
         <activity android:name=".ScheduleProfilesActivity" android:exported="false" />
