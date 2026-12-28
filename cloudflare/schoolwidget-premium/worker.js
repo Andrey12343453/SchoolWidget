@@ -44,9 +44,13 @@ function normalizeEmoji(value) {
 }
 const EMOJI_ALIASES = {
   "🧊": ["❄️", "❄", "🌨️", "⛄"],
-  "🎞": ["🎬", "🎥", "📽"],
+  "🎞": ["🎬", "🎥", "📽", "📽️"],
   "📅": ["🗓️", "🗓", "📆"],
-  "🎨": ["🖌️", "🖌", "🖍️", "🖍", "✏️"]
+  "🎨": ["🖌️", "🖌", "🖍️", "🖍", "✏️"],
+  "🐾": ["🐾", "🐈", "🐕"],
+  "💎": ["💎", "💠", "🔷"],
+  "🔔": ["🔔", "🛎️", "🛎"],
+  "💳": ["💳", "💰", "🪙"]
 };
 function findAnimatedEmoji(map, symbol) {
   const key = normalizeEmoji(symbol);
@@ -85,7 +89,11 @@ async function getPackEmojiMap(env) {
 async function send(env, chatId, text, keyboard, entities) {
   const map = await getPackEmojiMap(env);
   const generated = [];
-  const occupied = (entities || []).map(e => [e.offset, e.offset + e.length]);
+  // Existing custom-emoji entities may point to static Premium glyphs saved earlier.
+  // We intentionally allow generated animated entities to replace overlapping custom emoji.
+  const occupied = (entities || [])
+    .filter(e => e && e.type !== "custom_emoji")
+    .map(e => [e.offset, e.offset + e.length]);
   const symbols = [...new Set([...Object.keys(map), ...Object.keys(EMOJI_ALIASES).map(normalizeEmoji)])].sort((a, b) => b.length - a.length);
 
   // Telegram entity offsets are UTF-16 code units, matching JavaScript string indexes.
@@ -120,7 +128,13 @@ async function send(env, chatId, text, keyboard, entities) {
     }
   }
 
-  const allEntities = [...(entities || []), ...generated];
+  const animatedRanges = generated.map(e => [e.offset, e.offset + e.length]);
+  const retainedEntities = (entities || []).filter(e => {
+    if (!e || e.type !== "custom_emoji") return true;
+    const end = e.offset + e.length;
+    return !animatedRanges.some(([start, stop]) => e.offset < stop && end > start);
+  });
+  const allEntities = [...retainedEntities, ...generated].sort((a,b) => a.offset - b.offset);
   const wireKeyboard = (restoreFallback = false, removeIcons = false) => keyboard
     ? keyboard.map(row => row.map(button => {
         const clean = { ...button };
