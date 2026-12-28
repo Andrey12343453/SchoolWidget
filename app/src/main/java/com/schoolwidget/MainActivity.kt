@@ -1258,12 +1258,12 @@ class MainActivity:Activity() {
    content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   }
   setting("School Premium",PremiumManager.cachedSummary(this)){startActivity(Intent(this,PremiumActivity::class.java))}
-  setting("Профили расписания","Сохраняй и переключай разные варианты уроков и звонков"){startActivity(Intent(this,ScheduleProfilesActivity::class.java))}
+  setting("Расширенное расписание","Сохраняй профили занятий, режимы обучения и звонки; бесплатно доступны 2 профиля"){startActivity(Intent(this,ScheduleProfilesActivity::class.java))}
   setting("School Pets","Выбрать питомца, настроить анимации и звуки"){startActivity(Intent(this,SchoolPetsActivity::class.java))}
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}
   setting("Режим обучения",if(collegeMode) "Колледж · расписание по неделям" else "Школа · обычное расписание"){showStudyModeDialog()}
   setting("Каникулы",HolidayStore.settingsDescription(this)){showHolidaySettingsDialog()}
-  setting("Напоминания об уроках","Уведомления за 1 или 2 минуты до начала занятия"){showLessonReminderDialog()}
+  setting("Напоминания об уроках","1–2 минуты бесплатно · 5–10 минут и окончание урока — Premium"){showLessonReminderDialog()}
   content.addView(label("ВНЕШНИЙ ВИД",10f,0xFFC9BEFF.toInt(),true).apply{setPadding(dp(3),dp(2),0,dp(9))})
   setting("Оформление приложения","Цвета, прозрачность, фон и анимации"){showAppAppearance()}
    setting("Стекло во всём приложении","Полностью отключить или вернуть Liquid Glass в приложении и на всех виджетах"){showGlobalGlassDialog()}
@@ -3074,14 +3074,20 @@ private fun openSourceCode() {
   panel.addView(enabled,LinearLayout.LayoutParams(-1,dp(52)))
   panel.addView(label("ЗА СКОЛЬКО МИНУТ",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   val intervals=listOf(1,2,5,10)
-  val labels=listOf("За 1 минуту","За 2 минуты","За 5 минут","За 10 минут")
+  val labels=listOf("За 1 минуту · бесплатно","За 2 минуты · бесплатно","✦ За 5 минут · Premium","✦ За 10 минут · Premium")
   val delay=Spinner(this).apply{
    adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
    setSelection(intervals.indexOf(prefs.getInt("minutes",2)).coerceAtLeast(0))
   }
   panel.addView(delay,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4)})
-  val endEnabled=GlassControls.switch(this, uiAccent()).apply{text="Напоминать об окончании уроков";isChecked=prefs.getBoolean("end_enabled",false);setTextColor(Color.WHITE)}
+  val premiumAvailable=PremiumManager.isActive(this)
+  val endEnabled=GlassControls.switch(this, uiAccent()).apply{
+   text=if(premiumAvailable) "Напоминать об окончании уроков" else "✦ Напоминать об окончании уроков · Premium"
+   isChecked=prefs.getBoolean("end_enabled",false) && premiumAvailable
+   setTextColor(Color.WHITE)
+  }
   panel.addView(endEnabled,LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
+  panel.addView(label("1–2 минуты доступны бесплатно; интервалы 5–10 минут и напоминание об окончании входят в School Premium.",10f,0xFF9FA9BC.toInt()),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2)})
   panel.addView(label("ЗА СКОЛЬКО МИНУТ ДО КОНЦА",10f,0xFFC9BEFF.toInt(),true),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
   val endDelay=Spinner(this).apply{
    adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)
@@ -3103,7 +3109,7 @@ private fun openSourceCode() {
      Toast.makeText(this,"Настройки напоминаний сохранены",Toast.LENGTH_SHORT).show()
      dialog.dismiss()
     }
-    if(startMinutes>2 || finishMinutes>2 || endEnabled.isChecked) {
+    if(startMinutes>2 || endEnabled.isChecked) {
      PremiumGate.requirePremium(this,PremiumFeature.SMART_NOTIFICATIONS,save)
     } else save()
    }
