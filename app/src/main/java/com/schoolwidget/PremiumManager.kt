@@ -99,7 +99,8 @@ object PremiumManager {
     fun refresh(context: Context, callback: (SchoolPremiumStatus) -> Unit) {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val token = prefs.getString(PREMIUM_TOKEN_KEY, null) ?: prefs.getString(TOKEN_KEY, null)
+        val premiumToken = prefs.getString(PREMIUM_TOKEN_KEY, null)
+        val token = premiumToken ?: prefs.getString(TOKEN_KEY, null)
 
         if (token.isNullOrBlank()) {
             main.post {
@@ -130,12 +131,14 @@ object PremiumManager {
                     val json = JSONObject(raw)
 
                     if (code == 401 || json.optBoolean("authorized", true).not()) {
-                        prefs.edit()
+                        val edit = prefs.edit()
                             .remove(ACTIVE_KEY)
                             .remove(EXPIRES_KEY)
                             .remove(TOKEN_FINGERPRINT_KEY)
+                            .remove(PREMIUM_TELEGRAM_ID_KEY)
                             .putLong(CHECKED_KEY, System.currentTimeMillis() / 1000L)
-                            .apply()
+                        if (premiumToken != null) edit.remove(PREMIUM_TOKEN_KEY) else edit.remove(TOKEN_KEY)
+                        edit.apply()
                         SchoolPremiumStatus(false, false, null, "Сессия Telegram истекла. Переподключи аккаунт в приложении.")
                     } else if (code !in 200..299 || !json.optBoolean("ok", false)) {
                         SchoolPremiumStatus(
