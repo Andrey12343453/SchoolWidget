@@ -195,20 +195,7 @@ async function plans(env,ch){
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
  const price = p => p.priceRub+" ₽";
  await send(env,ch,
-  "💎 Тарифы School Premium\n\n"+
-  "School Premium — платная подписка для расширенных возможностей School Widget. Она нужна тем, кто хочет больше персонализации и дополнительных инструментов для учёбы.\n\n"+
-  "🐾 Premium Pets — 3D-питомцы, дополнительные варианты и реакции.\n"+
-  "🧊 Premium Widgets — дополнительные оформления и настройки виджетов.\n"+
-  "🎞 Живые оформления — анимированные фоны и видеообои.\n"+
-  "📅 Расширенное расписание — дополнительные шаблоны и профили.\n"+
-  "🔔 Умные уведомления — расширенные сценарии напоминаний.\n"+
-  "🎨 Premium Themes — эксклюзивные темы оформления.\n\n"+
-  "Базовые функции расписания и виджетов остаются доступны бесплатно. Premium не обязателен для обычного использования приложения.\n\n"+
-  "Выбери срок подписки:\n"+
-  "1 месяц — "+price(m)+"\n"+
-  "3 месяца — "+price(q)+"\n"+
-  "12 месяцев — "+price(y)+"\n\n"+
-  "Оплата в рублях появится позже. Сейчас покупка временно недоступна.",
+  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\nОплата в рублях появится позже. Сейчас покупка временно недоступна.",
   [
    [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
    [await uiButton(env,"plan_quarter","3 месяца · "+price(q),{callback_data:"premium:plan:quarter"})],
@@ -235,7 +222,7 @@ async function status(env, chatId, telegramId) {
     return;
   }
   const date = new Date(Number(row.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
-  await sendConfigured(env,chatId,"status_active_text","","\\n\\nДата окончания: "+date+" (МСК).",[
+  await sendConfigured(env,chatId,"status_active_text","","\n\nДата окончания: "+date+" (МСК).",[
     [await uiButton(env,"status_extend","🔄 Продлить",{callback_data:"premium:buy"})],
     [await uiButton(env,"status_home","⬅️ Главное меню",{callback_data:"premium:home"})]
   ]);
@@ -349,6 +336,10 @@ async function handleUpdate(request, env) {
           [{text:"Тариф: 12 месяцев",callback_data:"admin:button:plan_year"}],
           [{text:"Назад к тарифам",callback_data:"admin:button:plans_back"}],
           [{text:"Документы перед оплатой",callback_data:"admin:button:pay_docs"}],
+          [{text:"Тарифы: назад",callback_data:"admin:button:plans_back"}],
+          [{text:"Нет подписки: тарифы",callback_data:"admin:button:status_buy"}],
+          [{text:"Продлить подписку",callback_data:"admin:button:status_extend"}],
+          [{text:"Статус: главное меню",callback_data:"admin:button:status_home"}],
           [{text:"Перейти к оплате",callback_data:"admin:button:pay_checkout"}],
           [{text:"Назад к тарифам (оплата)",callback_data:"admin:button:pay_back"}],
           [{text:"Соглашение",callback_data:"admin:button:docs_terms"}],
@@ -397,9 +388,7 @@ async function handleUpdate(request, env) {
       } else if (data === "premium:home") await home(env, chatId);
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
-      else if (data === "premium:help") await send(env, chatId,
-        "💎 Что такое School Premium?\n\nЭто дополнительная подписка для School Widget. Она открывает расширенные возможности и оформление, но не обязательна: основные функции приложения остаются бесплатными.\n\nВ Premium входят:\n🐾 3D-питомцы и дополнительные реакции.\n🧊 Дополнительные стили виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенные шаблоны расписания.\n🔔 Дополнительные сценарии умных уведомлений.\n🎨 Эксклюзивные темы.\n\nКак это работает?\n1. Выбери срок подписки.\n2. Оплата в рублях появится позже — сейчас покупка временно недоступна.\n3. После запуска оплаты подтверждённый платёж активирует Premium на оплаченный срок.\n4. Когда срок закончится, Premium-функции отключатся, а обычные функции приложения останутся доступны.\n\nПодписка привязана к Telegram-аккаунту. Если возник вопрос по оплате или доступу, напиши в @SchoolWidgetHelpBot.",
-        [[await uiButton(env,"help_plans","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],[await uiButton(env,"help_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
+      else if (data === "premium:help") await sendConfigured(env,chatId,"help_text","","",[[await uiButton(env,"help_plans","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],[await uiButton(env,"help_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
       else if (data === "premium:documents") await documents(env, chatId);
       else if (data.startsWith("premium:documents:")) {
         const planId = data.slice("premium:documents:".length);
@@ -416,7 +405,7 @@ async function handleUpdate(request, env) {
           ]);
         }
       } else if (data.startsWith("premium:pay:")) {
-        await send(env, chatId, "💳 Оплата только в рублях будет добавлена позже. Сейчас покупка School Premium временно недоступна. Уже активные подписки продолжают работать.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+        await sendConfigured(env,chatId,"payment_unavailable_text","","",[[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
       }
     }
   } catch (error) {
