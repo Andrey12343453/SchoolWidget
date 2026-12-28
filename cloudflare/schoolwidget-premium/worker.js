@@ -455,8 +455,8 @@ async function handleUpdate(request, env) {
               await send(env,msg.chat.id,"Запрос входа уже использован или истёк. Начни вход заново в приложении.");
             } else {
               const login = await env.DB.prepare("SELECT device_name FROM premium_login_requests WHERE nonce = ?").bind(nonce).first();
-              const deviceName = String(login?.device_name || "Android-устройство").replace(/[\\r\\n\\u0000-\\u001F]/g, " ").slice(0, 80);
-              await sendConfigured(env,msg.chat.id,"auth_confirm_text","Устройство: "+deviceName+"\\n\\n","",[[
+              const deviceName = String(login?.device_name || "Android-устройство").replace(/[\r\n\u0000-\u001F]/g, " ").slice(0, 80);
+              await sendConfigured(env,msg.chat.id,"auth_confirm_text","Устройство: "+deviceName+"\n\n","",[[
                 { text: "✅ Войти", callback_data: "login:confirm:" + nonce },
                 { text: "✖️ Не входить", callback_data: "login:cancel:" + nonce }
               ]]);
