@@ -28,6 +28,9 @@ async function telegram(env, method, body = {}) {
   if (!response.ok || !data.ok) throw new Error(data.description || "Telegram API error");
   return data.result;
 }
+function normalizeEmoji(value) {
+  return String(value || "").replace(/[\\uFE0E\\uFE0F]/g, "");
+}
 async function getPackEmojiMap(env) {
   if (!emojiPackMapPromise) {
     emojiPackMapPromise = Promise.all(EMOJI_PACKS.map(async name => {
@@ -38,7 +41,8 @@ async function getPackEmojiMap(env) {
       for (const set of sets) {
         for (const sticker of (set?.stickers || [])) {
           if (sticker.type !== "custom_emoji" || !sticker.custom_emoji_id || !sticker.emoji || !(sticker.is_animated || sticker.is_video)) continue;
-          if (!map[sticker.emoji]) map[sticker.emoji] = sticker.custom_emoji_id;
+          const key = normalizeEmoji(sticker.emoji);
+          if (key && !map[key]) map[key] = sticker.custom_emoji_id;
         }
       }
       return map;
@@ -53,15 +57,30 @@ async function send(env, chatId, text, keyboard, entities) {
   const generated = [];
   const occupied = (entities || []).map(e => [e.offset, e.offset + e.length]);
   const symbols = Object.keys(map).sort((a, b) => b.length - a.length);
-  for (const symbol of symbols) {
-    let at = 0;
-    while ((at = text.indexOf(symbol, at)) !== -1) {
-      const end = at + symbol.length;
-      if (!occupied.some(([start, stop]) => at < stop && end > start)) {
-        generated.push({ type: "custom_emoji", offset: at, length: symbol.length, custom_emoji_id: map[symbol] });
-        occupied.push([at, end]);
+  // Match emoji with or without the optional variation selector (U+FE0F).
+  for (let at = 0; at < text.length;) {
+    let matched = null;
+    for (const symbol of symbols) {
+      let end = at;
+      let candidate = "";
+      while (end < text.length && candidate.length <= symbol.length + 2) {
+        const point = String.fromCodePoint(text.codePointAt(end));
+        candidate += point;
+        end += point.length;
+        const normalized = normalizeEmoji(candidate);
+        if (normalized === symbol) { matched = { start: at, end, id: map[symbol] }; break; }
+        if (!symbol.startsWith(normalized)) break;
       }
-      at = end;
+      if (matched) break;
+    }
+    if (matched) {
+      if (!occupied.some(([start, stop]) => matched.start < stop && matched.end > start)) {
+        generated.push({ type: "custom_emoji", offset: matched.start, length: matched.end - matched.start, custom_emoji_id: matched.id });
+        occupied.push([matched.start, matched.end]);
+      }
+      at = matched.end;
+    } else {
+      at += String.fromCodePoint(text.codePointAt(at)).length;
     }
   }
   const allEntities = [...(entities || []), ...generated];
@@ -180,7 +199,8 @@ async function uiButton(env,key,fallback,action={}) {
   if(/^\d{5,}$/.test(icon)) button.icon_custom_emoji_id=icon;
   else if(icon!=="none") {
     const map = await getPackEmojiMap(env);
-    const match = Object.keys(map).sort((a,b)=>b.length-a.length).find(symbol => fallback.includes(symbol));
+    const normalizedFallback = normalizeEmoji(fallback);
+    const match = Object.keys(map).sort((a,b)=>b.length-a.length).find(symbol => normalizedFallback.includes(symbol));
     if (match) button.icon_custom_emoji_id = map[match];
   }
   return button;
