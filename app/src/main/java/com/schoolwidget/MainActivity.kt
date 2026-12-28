@@ -1261,7 +1261,6 @@ class MainActivity:Activity() {
   setting("Профили расписания","Сохраняй и переключай разные варианты уроков и звонков"){startActivity(Intent(this,ScheduleProfilesActivity::class.java))}
   setting("School Pets","Выбрать питомца, настроить анимации и звуки"){startActivity(Intent(this,SchoolPetsActivity::class.java))}
   setting("Учебный планер","Домашние задания, дедлайны и фокус-сессии"){startActivity(Intent(this,PlannerActivity::class.java))}
-  setting("School AI MAX","Умный помощник · 30 бесплатных сообщений в сутки"){startActivity(Intent(this,SchoolAiActivity::class.java))}
   setting("Режим обучения",if(collegeMode) "Колледж · расписание по неделям" else "Школа · обычное расписание"){showStudyModeDialog()}
   setting("Каникулы",HolidayStore.settingsDescription(this)){showHolidaySettingsDialog()}
   setting("Напоминания об уроках","Уведомления за 1 или 2 минуты до начала занятия"){showLessonReminderDialog()}
