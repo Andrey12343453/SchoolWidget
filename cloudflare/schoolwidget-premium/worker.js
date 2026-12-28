@@ -113,12 +113,28 @@ async function home(env,chatId,firstName){const greeting=firstName?", "+firstNam
 async function plans(env,ch){
  if(await getSetting(env,"sales_enabled")!=="1"){await send(env,ch,"⏸ Продажи временно приостановлены.",[[await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]]);return;}
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
- await send(env,ch,"💎 Тарифы School Premium:\n\n1 месяц — "+m.stars+" ⭐\n3 месяца — "+q.stars+" ⭐\n12 месяцев — "+y.stars+" ⭐",[
-  [await uiButton(env,"plan_month","1 месяц · "+m.stars+" ⭐",{callback_data:"premium:plan:month"})],
-  [await uiButton(env,"plan_quarter","3 месяца · "+q.stars+" ⭐",{callback_data:"premium:plan:quarter"})],
-  [await uiButton(env,"plan_year","12 месяцев · "+y.stars+" ⭐",{callback_data:"premium:plan:year"})],
-  [await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]
- ]);
+ const price = p => p.stars+" ⭐ / "+p.priceRub+" ₽";
+ await send(env,ch,
+  "💎 Тарифы School Premium\\n\\n"+
+  "School Premium — платная подписка для расширенных возможностей School Widget. Она нужна тем, кто хочет больше персонализации и дополнительных инструментов для учёбы.\\n\\n"+
+  "🐾 Premium Pets — 3D-питомцы, дополнительные варианты и реакции.\\n"+
+  "🧊 Premium Widgets — дополнительные оформления и настройки виджетов.\\n"+
+  "🎞 Живые оформления — анимированные фоны и видеообои.\\n"+
+  "📅 Расширенное расписание — дополнительные шаблоны и профили.\\n"+
+  "🔔 Умные уведомления — расширенные сценарии напоминаний.\\n"+
+  "🎨 Premium Themes — эксклюзивные темы оформления.\\n\\n"+
+  "Базовые функции расписания и виджетов остаются доступны бесплатно. Premium не обязателен для обычного использования приложения.\\n\\n"+
+  "Выбери срок подписки:\\n"+
+  "1 месяц — "+price(m)+"\\n"+
+  "3 месяца — "+price(q)+"\\n"+
+  "12 месяцев — "+price(y)+"\\n\\n"+
+  "Оплата в этом боте проходит Telegram Stars. Цена в рублях указана для ориентира; списание будет в ⭐.",
+  [
+   [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
+   [await uiButton(env,"plan_quarter","3 месяца · "+price(q),{callback_data:"premium:plan:quarter"})],
+   [await uiButton(env,"plan_year","12 месяцев · "+price(y),{callback_data:"premium:plan:year"})],
+   [await uiButton(env,"plans_back","⬅️ Назад",{callback_data:"premium:home"})]
+  ]);
 }
 
 async function documents(env,ch,back="premium:home"){
@@ -349,7 +365,9 @@ async function handleUpdate(request, env) {
       } else if (data === "premium:home") await home(env, chatId, cb.from?.first_name);
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
-      else if (data === "premium:help") await send(env, chatId, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else if (data === "premium:help") await send(env, chatId,
+        "💎 Что такое School Premium?\\n\\nЭто дополнительная подписка для School Widget. Она открывает расширенные возможности и оформление, но не обязательна: основные функции приложения остаются бесплатными.\\n\\nВ Premium входят:\\n🐾 3D-питомцы и дополнительные реакции.\\n🧊 Дополнительные стили виджетов.\\n🎞 Живые оформления и видеообои.\\n📅 Расширенные шаблоны расписания.\\n🔔 Дополнительные сценарии умных уведомлений.\\n🎨 Эксклюзивные темы.\\n\\nКак это работает?\\n1. Выбери срок подписки и оплати счёт в Telegram Stars.\\n2. В приложении войди через тот же Telegram-аккаунт.\\n3. School Widget проверит подписку и включит Premium-функции на оплаченный срок.\\n4. Когда срок закончится, Premium-функции отключатся, а обычные функции приложения останутся доступны.\\n\\nПодписка привязана к Telegram-аккаунту. Если возник вопрос по оплате или доступу, напиши в @SchoolWidgetHelpBot.",
+        [[await uiButton(env,"help_plans","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],[await uiButton(env,"help_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
       else if (data === "premium:documents") await documents(env, chatId);
       else if (data.startsWith("premium:documents:")) {
         const planId = data.slice("premium:documents:".length);
@@ -359,7 +377,7 @@ async function handleUpdate(request, env) {
         const planId = data.slice("premium:plan:".length);
         const plan = await getPlan(env, planId);
         if (plan) {
-          await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» за " + plan.stars + " ⭐.\n\n", "", [
+          await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» — " + plan.stars + " ⭐ / " + plan.priceRub + " ₽.\n\nОплата будет списана в Telegram Stars.\n\n", "", [
             [await uiButton(env, "pay_docs", "📚 Документы", { callback_data: "premium:documents:" + planId })],
             [await uiButton(env, "pay_checkout", "⭐ Перейти к оплате", { callback_data: "premium:pay:" + planId })],
             [await uiButton(env, "pay_back", "⬅️ К тарифам", { callback_data: "premium:buy" })]
