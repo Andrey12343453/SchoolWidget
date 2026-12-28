@@ -315,7 +315,7 @@ async function plans(env,ch){
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
  const price = p => p.priceRub+" ₽";
  await send(env,ch,
-  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\n"+(await getSetting(env,"payment_unavailable_text")),
+  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\n🧪 Сейчас работает только тестовый режим Sandbox — реальные деньги не списываются.",
   [
    [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
    [await uiButton(env,"plan_quarter","3 месяца · "+price(q),{callback_data:"premium:plan:quarter"})],
@@ -330,6 +330,73 @@ async function documents(env,ch,back="premium:home"){
   [await uiButton(env,"docs_privacy","🔒 Политика конфиденциальности",{url:await getSetting(env,"privacy_url")})],
   [await uiButton(env,"docs_back","⬅️ Назад",{callback_data:back})]
  ]);
+}
+
+
+function randomHex(bytes = 16) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function createRollyPayPayment(env, order) {
+  if (!env.ROLLYPAY_API_KEY) throw new Error("ROLLYPAY_API_KEY is not configured");
+  const response = await fetch("https://rollypay.io/api/v1/payments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": env.ROLLYPAY_API_KEY, "X-Nonce": crypto.randomUUID() },
+    body: JSON.stringify({
+      amount: Number(order.amount_rub).toFixed(2), payment_currency: "RUB",
+      order_id: order.order_id, description: "School Premium — " + order.plan_title,
+      metadata: { product: "school_premium", plan_id: order.plan_id }, test: true
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.pay_url || !data.payment_id) throw new Error("RollyPay API: " + String(data.message || data.error || response.status).slice(0, 180));
+  await env.DB.prepare("UPDATE premium_orders SET provider_payment_id=?,status='pending' WHERE order_id=? AND status='created'").bind(String(data.payment_id), order.order_id).run();
+  return data;
+}
+function safeHexEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function verifyRollyPaySignature(rawBody, timestamp, signature, secret) {
+  if (!timestamp || !/^\\d+$/.test(timestamp) || !signature || !secret) return false;
+  const seconds = Number(timestamp);
+  if (!Number.isSafeInteger(seconds) || Math.abs(now() - seconds) > 600) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(timestamp + "." + rawBody));
+  const expected = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  return safeHexEqual(expected.toLowerCase(), String(signature).toLowerCase());
+}
+async function handleRollyPayWebhook(request, env) {
+  if (!env.ROLLYPAY_SIGNING_SECRET) return json({ ok: false, error: "Webhook secret is not configured" }, 503);
+  const rawBody = await request.text();
+  if (!(await verifyRollyPaySignature(rawBody, request.headers.get("X-Timestamp") || "", request.headers.get("X-Signature") || "", env.ROLLYPAY_SIGNING_SECRET))) return json({ ok: false, error: "Invalid signature" }, 403);
+  let event;
+  try { event = JSON.parse(rawBody); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
+  if (event.test !== true || event.currency !== "RUB") return json({ ok: true, ignored: true, reason: "Only RUB sandbox callbacks are enabled" });
+  const orderId = String(event.order_id || ""), paymentId = String(event.payment_id || "");
+  if (!orderId || !paymentId) return json({ ok: false, error: "Missing order/payment id" }, 400);
+  const order = await env.DB.prepare("SELECT order_id,telegram_id,plan_id,amount_rub,days,status,provider_payment_id FROM premium_orders WHERE order_id=?").bind(orderId).first();
+  if (!order || String(order.provider_payment_id || "") !== paymentId) return json({ ok: false, error: "Order/payment mismatch" }, 404);
+  if (event.status !== "paid" || event.event_type !== "payment.paid") {
+    if (["canceled", "expired"].includes(String(event.status))) await env.DB.prepare("UPDATE premium_orders SET status=? WHERE order_id=? AND status!='paid'").bind(String(event.status), orderId).run();
+    return json({ ok: true, ignored: true });
+  }
+  if (String(event.amount) !== Number(order.amount_rub).toFixed(2)) return json({ ok: false, error: "Amount mismatch" }, 400);
+  const paid = await env.DB.prepare("UPDATE premium_orders SET status='paid',paid_at=? WHERE order_id=? AND provider_payment_id=? AND status!='paid'").bind(now(), orderId, paymentId).run();
+  if (Number(paid.meta?.changes || 0) === 1) {
+    await env.DB.prepare(
+      "INSERT INTO premium_access(telegram_id,expires_at,updated_at) VALUES(?,?,?) " +
+      "ON CONFLICT(telegram_id) DO UPDATE SET expires_at=MAX(premium_access.expires_at,?)+?,updated_at=excluded.updated_at"
+    ).bind(String(order.telegram_id), now() + Number(order.days) * 86400, now(), now(), Number(order.days) * 86400).run();
+    const access = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id=?").bind(String(order.telegram_id)).first();
+    await send(env, Number(order.telegram_id),
+      "🧪 Тестовая оплата School Premium подтверждена.\\n\\nТариф: " + String(order.plan_id) +
+      "\\nДоступ до: " + new Date(Number(access.expires_at) * 1000).toLocaleString("ru-RU") +
+      "\\n\\nЭто Sandbox-платёж: реальные деньги не списывались.",
+      [[{ text: "💎 Моя подписка", callback_data: "premium:status" }]]);
+  }
+  return json({ ok: true, sandbox: true });
 }
 
 async function status(env, chatId, telegramId) {
@@ -527,14 +594,30 @@ async function handleUpdate(request, env) {
         const planId = data.slice("premium:plan:".length);
         const plan = await getPlan(env, planId);
         if (plan) {
-          await sendConfigured(env, chatId, "before_payment_text", "Ты выбрал тариф «" + plan.title + "» — " + plan.priceRub + " ₽.\n\nОплата в рублях пока не подключена. Покупка временно недоступна.\n\n", "", [
+          await sendConfigured(env, chatId, "before_payment_text", "Выбран тариф «" + plan.title + "» — " + plan.priceRub + " ₽.\n\nСейчас доступна только тестовая оплата Sandbox. Реальные деньги не списываются.\n\n", "", [
             [await uiButton(env, "pay_docs", "📚 Документы", { callback_data: "premium:documents:" + planId })],
-            [await uiButton(env, "pay_checkout", "Оплата скоро появится", { callback_data: "premium:pay:" + planId })],
+            [await uiButton(env, "pay_checkout", "🧪 Перейти к тестовой оплате", { callback_data: "premium:pay:" + planId })],
             [await uiButton(env, "pay_back", "⬅️ К тарифам", { callback_data: "premium:buy" })]
           ]);
         }
       } else if (data.startsWith("premium:pay:")) {
-        await sendConfigured(env,chatId,"payment_unavailable_text","","",[[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+        const planId = data.slice("premium:pay:".length);
+        const plan = await getPlan(env, planId);
+        if (!plan || !env.ROLLYPAY_API_KEY) {
+          await send(env, chatId, "Не удалось создать тестовый платёж. Проверь настройки RollyPay в Cloudflare.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+        } else {
+          const orderId = "swp_" + String(cb.from.id) + "_" + now() + "_" + randomHex(6);
+          await env.DB.prepare("INSERT INTO premium_orders(order_id,telegram_id,plan_id,amount_rub,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(orderId, String(cb.from.id), planId, plan.priceRub, plan.days, now()).run();
+          try {
+            const payment = await createRollyPayPayment(env, { order_id: orderId, amount_rub: plan.priceRub, plan_id: planId, plan_title: plan.title });
+            await send(env, chatId, "🧪 Тестовый платёж создан.\\n\\nТариф: " + plan.title + "\\nСумма: " + plan.priceRub + " ₽\\n\\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются.",
+              [[{ text: "🧪 Открыть тестовую оплату", url: payment.pay_url }], [await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+          } catch (error) {
+            await env.DB.prepare("UPDATE premium_orders SET status='error' WHERE order_id=? AND status='created'").bind(orderId).run();
+            console.error("RollyPay create payment failed:", String(error).slice(0, 250));
+            await send(env, chatId, "Не удалось создать тестовый платёж. Проверь API Key, настройки кассы и журнал Worker.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
+          }
+        }
       }
     }
   } catch (error) {
@@ -547,9 +630,10 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: SERVICE });
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "rubles_placeholder", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: false });
+      return json({ ok: true, service: SERVICE, databaseConfigured: Boolean(env.DB), botConfigured: Boolean(env.BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET), paymentIntegration: "rollypay_sandbox", ownerConfigured: Boolean(env.OWNER_TELEGRAM_ID), livePaymentsEnabled: false });
     }
     if (request.method === "POST" && url.pathname === "/telegram/webhook") return handleUpdate(request, env);
+    if (request.method === "POST" && url.pathname === "/rollypay/webhook") return handleRollyPayWebhook(request, env);
     if (request.method === "POST" && url.pathname === "/setup/telegram") {
       if (!env.SETUP_SECRET || request.headers.get("Authorization") !== "Bearer " + env.SETUP_SECRET) return json({ ok: false, error: "Unauthorized" }, 401);
       const hookUrl = new URL("/telegram/webhook", url.origin).toString();
