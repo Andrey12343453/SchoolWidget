@@ -121,6 +121,7 @@ class PremiumActivity : Activity() {
         content.addView(buy, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(20) })
 
         content.addView(sectionTitle("ВОЗМОЖНОСТИ ПОДПИСКИ"))
+        val themesHeader = sectionTitle("ЭКСКЛЮЗИВНЫЕ ТЕМЫ")
         PremiumFeature.values().forEach { feature ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -150,7 +151,7 @@ class PremiumActivity : Activity() {
                                 finish()
                             }
                             PremiumFeature.PREMIUM_THEMES -> {
-                                Toast.makeText(this@PremiumActivity, "Выбери тему в разделе ниже", Toast.LENGTH_SHORT).show()
+                                scroll.post { scroll.smoothScrollTo(0, themesHeader.top) }
                             }
                         }
                     }
@@ -163,7 +164,7 @@ class PremiumActivity : Activity() {
             content.addView(tile, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
 
-        content.addView(sectionTitle("ЭКСКЛЮЗИВНЫЕ ТЕМЫ"))
+        content.addView(themesHeader)
         PremiumThemeStore.themes.forEach { theme ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -194,7 +195,7 @@ class PremiumActivity : Activity() {
         }
 
         content.addView(text(
-            "Основное расписание, звонки и базовые функции School Widget остаются бесплатными.",
+            "Бесплатно остаются базовое расписание, звонки, классический виджет, один базовый питомец и напоминания за 1–2 минуты. Premium открывает расширения без отключения основных функций.",
             11f, 0xFF9EABC2.toInt()
         ).apply {
             gravity = Gravity.CENTER
