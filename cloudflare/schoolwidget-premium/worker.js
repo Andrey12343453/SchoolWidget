@@ -191,17 +191,21 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_login_requests (nonce TEXT PRIMARY KEY, telegram_id TEXT, device_id TEXT, device_name TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_app_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_app_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, device_id TEXT, device_name TEXT, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_device_actions (action_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, device_id TEXT, action_type TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)")
   ]);
   try { await env.DB.prepare("ALTER TABLE premium_login_requests ADD COLUMN device_id TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE premium_login_requests ADD COLUMN device_name TEXT").run(); } catch {}
+  try { await env.DB.prepare("ALTER TABLE premium_app_sessions ADD COLUMN device_id TEXT").run(); } catch {}
+  try { await env.DB.prepare("ALTER TABLE premium_app_sessions ADD COLUMN device_name TEXT").run(); } catch {}
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_premium_app_sessions_devices ON premium_app_sessions(telegram_id, device_id, expires_at)").run();
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
 const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
 welcome_text:"💎 Добро пожаловать в School Premium!",
 before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.",
 plans_text:"School Premium — подписка для расширенных возможностей School Widget.\n\n🐾 Premium Pets — 3D-питомцы и реакции.\n🧊 Premium Widgets — дополнительные оформления виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенное расписание.\n🔔 Умные уведомления.\n🎨 Эксклюзивные темы.\n\nОсновные функции приложения остаются бесплатными.",
-help_text:"💎 School Premium открывает дополнительные возможности и оформление School Widget.\n\nВ Premium входят: 3D-питомцы, дополнительные виджеты, живые оформления, расширенное расписание, умные уведомления и эксклюзивные темы.\n\nПодписка привязана к Telegram-аккаунту. По вопросам доступа напиши в @SchoolWidgetHelpBot.",
+help_text:"💎 School Premium открывает дополнительные возможности и оформление School Widget.\n\nВ Premium входят: 3D-питомцы, дополнительные виджеты, живые оформления, расширенное расписание, умные уведомления и эксклюзивные темы.\n\nПодписка привязана к Telegram-аккаунту. Для просмотра и отвязки устройств используй /unlink_device. По вопросам доступа напиши в @SchoolWidgetHelpBot.",
 status_empty_text:"У тебя пока нет активной подписки School Premium.",
 status_active_text:"💎 School Premium активен!",
 documents_text:"📚 Документы School Premium:",
@@ -259,6 +263,131 @@ async function adminInput(env,msg){
 }
 async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(amount_rub),0) s FROM premium_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ₽\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 async function adminOrders(env,chat){const q=await env.DB.prepare("SELECT plan_id,amount_rub,telegram_id,paid_at FROM premium_orders WHERE status='paid' ORDER BY paid_at DESC LIMIT 10").all();const rows=q.results||[];await send(env,chat,"🧾 Последние оплаты\n\n"+(rows.map((x,i)=>(i+1)+". "+x.plan_id+" — "+x.amount_rub+" ₽; ID "+x.telegram_id+"; "+new Date(Number(x.paid_at)*1000).toLocaleString("ru-RU")).join("\n")||"Оплат пока нет."),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
+async function showLinkedDevices(env, chatId, telegramId) {
+  const userId = String(telegramId);
+  await env.DB.prepare("DELETE FROM premium_device_actions WHERE expires_at <= ?").bind(now()).run();
+  const result = await env.DB.prepare(
+    "SELECT device_id, MAX(device_name) AS device_name, MAX(created_at) AS last_used, COUNT(*) AS session_count FROM premium_app_sessions WHERE telegram_id = ? AND expires_at > ? AND device_id IS NOT NULL AND device_id <> '' GROUP BY device_id ORDER BY last_used DESC LIMIT 20"
+  ).bind(userId, now()).all();
+  const devices = result.results || [];
+  const legacy = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM premium_app_sessions WHERE telegram_id = ? AND expires_at > ? AND (device_id IS NULL OR device_id = '')"
+  ).bind(userId, now()).first();
+  const legacyCount = Number(legacy?.count || 0);
+
+  if (!devices.length && legacyCount === 0) {
+    await send(env, chatId, "📱 У тебя пока нет активных подключённых устройств.");
+    return;
+  }
+
+  const keyboard = [];
+  for (const device of devices) {
+    const actionId = randomHex(8);
+    await env.DB.prepare(
+      "INSERT INTO premium_device_actions(action_id, telegram_id, device_id, action_type, created_at, expires_at) VALUES(?,?,?,'device',?,?)"
+    ).bind(actionId, userId, String(device.device_id), now(), now() + 600).run();
+    const cleanName = String(device.device_name || "Android-устройство")
+      .replace(/[\r\n\u0000-\u001F]/g, " ").trim().slice(0, 52) || "Android-устройство";
+    const count = Number(device.session_count || 0);
+    keyboard.push([{
+      text: "📵 " + cleanName + (count > 1 ? " · " + count + " сеанса" : ""),
+      callback_data: "device:select:" + actionId
+    }]);
+  }
+
+  if (legacyCount > 0) {
+    const actionId = randomHex(8);
+    await env.DB.prepare(
+      "INSERT INTO premium_device_actions(action_id, telegram_id, device_id, action_type, created_at, expires_at) VALUES(?,?,NULL,'legacy',?,?)"
+    ).bind(actionId, userId, now(), now() + 600).run();
+    keyboard.push([{
+      text: "📵 Старые устройства без названия · " + legacyCount,
+      callback_data: "device:select:" + actionId
+    }]);
+  }
+
+  keyboard.push([{ text: "⬅️ Главное меню", callback_data: "premium:home" }]);
+  await send(
+    env,
+    chatId,
+    "📱 Подключённые устройства\n\nВыбери устройство, которое нужно отвязать. После подтверждения вход School Widget на нём будет отключён.\n\n💎 Подписка и оплаченный срок сохранятся. Список старых сеансов может быть без названия устройства, если они были созданы до обновления.",
+    keyboard
+  );
+}
+
+async function handleDeviceCallback(env, cb, chatId, data) {
+  const match = data.match(/^device:(select|confirm|cancel):([a-f0-9]{16})$/);
+  if (!match || cb.message?.chat?.type !== "private") {
+    await send(env, chatId, "Эта кнопка недействительна. Выполни /unlink_device ещё раз.");
+    return;
+  }
+  const action = await env.DB.prepare(
+    "SELECT action_type, device_id FROM premium_device_actions WHERE action_id = ? AND telegram_id = ? AND expires_at > ?"
+  ).bind(match[2], String(cb.from.id), now()).first();
+  if (!action) {
+    await send(env, chatId, "Срок действия списка истёк. Выполни /unlink_device ещё раз.");
+    return;
+  }
+
+  if (match[1] === "cancel") {
+    await env.DB.prepare("DELETE FROM premium_device_actions WHERE action_id = ?").bind(match[2]).run();
+    await send(env, chatId, "Отмена. Устройство осталось подключённым.");
+    return;
+  }
+
+  if (match[1] === "select") {
+    let label = "старое устройство без сохранённого названия";
+    let count = 0;
+    if (action.action_type === "device" && action.device_id) {
+      const row = await env.DB.prepare(
+        "SELECT MAX(device_name) AS device_name, COUNT(*) AS session_count FROM premium_app_sessions WHERE telegram_id = ? AND device_id = ? AND expires_at > ? GROUP BY device_id"
+      ).bind(String(cb.from.id), String(action.device_id), now()).first();
+      count = Number(row?.session_count || 0);
+      label = String(row?.device_name || "Android-устройство").replace(/[\r\n\u0000-\u001F]/g, " ").trim().slice(0, 80) || "Android-устройство";
+    } else if (action.action_type === "legacy") {
+      const row = await env.DB.prepare(
+        "SELECT COUNT(*) AS session_count FROM premium_app_sessions WHERE telegram_id = ? AND expires_at > ? AND (device_id IS NULL OR device_id = '')"
+      ).bind(String(cb.from.id), now()).first();
+      count = Number(row?.session_count || 0);
+    } else {
+      await send(env, chatId, "Неизвестный тип привязки. Выполни /unlink_device ещё раз.");
+      return;
+    }
+    if (!count) {
+      await env.DB.prepare("DELETE FROM premium_device_actions WHERE action_id = ?").bind(match[2]).run();
+      await send(env, chatId, "Это устройство уже отвязано или срок его входа истёк.");
+      return;
+    }
+    await send(env, chatId,
+      "⚠️ Отвязать устройство «" + label + "»?\n\nБудут аннулированы все " + count + " сеанс(а) этого устройства. Подписка и срок Premium не изменятся.",
+      [[
+        { text: "✅ Да, отвязать", callback_data: "device:confirm:" + match[2] },
+        { text: "↩️ Отмена", callback_data: "device:cancel:" + match[2] }
+      ]]
+    );
+    return;
+  }
+
+  let deleted = 0;
+  if (action.action_type === "device" && action.device_id) {
+    const result = await env.DB.prepare(
+      "DELETE FROM premium_app_sessions WHERE telegram_id = ? AND device_id = ?"
+    ).bind(String(cb.from.id), String(action.device_id)).run();
+    deleted = Number(result.meta?.changes || 0);
+  } else if (action.action_type === "legacy") {
+    const result = await env.DB.prepare(
+      "DELETE FROM premium_app_sessions WHERE telegram_id = ? AND (device_id IS NULL OR device_id = '')"
+    ).bind(String(cb.from.id)).run();
+    deleted = Number(result.meta?.changes || 0);
+  }
+  await env.DB.prepare("DELETE FROM premium_device_actions WHERE action_id = ?").bind(match[2]).run();
+  if (deleted > 0) {
+    await send(env, chatId, "✅ Устройство отвязано. Доступ School Widget на нём завершён; подписка и оплаченный срок остались без изменений. При необходимости можно войти заново через приложение.");
+  } else {
+    await send(env, chatId, "Это устройство уже было отвязано. Другие устройства не затронуты.");
+  }
+}
+
 async function uiButton(env,key,fallback,action={}) {
   const text=(await getSetting(env,"ui_"+key+"_text"))||fallback;
   const icon=(await getSetting(env,"ui_"+key+"_icon"))||"";
@@ -466,7 +595,8 @@ async function handleUpdate(request, env) {
       }
       else if (text === "/buy" || text.startsWith("/buy@")) await plans(env, msg.chat.id);
       else if (text === "/premium" || text.startsWith("/premium@")) await status(env, msg.chat.id, msg.from.id);
-      else if (text === "/help" || text === "/paysupport" || text.startsWith("/help@") || text.startsWith("/paysupport@")) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.");
+      else if (/^\/unlink_device(?:@[A-Za-z0-9_]+)?(?:\s|$)/i.test(text)) await showLinkedDevices(env, msg.chat.id, msg.from.id);
+      else if (text === "/help" || text === "/paysupport" || text.startsWith("/help@") || text.startsWith("/paysupport@")) await send(env, msg.chat.id, "По вопросам оплаты и подписки напиши в @SchoolWidgetHelpBot.\n\nДля просмотра и отвязки устройств используй /unlink_device.");
       else if (isOwner(env, msg.from.id) && await adminInput(env, msg)) {}
       else await home(env, msg.chat.id, msg.from?.first_name);
     }
@@ -475,7 +605,9 @@ async function handleUpdate(request, env) {
       await telegram(env, "answerCallbackQuery", { callback_query_id: cb.id });
       const chatId = cb.message?.chat?.id;
       const data = String(cb.data || "");
-      if (data.startsWith("login:confirm:") || data.startsWith("login:cancel:")) {
+      if (data.startsWith("device:")) {
+        await handleDeviceCallback(env, cb, chatId, data);
+      } else if (data.startsWith("login:confirm:") || data.startsWith("login:cancel:")) {
         const parts = data.split(":");
         const action = parts[1];
         const nonce = parts.slice(2).join(":");
@@ -642,6 +774,7 @@ export default {
         { command: "start", description: "Главное меню School Premium" },
         { command: "buy", description: "Купить School Premium" },
         { command: "premium", description: "Моя подписка" },
+        { command: "unlink_device", description: "Отвязать устройство от приложения" },
         { command: "help", description: "Помощь и поддержка" }
       ] });
       return json({ ok: true, webhook: result, commands });
@@ -663,14 +796,16 @@ export default {
       const nonce=String(body.nonce||"");
       const deviceId=String(body.device_id||"");
       if (!/^[a-f0-9]{48}$/.test(nonce) || !/^[a-zA-Z0-9-]{8,80}$/.test(deviceId)) return json({ok:false,error:"Invalid login request"},400);
-      const row=await env.DB.prepare("SELECT telegram_id,device_id,status,expires_at FROM premium_login_requests WHERE nonce=?").bind(nonce).first();
+      const row=await env.DB.prepare("SELECT telegram_id,device_id,device_name,status,expires_at FROM premium_login_requests WHERE nonce=?").bind(nonce).first();
       if (row && String(row.device_id || "") !== deviceId) return json({ok:false,error:"Device mismatch"},403);
       if (!row || Number(row.expires_at)<=now()) return json({ok:false,status:"expired"},410);
       if (row.status==="cancelled") return json({ok:true,status:"cancelled"});
       if (row.status!=="confirmed" || !row.telegram_id) return json({ok:true,status:"pending"});
       const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,"0")).join("");
-      await env.DB.prepare("INSERT INTO premium_app_sessions(token_hash,telegram_id,expires_at,created_at) VALUES(?,?,?,?)").bind(digest,String(row.telegram_id),now()+90*86400,now()).run();
+      // Keep one current session per app installation and remember its friendly model name.
+      await env.DB.prepare("DELETE FROM premium_app_sessions WHERE telegram_id = ? AND device_id = ?").bind(String(row.telegram_id), deviceId).run();
+      await env.DB.prepare("INSERT INTO premium_app_sessions(token_hash,telegram_id,device_id,device_name,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(digest,String(row.telegram_id),deviceId,String(row.device_name || "Android-устройство").slice(0,80),now()+90*86400,now()).run();
       await env.DB.prepare("DELETE FROM premium_login_requests WHERE nonce=?").bind(nonce).run();
       return json({ok:true,status:"authorized",token:raw,telegram_id:String(row.telegram_id)});
     }
