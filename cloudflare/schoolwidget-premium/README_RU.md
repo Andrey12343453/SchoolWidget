@@ -8,6 +8,7 @@
 - Покупка: /buy
 - Статус: /premium
 - Помощь: /help
+- Управление устройствами: /unlink_device — список привязанных устройств, подтверждение отвязки выбранного устройства. Подписка при этом не отменяется.
 - Тарифы: 99 ₽ / 30 дней, 249 ₽ / 90 дней, 699 ₽ / 365 дней.
 - D1 хранит заказы, сроки доступа и обработанные Telegram updates.
 - Android endpoint POST /api/premium/status проверяет пользовательский токен через существующий /auth/verify.
@@ -27,7 +28,7 @@
 - TELEGRAM_WEBHOOK_SECRET (случайная строка не короче 32 символов)
 - SETUP_SECRET (отдельная случайная строка)
 
-После deploy выполни POST /setup/telegram с заголовком Authorization: Bearer <SETUP_SECRET>. Worker установит Telegram webhook на /telegram/webhook.
+После deploy выполни POST /setup/telegram с заголовком Authorization: Bearer <SETUP_SECRET>. Worker установит Telegram webhook на /telegram/webhook и обновит список команд бота. Повтори этот вызов после изменения списка команд.
 
 Проверь GET /health. Должны быть databaseConfigured=true и botConfigured=true.
 
