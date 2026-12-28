@@ -12,7 +12,8 @@ const EMOJI_PACKS = [
   // Additional animated icon and status packs discovered in public Telegram pack listings.
   "ApplicationEmoji", "emojipack_sm", "FinanceEmoji", "MajorEmojis", "RestrictedEmoji",
   "SparklesEmoji", "SignsEmoji", "OutlineEmoji", "FlameEmoji", "HeartsEmoji",
-  "BubbleEmoji", "IconicFlagsEmoji", "AdaptivePixelEmoji", "vector_icons_by_fStikBot", "adaptive_reaction_words"
+  "BubbleEmoji", "IconicFlagsEmoji", "AdaptivePixelEmoji", "vector_icons_by_fStikBot", "adaptive_reaction_words",
+  "TGPremiumIcons", "AnimatedDuolingoEmoji", "EffectEmoji"
 ];
 let emojiPackMapPromise = null;
 
@@ -40,10 +41,16 @@ function normalizeEmoji(value) {
 }
 async function getPackEmojiMap(env) {
   if (!emojiPackMapPromise) {
-    emojiPackMapPromise = Promise.all(EMOJI_PACKS.map(async name => {
-      try { return await telegram(env, "getStickerSet", { name }); }
-      catch { return null; }
-    })).then(sets => {
+    emojiPackMapPromise = (async () => {
+      const sets = [];
+      // Fetch in small batches to avoid a large Telegram API burst on a cold Worker.
+      for (let i = 0; i < EMOJI_PACKS.length; i += 5) {
+        const batch = await Promise.all(EMOJI_PACKS.slice(i, i + 5).map(async name => {
+          try { return await telegram(env, "getStickerSet", { name }); }
+          catch { return null; }
+        }));
+        sets.push(...batch);
+      }
       const map = {};
       for (const set of sets) {
         for (const sticker of (set?.stickers || [])) {
@@ -53,7 +60,7 @@ async function getPackEmojiMap(env) {
         }
       }
       return map;
-    }).catch(() => ({}));
+    })().catch(() => ({}));
   }
   return emojiPackMapPromise;
 }
