@@ -161,7 +161,10 @@ async function adminInput(env,msg){
   }
  }
  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
- await send(env,msg.chat.id,"✅ Сохранено.",[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
+ if(!k.startsWith("ui_")&&!/^(price|days)_/.test(k)&&!/_url$/.test(k)){
+  await sendConfigured(env,msg.chat.id,k);
+ }
+ await send(env,msg.chat.id,"✅ Сохранено. Предпросмотр выше; изменения уже применены.",[[{text:"📝 Сообщения",callback_data:"admin:texts"}],[{text:"🔘 Кнопки",callback_data:"admin:buttons"}],[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
  return true;
 }
 async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(amount_rub),0) s FROM premium_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ₽\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
@@ -195,7 +198,7 @@ async function plans(env,ch){
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
  const price = p => p.priceRub+" ₽";
  await send(env,ch,
-  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\nОплата в рублях появится позже. Сейчас покупка временно недоступна.",
+  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\n"+(await getSetting(env,"payment_unavailable_text")),
   [
    [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
    [await uiButton(env,"plan_quarter","3 месяца · "+price(q),{callback_data:"premium:plan:quarter"})],
@@ -321,7 +324,7 @@ async function handleUpdate(request, env) {
           [{ text: "Политика", callback_data: "admin:edit:privacy_url" }],
           [{ text: "⬅️ Назад", callback_data: "admin:home" }]
         ]);
-        else if (data === "admin:texts") await send(env,chatId,"📝 Редактор сообщений\\nВыбери сообщение:",[
+        else if (data === "admin:texts") await send(env,chatId,"📝 Редактор сообщений\nВыбери сообщение:",[
           ...MESSAGE_FIELDS.map(([key,label])=>[{text:label,callback_data:"admin:edit:"+key}]),
           [{text:"⬅️ В панель владельца",callback_data:"admin:home"}]
         ]);
