@@ -391,9 +391,9 @@ async function handleRollyPayWebhook(request, env) {
     ).bind(String(order.telegram_id), now() + Number(order.days) * 86400, now(), now(), Number(order.days) * 86400).run();
     const access = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id=?").bind(String(order.telegram_id)).first();
     await send(env, Number(order.telegram_id),
-      "🧪 Тестовая оплата School Premium подтверждена.\\n\\nТариф: " + String(order.plan_id) +
-      "\\nДоступ до: " + new Date(Number(access.expires_at) * 1000).toLocaleString("ru-RU") +
-      "\\n\\nЭто Sandbox-платёж: реальные деньги не списывались.",
+      "🧪 Тестовая оплата School Premium подтверждена.\n\nТариф: " + (PLANS[String(order.plan_id)]?.title || "School Premium") +
+      "\nДоступ до: " + new Date(Number(access.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" }) + " (МСК)." +
+      "\n\nЭто тестовый Sandbox-платёж: реальные деньги не списывались.",
       [[{ text: "💎 Моя подписка", callback_data: "premium:status" }]]);
   }
   return json({ ok: true, sandbox: true });
