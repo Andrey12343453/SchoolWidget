@@ -447,7 +447,7 @@ async function plans(env,ch){
  const m=await getPlan(env,"month"),q=await getPlan(env,"quarter"),y=await getPlan(env,"year");
  const price = p => p.priceRub+" ₽";
  await send(env,ch,
-  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\n"+(paymentMode(env) === "live" ? "💳 Доступна оплата через RollyPay." : "🧪 Сейчас работает только тестовый режим Sandbox — реальные деньги не списываются.")",
+  "💎 Тарифы School Premium\n\n"+(await getSetting(env,"plans_text"))+"\n\nВыбери срок подписки:\n1 месяц — "+price(m)+"\n3 месяца — "+price(q)+"\n12 месяцев — "+price(y)+"\n\n"+(paymentMode(env) === "live" ? "💳 Доступна оплата через RollyPay." : "🧪 Сейчас работает только тестовый режим Sandbox — реальные деньги не списываются."),
   [
    [await uiButton(env,"plan_month","1 месяц · "+price(m),{callback_data:"premium:plan:month"})],
    [await uiButton(env,"plan_quarter","3 месяца · "+price(q),{callback_data:"premium:plan:quarter"})],
