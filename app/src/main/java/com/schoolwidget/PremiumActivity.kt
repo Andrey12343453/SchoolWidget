@@ -194,7 +194,7 @@ class PremiumActivity : Activity() {
         }
 
         content.addView(text(
-            "School AI MAX не входит в Premium и продолжает работать по своим отдельным правилам. Основное расписание, звонки и базовые функции остаются бесплатными.",
+            "Основное расписание, звонки и базовые функции School Widget остаются бесплатными.",
             11f, 0xFF9EABC2.toInt()
         ).apply {
             gravity = Gravity.CENTER
