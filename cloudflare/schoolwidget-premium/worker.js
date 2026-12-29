@@ -190,6 +190,8 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_access (telegram_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_users (telegram_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, last_name TEXT, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_trials (telegram_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_promocodes (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL, max_uses INTEGER NOT NULL DEFAULT 0, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_user_promos (telegram_id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
@@ -197,6 +199,7 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_app_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, device_id TEXT, device_name TEXT, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_device_actions (action_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, device_id TEXT, action_type TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)")
   ]);
+  try { await env.DB.prepare("ALTER TABLE premium_orders ADD COLUMN promo_code TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE premium_login_requests ADD COLUMN device_id TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE premium_login_requests ADD COLUMN device_name TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE premium_app_sessions ADD COLUMN device_id TEXT").run(); } catch {}
@@ -240,7 +243,7 @@ async function revokePremiumByUsername(env, chatId, username) {
 }
 
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
-const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
+const DEFAULT_SETTINGS={trial_days:"2",price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
 welcome_text:"💎 Добро пожаловать в School Premium!",
 before_payment_text:"Перед оплатой можешь открыть документы в отдельной вкладке. Нажимая «Перейти к оплате», ты подтверждаешь согласие с условиями.",
 plans_text:"School Premium — подписка для расширенных возможностей School Widget.\n\n🐾 Premium Pets — 3D-питомцы и реакции.\n🧊 Premium Widgets — дополнительные оформления виджетов.\n🎞 Живые оформления и видеообои.\n📅 Расширенное расписание.\n🔔 Умные уведомления.\n🎨 Эксклюзивные темы.\n\nОсновные функции приложения остаются бесплатными.",
@@ -263,6 +266,8 @@ async function adminHome(env,chat){
  await send(env,chat,"⚙️ Панель владельца\\nПродажи: "+(sales==="1"?"включены":"отключены"),[
   [await uiButton(env,"admin_grant","💎 Выдать Premium",{callback_data:"admin:grant"})],
   [await uiButton(env,"admin_revoke","🔒 Снять Premium",{callback_data:"admin:revoke"})],
+  [await uiButton(env,"admin_trial","🎁 Срок пробного периода",{callback_data:"admin:trial"})],
+  [await uiButton(env,"admin_promocode","🎟️ Создать промокод",{callback_data:"admin:promocode"})],
   [await uiButton(env,"admin_texts","📝 Изменить сообщения",{callback_data:"admin:texts"})],
   [await uiButton(env,"admin_buttons","🔘 Изменить кнопки",{callback_data:"admin:buttons"})],
   [await uiButton(env,"admin_prices","💰 Цены и сроки",{callback_data:"admin:prices"})],
@@ -615,7 +620,8 @@ async function startTrial(env, chatId, telegramId) {
     return;
   }
   const started = now();
-  const expires = started + 3 * 86400;
+  const trialDays = Math.max(1,Math.min(30,Number(await getSetting(env,"trial_days"))||2));
+  const expires = started + trialDays * 86400;
   const claimed = await env.DB.prepare("INSERT OR IGNORE INTO premium_trials(telegram_id,started_at,expires_at) VALUES(?,?,?)").bind(id, started, expires).run();
   if (Number(claimed.meta?.changes || 0) !== 1) {
     await send(env, chatId, "🎁 Пробный период уже был активирован для этого аккаунта.", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})]]);
@@ -623,7 +629,7 @@ async function startTrial(env, chatId, telegramId) {
   }
   await env.DB.prepare("INSERT INTO premium_access(telegram_id,expires_at,updated_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at=MAX(premium_access.expires_at,excluded.expires_at),updated_at=excluded.updated_at").bind(id, expires, started).run();
   const until = new Date(expires * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
-  await send(env, chatId, "🎉 Пробный период School Premium активирован!\\n\\nВсе Premium-возможности доступны бесплатно в течение 3 дней.\\n\\nПодписка закончится: " + until + " (МСК).\\n\\nПосле окончания пробного периода доступ Premium отключится автоматически. Оплата не списывается.", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})],[await uiButton(env,"trial_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
+  await send(env, chatId, "🎉 Пробный период School Premium активирован!\\n\\nВсе Premium-возможности доступны бесплатно в течение "+trialDays+" дн.\\n\\nПодписка закончится: " + until + " (МСК).\\n\\nПосле окончания пробного периода доступ Premium отключится автоматически. Оплата не списывается.", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})],[await uiButton(env,"trial_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
 }
 
 async function status(env, chatId, telegramId) {
