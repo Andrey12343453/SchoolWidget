@@ -211,7 +211,7 @@ async function rememberTelegramUser(env, user) {
 async function grantPremiumByUsername(env, chatId, username, days) {
   const clean = String(username || "").replace(/^@/,"").toLowerCase();
   if (!/^[a-z0-9_]{5,32}$/.test(clean) || !Number.isSafeInteger(days) || days < 1 || days > 36500) {
-    await send(env,chatId,"Формат: /grant @username 7\\nКоличество дней — от 1 до 36500.");
+    await send(env,chatId,"Формат: /grant @username 7\nКоличество дней — от 1 до 36500.");
     return;
   }
   const user = await env.DB.prepare("SELECT telegram_id,first_name FROM premium_users WHERE username=? ORDER BY updated_at DESC LIMIT 1").bind(clean).first();
@@ -225,8 +225,8 @@ async function grantPremiumByUsername(env, chatId, username, days) {
   await env.DB.prepare("INSERT INTO premium_access(telegram_id,expires_at,updated_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at=excluded.expires_at,updated_at=excluded.updated_at")
     .bind(String(user.telegram_id),expires,now()).run();
   const date = new Date(expires*1000).toLocaleString("ru-RU",{dateStyle:"long",timeStyle:"short",timeZone:"Europe/Moscow"});
-  await send(env,chatId,"✅ Premium выдан пользователю @"+clean+" на "+days+" дн.\\nОкончание: "+date+" (МСК).");
-  try { await send(env,String(user.telegram_id),"🎁 Тебе выдали School Premium на "+days+" дн.!\\n\\nПодписка активна до "+date+" (МСК)."); } catch {}
+  await send(env,chatId,"✅ Premium выдан пользователю @"+clean+" на "+days+" дн.\nОкончание: "+date+" (МСК).");
+  try { await send(env,String(user.telegram_id),"🎁 Тебе выдали School Premium на "+days+" дн.!\n\nПодписка активна до "+date+" (МСК)."); } catch {}
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
 const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
@@ -627,9 +627,9 @@ async function handleUpdate(request, env) {
         });
         await send(env,msg.chat.id,"🔎 Проверка анимированных Premium-эмодзи\\n\\n"+rows.join("\\n")+"\\n\\nЗагружено соответствий: "+Object.keys(map).length,[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
       }
-      else if (isOwner(env,msg.from.id) && (/^\\/grant(?:@[A-Za-z0-9_]+)?\\s+/i.test(text) || /^@[A-Za-z0-9_]+\\s+\\d+$/.test(text))) {
-        const match = text.match(/^(?:\\/grant(?:@[A-Za-z0-9_]+)?\\s+)?(@[A-Za-z0-9_]+)\\s+(\\d+)$/i);
-        if (!match) await send(env,msg.chat.id,"Формат: /grant @username 7\\nНапример: /grant @student 30");
+      else if (isOwner(env,msg.from.id) && (/^\/grant(?:@[A-Za-z0-9_]+)?\\s+/i.test(text) || /^@[A-Za-z0-9_]+\\s+\\d+$/.test(text))) {
+        const match = text.match(/^(?:\/grant(?:@[A-Za-z0-9_]+)?\\s+)?(@[A-Za-z0-9_]+)\\s+(\\d+)$/i);
+        if (!match) await send(env,msg.chat.id,"Формат: /grant @username 7\nНапример: /grant @student 30");
         else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
       }
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
