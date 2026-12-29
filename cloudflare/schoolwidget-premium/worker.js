@@ -188,6 +188,7 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_orders (order_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, plan_id TEXT NOT NULL, amount_rub INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', provider_payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_premium_orders_telegram ON premium_orders(telegram_id, created_at DESC)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_access (telegram_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_users (telegram_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, last_name TEXT, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_trials (telegram_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
@@ -201,6 +202,31 @@ async function ensureSchema(env) {
   try { await env.DB.prepare("ALTER TABLE premium_app_sessions ADD COLUMN device_id TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE premium_app_sessions ADD COLUMN device_name TEXT").run(); } catch {}
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_premium_app_sessions_devices ON premium_app_sessions(telegram_id, device_id, expires_at)").run();
+}
+async function rememberTelegramUser(env, user) {
+  if (!user?.id) return;
+  await env.DB.prepare("INSERT INTO premium_users(telegram_id,username,first_name,last_name,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,updated_at=excluded.updated_at")
+    .bind(String(user.id), user.username ? String(user.username).replace(/^@/,"").toLowerCase() : null, String(user.first_name || "").slice(0,80), String(user.last_name || "").slice(0,80), now()).run();
+}
+async function grantPremiumByUsername(env, chatId, username, days) {
+  const clean = String(username || "").replace(/^@/,"").toLowerCase();
+  if (!/^[a-z0-9_]{5,32}$/.test(clean) || !Number.isSafeInteger(days) || days < 1 || days > 36500) {
+    await send(env,chatId,"Формат: /grant @username 7\\nКоличество дней — от 1 до 36500.");
+    return;
+  }
+  const user = await env.DB.prepare("SELECT telegram_id,first_name FROM premium_users WHERE username=? ORDER BY updated_at DESC LIMIT 1").bind(clean).first();
+  if (!user) {
+    await send(env,chatId,"Не нашёл @"+clean+" среди пользователей бота. Сначала этот человек должен открыть @SchoolWidgetPremiumBot и нажать Start, чтобы бот смог связать его username с Telegram ID.");
+    return;
+  }
+  const current = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id=?").bind(String(user.telegram_id)).first();
+  const base = Math.max(now(), Number(current?.expires_at || 0));
+  const expires = base + days * 86400;
+  await env.DB.prepare("INSERT INTO premium_access(telegram_id,expires_at,updated_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at=excluded.expires_at,updated_at=excluded.updated_at")
+    .bind(String(user.telegram_id),expires,now()).run();
+  const date = new Date(expires*1000).toLocaleString("ru-RU",{dateStyle:"long",timeStyle:"short",timeZone:"Europe/Moscow"});
+  await send(env,chatId,"✅ Premium выдан пользователю @"+clean+" на "+days+" дн.\\nОкончание: "+date+" (МСК).");
+  try { await send(env,String(user.telegram_id),"🎁 Тебе выдали School Premium на "+days+" дн.!\\n\\nПодписка активна до "+date+" (МСК)."); } catch {}
 }
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
 const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
@@ -591,6 +617,7 @@ async function handleUpdate(request, env) {
     if (update.message && update.message.chat?.type === "private") {
       const msg = update.message;
       const text = String(msg.text || "").trim();
+      await rememberTelegramUser(env, msg.from);
       if ((text === "/emoji" || text.startsWith("/emoji@")) && isOwner(env, msg.from.id)) {
         const map = await getPackEmojiMap(env);
         const wanted = ["💎","🐾","🧊","🎞️","📅","🔔","🎨","💳","✨","📚","✅","🔒"];
@@ -599,6 +626,11 @@ async function handleUpdate(request, env) {
           return symbol + " — " + (found ? (found.alias ? "найдено по похожему значку ✅" : "найдено ✅") : "не найдено ⚠️");
         });
         await send(env,msg.chat.id,"🔎 Проверка анимированных Premium-эмодзи\\n\\n"+rows.join("\\n")+"\\n\\nЗагружено соответствий: "+Object.keys(map).length,[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
+      }
+      else if (isOwner(env,msg.from.id) && (/^\\/grant(?:@[A-Za-z0-9_]+)?\\s+/i.test(text) || /^@[A-Za-z0-9_]+\\s+\\d+$/.test(text))) {
+        const match = text.match(/^(?:\\/grant(?:@[A-Za-z0-9_]+)?\\s+)?(@[A-Za-z0-9_]+)\\s+(\\d+)$/i);
+        if (!match) await send(env,msg.chat.id,"Формат: /grant @username 7\\nНапример: /grant @student 30");
+        else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
       }
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (text === "/auth" || text.startsWith("/auth@")) {
@@ -639,6 +671,7 @@ async function handleUpdate(request, env) {
       await telegram(env, "answerCallbackQuery", { callback_query_id: cb.id });
       const chatId = cb.message?.chat?.id;
       const data = String(cb.data || "");
+      await rememberTelegramUser(env, cb.from);
       if (data.startsWith("device:")) {
         await handleDeviceCallback(env, cb, chatId, data);
       } else if (data.startsWith("login:confirm:") || data.startsWith("login:cancel:")) {
