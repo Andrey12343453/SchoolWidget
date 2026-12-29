@@ -923,7 +923,8 @@ export default {
       const commands = await telegram(env, "setMyCommands", { commands: [
         { command: "start", description: "Главное меню School Premium" },
         { command: "buy", description: "Купить School Premium" },
-        { command: "trial", description: "Получить 3 дня Premium бесплатно" },
+        { command: "trial", description: "Пробный период Premium" },
+        { command: "promo", description: "Активировать промокод" },
         { command: "premium", description: "Моя подписка" },
         { command: "unlink_device", description: "Отвязать устройство от приложения" },
         { command: "help", description: "Помощь и поддержка" }
