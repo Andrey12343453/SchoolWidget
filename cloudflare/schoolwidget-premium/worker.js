@@ -872,11 +872,20 @@ async function handleUpdate(request, env) {
           await send(env, chatId, "Не удалось создать платёж. Проверь настройки RollyPay в Cloudflare.", [[await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
         } else {
           const orderId = "swp_" + String(cb.from.id) + "_" + now() + "_" + randomHex(6);
-          await env.DB.prepare("INSERT INTO premium_orders(order_id,telegram_id,plan_id,amount_rub,days,status,created_at) VALUES(?,?,?,?,?,'created',?)").bind(orderId, String(cb.from.id), planId, plan.priceRub, plan.days, now()).run();
+          const userPromo=await env.DB.prepare("SELECT p.code,p.discount_percent,p.max_uses,p.used_count,p.active FROM premium_user_promos u JOIN premium_promocodes p ON p.code=u.code WHERE u.telegram_id=?").bind(String(cb.from.id)).first();
+          let finalPrice=plan.priceRub, promoCode=null, promoPercent=0;
+          if(userPromo&&Number(userPromo.active)&&(Number(userPromo.max_uses)===0||Number(userPromo.used_count)<Number(userPromo.max_uses))){
+            promoCode=String(userPromo.code);promoPercent=Number(userPromo.discount_percent);
+            finalPrice=Math.max(1,Math.round(plan.priceRub*(100-promoPercent)/100));
+            const used=await env.DB.prepare("UPDATE premium_promocodes SET used_count=used_count+1 WHERE code=? AND active=1 AND (max_uses=0 OR used_count<max_uses)").bind(promoCode).run();
+            if(Number(used.meta?.changes||0)!==1){promoCode=null;promoPercent=0;finalPrice=plan.priceRub;}
+            else await env.DB.prepare("DELETE FROM premium_user_promos WHERE telegram_id=?").bind(String(cb.from.id)).run();
+          }
+          await env.DB.prepare("INSERT INTO premium_orders(order_id,telegram_id,plan_id,amount_rub,days,status,created_at,promo_code) VALUES(?,?,?,?,?,'created',?,?)").bind(orderId, String(cb.from.id), planId, finalPrice, plan.days, now(),promoCode).run();
           try {
-            const payment = await createRollyPayPayment(env, { order_id: orderId, amount_rub: plan.priceRub, plan_id: planId, plan_title: plan.title });
+            const payment = await createRollyPayPayment(env, { order_id: orderId, amount_rub: finalPrice, plan_id: planId, plan_title: plan.title });
             const live = paymentMode(env) === "live";
-            await send(env, chatId, (live ? "💳 Платёж создан." : "🧪 Тестовый платёж создан.") + "\n\nТариф: " + plan.title + "\nСумма: " + plan.priceRub + " ₽" + (live ? "\n\nПосле оплаты вернись в бот — Premium активируется после подтверждения RollyPay." : "\n\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются."),
+            await send(env, chatId, (live ? "💳 Платёж создан." : "🧪 Тестовый платёж создан.") + "\n\nТариф: " + plan.title + (promoCode ? "\nПромокод: "+promoCode+" (-"+promoPercent+"%)" : "") + "\nСумма: " + finalPrice + " ₽" + (promoCode ? " (обычная цена "+plan.priceRub+" ₽)" : "") + (live ? "\n\nПосле оплаты вернись в бот — Premium активируется после подтверждения RollyPay." : "\n\nНа странице RollyPay выбери симуляцию успешной оплаты. Реальные деньги не списываются."),
               [[{ text: live ? "💳 Открыть оплату" : "🧪 Открыть тестовую оплату", url: payment.pay_url }], [await uiButton(env,"pay_back","⬅️ К тарифам",{callback_data:"premium:buy"})]]);
           } catch (error) {
             await env.DB.prepare("UPDATE premium_orders SET status='error' WHERE order_id=? AND status='created'").bind(orderId).run();
