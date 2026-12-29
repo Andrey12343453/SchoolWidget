@@ -706,7 +706,7 @@ async function handleUpdate(request, env) {
           await send(env,msg.chat.id,"Ввод промокода отменён.",[[await uiButton(env,"promo_cancel_back","⬅️ Вернуться к тарифу",{callback_data:"premium:plan:"+pending.plan_id})]]);
           return true;
         }
-        const code = text.replace(/^\\//,"").trim().toUpperCase();
+        const code = text.trim().toUpperCase();
         if (!/^[A-Z0-9_-]{3,24}$/.test(code)) {
           await send(env,msg.chat.id,"Не подходит формат промокода. Отправь код из 3–24 символов (латинские буквы, цифры, _ или -). Или напиши /cancel.");
           return true;
