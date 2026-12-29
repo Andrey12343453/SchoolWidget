@@ -515,8 +515,10 @@ async function uiButton(env,key,fallback,action={}) {
 }
 async function uiKeyboard(env,rows){return Promise.all(rows.map(row=>Promise.all(row.map(([key,label,action])=>uiButton(env,key,label,action)))));}
 async function homeKeyboard(env) {
+ const trialDays = Math.max(1,Math.min(30,Number(await getSetting(env,"trial_days"))||2));
+ const trialWord = trialDays % 10 === 1 && trialDays % 100 !== 11 ? "день" : (trialDays % 10 >= 2 && trialDays % 10 <= 4 && (trialDays % 100 < 12 || trialDays % 100 > 14) ? "дня" : "дней");
  return uiKeyboard(env,[
-  [["home_trial","🎁 Попробовать 3 дня бесплатно",{callback_data:"premium:trial"}]],
+  [["home_trial","🎁 Попробовать "+trialDays+" "+trialWord+" бесплатно",{callback_data:"premium:trial"}]],
   [["home_buy","💎 Купить Premium",{callback_data:"premium:buy"}]],
   [["home_status","👤 Моя подписка",{callback_data:"premium:status"}]],
   [["home_about","✨ Что входит в Premium?",{callback_data:"premium:help"}]],
