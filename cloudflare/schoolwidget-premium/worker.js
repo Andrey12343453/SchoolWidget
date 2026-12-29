@@ -192,6 +192,7 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_trials (telegram_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_promocodes (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL, max_uses INTEGER NOT NULL DEFAULT 0, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_user_promos (telegram_id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_promo_sessions (telegram_id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
@@ -692,6 +693,39 @@ async function handleUpdate(request, env) {
         if (!match) await send(env,msg.chat.id,"Формат: /grant @username 7\nНапример: /grant @student 30");
         else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
       }
+      else if (await (async () => {
+        const pending = await env.DB.prepare("SELECT plan_id,created_at FROM premium_promo_sessions WHERE telegram_id=?").bind(String(msg.from.id)).first();
+        if (!pending) return false;
+        if (now() - Number(pending.created_at) > 600) {
+          await env.DB.prepare("DELETE FROM premium_promo_sessions WHERE telegram_id=?").bind(String(msg.from.id)).run();
+          await send(env,msg.chat.id,"Время ввода промокода истекло. Открой тариф ещё раз и нажми «Ввести промокод».");
+          return true;
+        }
+        if (text === "/cancel" || text === "Отмена") {
+          await env.DB.prepare("DELETE FROM premium_promo_sessions WHERE telegram_id=?").bind(String(msg.from.id)).run();
+          await send(env,msg.chat.id,"Ввод промокода отменён.",[[await uiButton(env,"promo_cancel_back","⬅️ Вернуться к тарифу",{callback_data:"premium:plan:"+pending.plan_id})]]);
+          return true;
+        }
+        const code = text.replace(/^\\//,"").trim().toUpperCase();
+        if (!/^[A-Z0-9_-]{3,24}$/.test(code)) {
+          await send(env,msg.chat.id,"Не подходит формат промокода. Отправь код из 3–24 символов (латинские буквы, цифры, _ или -). Или напиши /cancel.");
+          return true;
+        }
+        const promo = await env.DB.prepare("SELECT discount_percent,max_uses,used_count,active FROM premium_promocodes WHERE code=?").bind(code).first();
+        if (!promo || !Number(promo.active) || (Number(promo.max_uses)>0 && Number(promo.used_count)>=Number(promo.max_uses))) {
+          await send(env,msg.chat.id,"Промокод не найден, отключён или лимит активаций исчерпан. Проверь код и отправь ещё раз, либо /cancel.");
+          return true;
+        }
+        await env.DB.prepare("INSERT INTO premium_user_promos(telegram_id,code,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET code=excluded.code,created_at=excluded.created_at").bind(String(msg.from.id),code,now()).run();
+        await env.DB.prepare("DELETE FROM premium_promo_sessions WHERE telegram_id=?").bind(String(msg.from.id)).run();
+        const plan = await getPlan(env,pending.plan_id);
+        const discounted = plan ? Math.max(1,Math.round(plan.priceRub*(100-Number(promo.discount_percent))/100)) : null;
+        await send(env,msg.chat.id,"🎟️ Промокод "+code+" принят! Скидка "+Number(promo.discount_percent)+"%.\n"+(plan ? "Тариф «"+plan.title+"»: "+plan.priceRub+" ₽ → "+discounted+" ₽." : "Скидка будет учтена при оплате.")+"\n\nНажми кнопку, чтобы продолжить.",[
+          [await uiButton(env,"promo_continue","💳 Продолжить к оплате",{callback_data:"premium:plan:"+pending.plan_id})],
+          [await uiButton(env,"promo_choose_other","⬅️ Выбрать другой тариф",{callback_data:"premium:buy"})]
+        ]);
+        return true;
+      })()) { /* pending promo input handled */ }
       else if (text.startsWith("/promo ") || text.startsWith("/promo@")) {
         const code=text.replace(/^\/promo(?:@[A-Za-z0-9_]+)?\s+/i,"").trim().toUpperCase();
         if(!/^[A-Z0-9_-]{3,24}$/.test(code)) await send(env,msg.chat.id,"Формат: /promo CODE");
@@ -863,10 +897,24 @@ async function handleUpdate(request, env) {
           const paymentIntro = paymentMode(env) === "live" ? "Доступна оплата через RollyPay.\n\n" : "Сейчас доступна только тестовая оплата Sandbox. Реальные деньги не списываются.\n\n";
           await sendConfigured(env, chatId, "before_payment_text", "Выбран тариф «" + plan.title + "» — " + plan.priceRub + " ₽.\n\n" + paymentIntro, "", [
             [await uiButton(env, "pay_docs", "📚 Документы", { callback_data: "premium:documents:" + planId })],
+            [await uiButton(env, "pay_promo", "🎟️ Ввести промокод", { callback_data: "premium:promo:" + planId })],
             [await uiButton(env, "pay_checkout", paymentMode(env) === "live" ? "💳 Перейти к оплате" : "🧪 Перейти к тестовой оплате", { callback_data: "premium:pay:" + planId })],
             [await uiButton(env, "pay_back", "⬅️ К тарифам", { callback_data: "premium:buy" })]
           ]);
         }
+      } else if (data.startsWith("premium:promo:")) {
+        const planId = data.slice("premium:promo:".length);
+        const plan = await getPlan(env,planId);
+        if (plan) {
+          await env.DB.prepare("INSERT INTO premium_promo_sessions(telegram_id,plan_id,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET plan_id=excluded.plan_id,created_at=excluded.created_at").bind(String(cb.from.id),planId,now()).run();
+          await send(env,chatId,"🎟️ Ввод промокода для тарифа «"+plan.title+"».\n\nОтправь название промокода следующим сообщением. Например: SCHOOL2026\n\nЕсли передумал — напиши /cancel.",[
+            [await uiButton(env,"promo_input_cancel","✖️ Отмена",{callback_data:"premium:promo_cancel:"+planId})]
+          ]);
+        }
+      } else if (data.startsWith("premium:promo_cancel:")) {
+        const planId = data.slice("premium:promo_cancel:".length);
+        await env.DB.prepare("DELETE FROM premium_promo_sessions WHERE telegram_id=?").bind(String(cb.from.id)).run();
+        await send(env,chatId,"Ввод промокода отменён.",[[await uiButton(env,"promo_cancel_return","⬅️ Вернуться к тарифу",{callback_data:"premium:plan:"+planId})]]);
       } else if (data.startsWith("premium:pay:")) {
         const planId = data.slice("premium:pay:".length);
         const plan = await getPlan(env, planId);
