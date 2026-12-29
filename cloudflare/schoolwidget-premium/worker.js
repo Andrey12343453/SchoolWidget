@@ -304,12 +304,12 @@ async function adminInput(env,msg){
  }
  if(k==="admin_trial_days"){
   await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
-  if(!/^\\d+$/.test(v)||Number(v)<1||Number(v)>30) await send(env,msg.chat.id,"Укажи число от 1 до 30 дней.");
+  if(!/^\d+$/.test(v)||Number(v)<1||Number(v)>30) await send(env,msg.chat.id,"Укажи число от 1 до 30 дней.");
   else {await setSetting(env,"trial_days",String(Number(v)));await send(env,msg.chat.id,"✅ Пробный период теперь длится "+Number(v)+" дн.",[[{text:"⚙️ В админ-панель",callback_data:"admin:home"}]]);}
   return true;
  }
  if(k==="admin_create_promo"){
-  const m=v.match(/^([A-Za-z0-9_-]{3,24})\\s+(\\d{1,2})(?:\\s+(\\d{1,6}))?$/);
+  const m=v.match(/^([A-Za-z0-9_-]{3,24})\s+(\d{1,2})(?:\s+(\d{1,6}))?$/);
   if(!m||Number(m[2])<1||Number(m[2])>90){await send(env,msg.chat.id,"Формат: CODE 20 100\\nСкидка — 1–90%. Последнее число — лимит активаций; если не указать, без лимита.");return true;}
   const code=m[1].toUpperCase(),discount=Number(m[2]),limit=Number(m[3]||0);
   await env.DB.prepare("INSERT INTO premium_promocodes(code,discount_percent,max_uses,used_count,active,created_at) VALUES(?,?,?,0,1,?) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent,max_uses=excluded.max_uses,used_count=0,active=1,created_at=excluded.created_at").bind(code,discount,limit,now()).run();
@@ -691,7 +691,7 @@ async function handleUpdate(request, env) {
         else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
       }
       else if (text.startsWith("/promo ") || text.startsWith("/promo@")) {
-        const code=text.replace(/^\\/promo(?:@[A-Za-z0-9_]+)?\\s+/i,"").trim().toUpperCase();
+        const code=text.replace(/^\/promo(?:@[A-Za-z0-9_]+)?\s+/i,"").trim().toUpperCase();
         if(!/^[A-Z0-9_-]{3,24}$/.test(code)) await send(env,msg.chat.id,"Формат: /promo CODE");
         else {
           const promo=await env.DB.prepare("SELECT discount_percent,max_uses,used_count,active FROM premium_promocodes WHERE code=?").bind(code).first();
