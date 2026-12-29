@@ -228,6 +228,17 @@ async function grantPremiumByUsername(env, chatId, username, days) {
   await send(env,chatId,"✅ Premium выдан пользователю @"+clean+" на "+days+" дн.\nОкончание: "+date+" (МСК).");
   try { await send(env,String(user.telegram_id),"🎁 Тебе выдали School Premium на "+days+" дн.!\n\nПодписка активна до "+date+" (МСК)."); } catch {}
 }
+async function revokePremiumByUsername(env, chatId, username) {
+  const clean = String(username || "").replace(/^@/,"").toLowerCase();
+  if (!/^[a-z0-9_]{5,32}$/.test(clean)) { await send(env,chatId,"Формат: @username\\nУкажи username пользователя Telegram."); return; }
+  const user = await env.DB.prepare("SELECT telegram_id FROM premium_users WHERE username=? ORDER BY updated_at DESC LIMIT 1").bind(clean).first();
+  if (!user) { await send(env,chatId,"Не нашёл @"+clean+" среди пользователей бота. Пользователь должен хотя бы один раз открыть @SchoolWidgetPremiumBot и нажать Start."); return; }
+  const removed = await env.DB.prepare("DELETE FROM premium_access WHERE telegram_id=?").bind(String(user.telegram_id)).run();
+  if (Number(removed.meta?.changes || 0) === 0) { await send(env,chatId,"У @"+clean+" сейчас нет активной записи Premium. Ничего не изменено."); return; }
+  await send(env,chatId,"🗑️ Premium пользователя @"+clean+" снят. Доступ отключён.");
+  try { await send(env,String(user.telegram_id),"ℹ️ Доступ School Premium для твоего аккаунта был отключён владельцем бота."); } catch {}
+}
+
 function isOwner(env,id){return Boolean(env.OWNER_TELEGRAM_ID)&&String(id)===String(env.OWNER_TELEGRAM_ID);}
 const DEFAULT_SETTINGS={price_month:"99",price_quarter:"249",price_year:"699",days_month:"30",days_quarter:"90",days_year:"365",terms_url:TERMS_URL,privacy_url:PRIVACY_URL,sales_enabled:"1",
 welcome_text:"💎 Добро пожаловать в School Premium!",
@@ -247,7 +258,20 @@ const MESSAGE_FIELDS=[["welcome_text","Приветствие"],["plans_text","�
 async function getSetting(env,key){const r=await env.DB.prepare("SELECT setting_value FROM premium_settings WHERE setting_key=?").bind(key).first();return r?String(r.setting_value):DEFAULT_SETTINGS[key];}
 async function setSetting(env,key,value){await env.DB.prepare("INSERT INTO premium_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(key,String(value),now()).run();}
 async function getPlan(env,id){const p=PLANS[id];return p?{...p,priceRub:Number(await getSetting(env,"price_"+id)),days:Number(await getSetting(env,"days_"+id))}:null;}
-async function adminHome(env,chat){const sales=await getSetting(env,"sales_enabled");await send(env,chat,"⚙️ Панель владельца\\nПродажи: "+(sales==="1"?"включены":"отключены"),[[{text:"📝 Изменить сообщения",callback_data:"admin:texts"}],[{text:"🔘 Изменить кнопки",callback_data:"admin:buttons"}],[{text:"💰 Цены и сроки",callback_data:"admin:prices"}],[{text:"📚 Ссылки на документы",callback_data:"admin:docs"}],[{text:"🛍 Вкл./выкл. продажи",callback_data:"admin:sales"}],[{text:"📊 Статистика",callback_data:"admin:stats"}],[{text:"🧾 Последние оплаты",callback_data:"admin:orders"}]]);}
+async function adminHome(env,chat){
+ const sales=await getSetting(env,"sales_enabled");
+ await send(env,chat,"⚙️ Панель владельца\\nПродажи: "+(sales==="1"?"включены":"отключены"),[
+  [await uiButton(env,"admin_grant","🎁 Выдать Premium",{callback_data:"admin:grant"})],
+  [await uiButton(env,"admin_revoke","🗑️ Снять Premium",{callback_data:"admin:revoke"})],
+  [await uiButton(env,"admin_texts","📝 Изменить сообщения",{callback_data:"admin:texts"})],
+  [await uiButton(env,"admin_buttons","🔘 Изменить кнопки",{callback_data:"admin:buttons"})],
+  [await uiButton(env,"admin_prices","💰 Цены и сроки",{callback_data:"admin:prices"})],
+  [await uiButton(env,"admin_docs","📚 Ссылки на документы",{callback_data:"admin:docs"})],
+  [await uiButton(env,"admin_sales","🛍 Вкл./выкл. продажи",{callback_data:"admin:sales"})],
+  [await uiButton(env,"admin_stats","📊 Статистика",{callback_data:"admin:stats"})],
+  [await uiButton(env,"admin_orders","🧾 Последние оплаты",{callback_data:"admin:orders"})]
+ ]);
+}
 async function adminEdit(env,chat,id,key,prompt){await env.DB.prepare("INSERT INTO premium_admin_sessions(telegram_id,setting_key,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET setting_key=excluded.setting_key,created_at=excluded.created_at").bind(String(id),key,now()).run();await send(env,chat,prompt+"\n\nОтправь новое значение одним сообщением. Можно использовать переносы строк и Premium Emoji.\n/reset — вернуть исходное значение; /cancel — отмена.");}
 async function adminInput(env,msg){
  const id=String(msg.from.id),s=await env.DB.prepare("SELECT setting_key FROM premium_admin_sessions WHERE telegram_id=?").bind(id).first();
@@ -258,6 +282,19 @@ async function adminInput(env,msg){
   await env.DB.prepare("DELETE FROM premium_settings WHERE setting_key IN (?,?)").bind(k,k+"_entities").run();
   await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
   await send(env,msg.chat.id,"↩️ Возвращено исходное значение.",[[{text:"📝 Сообщения",callback_data:"admin:texts"}],[{text:"🔘 Кнопки",callback_data:"admin:buttons"}],[{text:"⚙️ Панель",callback_data:"admin:home"}]]);
+  return true;
+ }
+ if(k==="admin_grant_username"){
+  const match=v.match(/^@?([A-Za-z0-9_]{5,32})\s+(\d+)$/);
+  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+  if(!match) await send(env,msg.chat.id,"Формат: @username 7\\nНапример: @student 30");
+  else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
+  return true;
+ }
+ if(k==="admin_revoke_username"){
+  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+  if(!/^@?[A-Za-z0-9_]{5,32}$/.test(v)) await send(env,msg.chat.id,"Формат: @username");
+  else await revokePremiumByUsername(env,msg.chat.id,v);
   return true;
  }
  if(k.startsWith("ui_")&&k.endsWith("_icon")){
@@ -693,6 +730,8 @@ async function handleUpdate(request, env) {
         }
       } else if (data.startsWith("admin:") && isOwner(env, cb.from.id)) {
         if (data === "admin:home") await adminHome(env, chatId);
+        else if (data === "admin:grant") await adminEdit(env,chatId,cb.from.id,"admin_grant_username","Выдача Premium\\n\\nОтправь username и срок в днях одним сообщением. Например: @student 30");
+        else if (data === "admin:revoke") await adminEdit(env,chatId,cb.from.id,"admin_revoke_username","Снятие Premium\\n\\nОтправь username пользователя. Например: @student\\nДоступ Premium будет отключён сразу.");
         else if (data === "admin:stats") await adminStats(env, chatId);
         else if (data === "admin:orders") await adminOrders(env, chatId);
         else if (data === "admin:sales") { await setSetting(env, "sales_enabled", (await getSetting(env, "sales_enabled")) === "1" ? "0" : "1"); await adminHome(env, chatId); }
