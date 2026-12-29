@@ -261,8 +261,8 @@ async function getPlan(env,id){const p=PLANS[id];return p?{...p,priceRub:Number(
 async function adminHome(env,chat){
  const sales=await getSetting(env,"sales_enabled");
  await send(env,chat,"⚙️ Панель владельца\\nПродажи: "+(sales==="1"?"включены":"отключены"),[
-  [await uiButton(env,"admin_grant","🎁 Выдать Premium",{callback_data:"admin:grant"})],
-  [await uiButton(env,"admin_revoke","🗑️ Снять Premium",{callback_data:"admin:revoke"})],
+  [await uiButton(env,"admin_grant","💎 Выдать Premium",{callback_data:"admin:grant"})],
+  [await uiButton(env,"admin_revoke","🔒 Снять Premium",{callback_data:"admin:revoke"})],
   [await uiButton(env,"admin_texts","📝 Изменить сообщения",{callback_data:"admin:texts"})],
   [await uiButton(env,"admin_buttons","🔘 Изменить кнопки",{callback_data:"admin:buttons"})],
   [await uiButton(env,"admin_prices","💰 Цены и сроки",{callback_data:"admin:prices"})],
