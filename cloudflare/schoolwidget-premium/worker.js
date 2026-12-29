@@ -269,6 +269,7 @@ async function adminHome(env,chat){
   [await uiButton(env,"admin_revoke","🔒 Снять Premium",{callback_data:"admin:revoke"})],
   [await uiButton(env,"admin_trial","🎁 Срок пробного периода",{callback_data:"admin:trial"})],
   [await uiButton(env,"admin_promocode","🎟️ Создать промокод",{callback_data:"admin:promocode"})],
+  [await uiButton(env,"admin_promo_stats","📊 Статистика промокодов",{callback_data:"admin:promo_stats"})],
   [await uiButton(env,"admin_texts","📝 Изменить сообщения",{callback_data:"admin:texts"})],
   [await uiButton(env,"admin_buttons","🔘 Изменить кнопки",{callback_data:"admin:buttons"})],
   [await uiButton(env,"admin_prices","💰 Цены и сроки",{callback_data:"admin:prices"})],
@@ -347,7 +348,8 @@ async function adminInput(env,msg){
  await send(env,msg.chat.id,"✅ Сохранено. Предпросмотр выше; изменения уже применены.",[[{text:"📝 Сообщения",callback_data:"admin:texts"}],[{text:"🔘 Кнопки",callback_data:"admin:buttons"}],[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
  return true;
 }
-async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(amount_rub),0) s FROM premium_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();await send(env,chat,"📊 Оплат: "+Number(p?.n||0)+"\nПолучено: "+Number(p?.s||0)+" ₽\nАктивных подписок: "+Number(a?.n||0),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
+async function adminStats(env,chat){const p=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(amount_rub),0) s FROM premium_orders WHERE status='paid'").first();const a=await env.DB.prepare("SELECT COUNT(*) n FROM premium_access WHERE expires_at>?").bind(now()).first();const t=await env.DB.prepare("SELECT COUNT(*) n FROM premium_trials").first();await send(env,chat,"📊 Общая статистика\\nОплат: "+Number(p?.n||0)+"\\nПолучено: "+Number(p?.s||0)+" ₽\\nАктивных подписок: "+Number(a?.n||0)+"\\n🎁 Пробных периодов активировано: "+Number(t?.n||0),[[{text:"🎟️ Статистика промокодов",callback_data:"admin:promo_stats"}],[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
+async function adminPromoStats(env,chat){const q=await env.DB.prepare("SELECT code,discount_percent,max_uses,used_count,active FROM premium_promocodes ORDER BY created_at DESC LIMIT 50").all();const rows=q.results||[];if(!rows.length){await send(env,chat,"🎟️ Промокодов пока нет.",[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);return;}const lines=rows.map((p,i)=>{const max=Number(p.max_uses),used=Number(p.used_count),remaining=max===0?"Без лимита":String(Math.max(0,max-used));return (i+1)+". "+p.code+" — скидка "+Number(p.discount_percent)+"%\\n   Активировано: "+used+"\\n   Осталось активаций: "+remaining+"\\n   Статус: "+(!Number(p.active)?"выключен":(max>0&&used>=max?"лимит исчерпан":"активен"));});await send(env,chat,"🎟️ Статистика промокодов\\n\\n"+lines.join("\\n\\n"),[[{text:"🔄 Обновить",callback_data:"admin:promo_stats"}],[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 async function adminOrders(env,chat){const q=await env.DB.prepare("SELECT plan_id,amount_rub,telegram_id,paid_at FROM premium_orders WHERE status='paid' ORDER BY paid_at DESC LIMIT 10").all();const rows=q.results||[];await send(env,chat,"🧾 Последние оплаты\n\n"+(rows.map((x,i)=>(i+1)+". "+x.plan_id+" — "+x.amount_rub+" ₽; ID "+x.telegram_id+"; "+new Date(Number(x.paid_at)*1000).toLocaleString("ru-RU")).join("\n")||"Оплат пока нет."),[[{text:"⬅️ Панель",callback_data:"admin:home"}]]);}
 async function showLinkedDevices(env, chatId, telegramId) {
   const userId = String(telegramId);
@@ -801,6 +803,7 @@ async function handleUpdate(request, env) {
         else if (data === "admin:trial") await adminEdit(env,chatId,cb.from.id,"admin_trial_days","Сколько дней длится пробный период? Введи число от 1 до 30. Сейчас: "+(await getSetting(env,"trial_days"))+" дн.");
         else if (data === "admin:promocode") await adminEdit(env,chatId,cb.from.id,"admin_create_promo","Создание промокода\\n\\nФормат: CODE 20 100\\n20 — скидка в процентах, 100 — максимум активаций. Последний параметр можно не указывать.");
         else if (data === "admin:stats") await adminStats(env, chatId);
+        else if (data === "admin:promo_stats") await adminPromoStats(env, chatId);
         else if (data === "admin:orders") await adminOrders(env, chatId);
         else if (data === "admin:sales") { await setSetting(env, "sales_enabled", (await getSetting(env, "sales_enabled")) === "1" ? "0" : "1"); await adminHome(env, chatId); }
         else if (data === "admin:prices" || data === "admin:days") {
