@@ -627,8 +627,8 @@ async function handleUpdate(request, env) {
         });
         await send(env,msg.chat.id,"🔎 Проверка анимированных Premium-эмодзи\\n\\n"+rows.join("\\n")+"\\n\\nЗагружено соответствий: "+Object.keys(map).length,[[{text:"⚙️ Панель владельца",callback_data:"admin:home"}]]);
       }
-      else if (isOwner(env,msg.from.id) && (/^\/grant(?:@[A-Za-z0-9_]+)?\\s+/i.test(text) || /^@[A-Za-z0-9_]+\\s+\\d+$/.test(text))) {
-        const match = text.match(/^(?:\/grant(?:@[A-Za-z0-9_]+)?\\s+)?(@[A-Za-z0-9_]+)\\s+(\\d+)$/i);
+      else if (isOwner(env,msg.from.id) && (/^\/grant(?:@[A-Za-z0-9_]+)?\s+/i.test(text) || /^@[A-Za-z0-9_]+\s+\d+$/.test(text))) {
+        const match = text.match(/^(?:\/grant(?:@[A-Za-z0-9_]+)?\s+)?(@[A-Za-z0-9_]+)\s+(\d+)$/i);
         if (!match) await send(env,msg.chat.id,"Формат: /grant @username 7\nНапример: /grant @student 30");
         else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
       }
