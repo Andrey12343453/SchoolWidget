@@ -302,6 +302,21 @@ async function adminInput(env,msg){
   else await revokePremiumByUsername(env,msg.chat.id,v);
   return true;
  }
+ if(k==="admin_trial_days"){
+  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+  if(!/^\\d+$/.test(v)||Number(v)<1||Number(v)>30) await send(env,msg.chat.id,"Укажи число от 1 до 30 дней.");
+  else {await setSetting(env,"trial_days",String(Number(v)));await send(env,msg.chat.id,"✅ Пробный период теперь длится "+Number(v)+" дн.",[[{text:"⚙️ В админ-панель",callback_data:"admin:home"}]]);}
+  return true;
+ }
+ if(k==="admin_create_promo"){
+  const m=v.match(/^([A-Za-z0-9_-]{3,24})\\s+(\\d{1,2})(?:\\s+(\\d{1,6}))?$/);
+  if(!m||Number(m[2])<1||Number(m[2])>90){await send(env,msg.chat.id,"Формат: CODE 20 100\\nСкидка — 1–90%. Последнее число — лимит активаций; если не указать, без лимита.");return true;}
+  const code=m[1].toUpperCase(),discount=Number(m[2]),limit=Number(m[3]||0);
+  await env.DB.prepare("INSERT INTO premium_promocodes(code,discount_percent,max_uses,used_count,active,created_at) VALUES(?,?,?,0,1,?) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent,max_uses=excluded.max_uses,used_count=0,active=1,created_at=excluded.created_at").bind(code,discount,limit,now()).run();
+  await env.DB.prepare("DELETE FROM premium_admin_sessions WHERE telegram_id=?").bind(id).run();
+  await send(env,msg.chat.id,"✅ Промокод "+code+" создан. Скидка: "+discount+"%. "+(limit?"Лимит: "+limit+" активаций.":"Без лимита активаций."),[[{text:"⚙️ В админ-панель",callback_data:"admin:home"}]]);
+  return true;
+ }
  if(k.startsWith("ui_")&&k.endsWith("_icon")){
   if(v==="/clear")await setSetting(env,k,"none");
   else{
@@ -675,6 +690,15 @@ async function handleUpdate(request, env) {
         if (!match) await send(env,msg.chat.id,"Формат: /grant @username 7\nНапример: /grant @student 30");
         else await grantPremiumByUsername(env,msg.chat.id,match[1],Number(match[2]));
       }
+      else if (text.startsWith("/promo ") || text.startsWith("/promo@")) {
+        const code=text.replace(/^\\/promo(?:@[A-Za-z0-9_]+)?\\s+/i,"").trim().toUpperCase();
+        if(!/^[A-Z0-9_-]{3,24}$/.test(code)) await send(env,msg.chat.id,"Формат: /promo CODE");
+        else {
+          const promo=await env.DB.prepare("SELECT discount_percent,max_uses,used_count,active FROM premium_promocodes WHERE code=?").bind(code).first();
+          if(!promo||!Number(promo.active)||(Number(promo.max_uses)>0&&Number(promo.used_count)>=Number(promo.max_uses))) await send(env,msg.chat.id,"Промокод не найден, отключён или лимит активаций исчерпан.");
+          else {await env.DB.prepare("INSERT INTO premium_user_promos(telegram_id,code,created_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET code=excluded.code,created_at=excluded.created_at").bind(String(msg.from.id),code,now()).run();await send(env,msg.chat.id,"🎟️ Промокод "+code+" применён! Скидка "+Number(promo.discount_percent)+"% будет учтена при следующей покупке.",[[await uiButton(env,"promo_buy","💎 Выбрать тариф",{callback_data:"premium:buy"})]]);}
+        }
+      }
       else if ((text === "/admin" || text.startsWith("/admin@")) && isOwner(env, msg.from.id)) await adminHome(env, msg.chat.id);
       else if (text === "/auth" || text.startsWith("/auth@")) {
         await send(env, msg.chat.id, "Команда /auth больше не нужна.\n\nОткрой School Widget → School Premium → «Войти через Telegram». В боте нажми Start, затем подтверди вход кнопкой «Войти». Приложение подключится автоматически.");
@@ -738,6 +762,8 @@ async function handleUpdate(request, env) {
         if (data === "admin:home") await adminHome(env, chatId);
         else if (data === "admin:grant") await adminEdit(env,chatId,cb.from.id,"admin_grant_username","Выдача Premium\\n\\nОтправь username и срок в днях одним сообщением. Например: @student 30");
         else if (data === "admin:revoke") await adminEdit(env,chatId,cb.from.id,"admin_revoke_username","Снятие Premium\\n\\nОтправь username пользователя. Например: @student\\nДоступ Premium будет отключён сразу.");
+        else if (data === "admin:trial") await adminEdit(env,chatId,cb.from.id,"admin_trial_days","Сколько дней длится пробный период? Введи число от 1 до 30. Сейчас: "+(await getSetting(env,"trial_days"))+" дн.");
+        else if (data === "admin:promocode") await adminEdit(env,chatId,cb.from.id,"admin_create_promo","Создание промокода\\n\\nФормат: CODE 20 100\\n20 — скидка в процентах, 100 — максимум активаций. Последний параметр можно не указывать.");
         else if (data === "admin:stats") await adminStats(env, chatId);
         else if (data === "admin:orders") await adminOrders(env, chatId);
         else if (data === "admin:sales") { await setSetting(env, "sales_enabled", (await getSetting(env, "sales_enabled")) === "1" ? "0" : "1"); await adminHome(env, chatId); }
