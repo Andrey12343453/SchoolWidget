@@ -188,6 +188,7 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_orders (order_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, plan_id TEXT NOT NULL, amount_rub INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', provider_payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_premium_orders_telegram ON premium_orders(telegram_id, created_at DESC)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_access (telegram_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_trials (telegram_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_webhook_events (event_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_admin_sessions (telegram_id TEXT PRIMARY KEY, setting_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
@@ -432,6 +433,7 @@ async function uiButton(env,key,fallback,action={}) {
 async function uiKeyboard(env,rows){return Promise.all(rows.map(row=>Promise.all(row.map(([key,label,action])=>uiButton(env,key,label,action)))));}
 async function homeKeyboard(env) {
  return uiKeyboard(env,[
+  [["home_trial","🎁 Попробовать 3 дня бесплатно",{callback_data:"premium:trial"}]],
   [["home_buy","💎 Купить Premium",{callback_data:"premium:buy"}]],
   [["home_status","👤 Моя подписка",{callback_data:"premium:status"}]],
   [["home_about","✨ Что входит в Premium?",{callback_data:"premium:help"}]],
@@ -536,6 +538,31 @@ async function handleRollyPayWebhook(request, env) {
   return json({ ok: true, sandbox: mode === "sandbox" });
 }
 
+async function startTrial(env, chatId, telegramId) {
+  const id = String(telegramId);
+  const existingTrial = await env.DB.prepare("SELECT expires_at FROM premium_trials WHERE telegram_id = ?").bind(id).first();
+  if (existingTrial) {
+    const until = new Date(Number(existingTrial.expires_at) * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
+    await send(env, chatId, "🎁 Пробный период уже использован.\\n\\nОн был доступен один раз для каждого Telegram-аккаунта.\\nОкончание пробного периода: " + until + " (МСК).", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})],[await uiButton(env,"trial_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
+    return;
+  }
+  const access = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(id).first();
+  if (access && Number(access.expires_at) > now()) {
+    await send(env, chatId, "💎 У тебя уже активен School Premium. Пробный период можно запустить после окончания текущей подписки, если раньше он не использовался.", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})],[await uiButton(env,"trial_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
+    return;
+  }
+  const started = now();
+  const expires = started + 3 * 86400;
+  const claimed = await env.DB.prepare("INSERT OR IGNORE INTO premium_trials(telegram_id,started_at,expires_at) VALUES(?,?,?)").bind(id, started, expires).run();
+  if (Number(claimed.meta?.changes || 0) !== 1) {
+    await send(env, chatId, "🎁 Пробный период уже был активирован для этого аккаунта.", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})]]);
+    return;
+  }
+  await env.DB.prepare("INSERT INTO premium_access(telegram_id,expires_at,updated_at) VALUES(?,?,?) ON CONFLICT(telegram_id) DO UPDATE SET expires_at=MAX(premium_access.expires_at,excluded.expires_at),updated_at=excluded.updated_at").bind(id, expires, started).run();
+  const until = new Date(expires * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" });
+  await send(env, chatId, "🎉 Пробный период School Premium активирован!\\n\\nВсе Premium-возможности доступны бесплатно в течение 3 дней.\\n\\nПодписка закончится: " + until + " (МСК).\\n\\nПосле окончания пробного периода доступ Premium отключится автоматически. Оплата не списывается.", [[await uiButton(env,"trial_status","👤 Моя подписка",{callback_data:"premium:status"})],[await uiButton(env,"trial_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
+}
+
 async function status(env, chatId, telegramId) {
   const row = await env.DB.prepare("SELECT expires_at FROM premium_access WHERE telegram_id = ?").bind(String(telegramId)).first();
   if (!row || Number(row.expires_at) <= now()) {
@@ -599,6 +626,7 @@ async function handleUpdate(request, env) {
           }
         } else await home(env, msg.chat.id);
       }
+      else if (text === "/trial" || text.startsWith("/trial@")) await startTrial(env, msg.chat.id, msg.from.id);
       else if (text === "/buy" || text.startsWith("/buy@")) await plans(env, msg.chat.id);
       else if (text === "/premium" || text.startsWith("/premium@")) await status(env, msg.chat.id, msg.from.id);
       else if (/^\/unlink_device(?:@[A-Za-z0-9_]+)?(?:\s|$)/i.test(text)) await showLinkedDevices(env, msg.chat.id, msg.from.id);
@@ -713,6 +741,7 @@ async function handleUpdate(request, env) {
           if (prompts[key]) await adminEdit(env, chatId, cb.from.id, key, prompts[key]);
         }
       } else if (data === "premium:home") await home(env, chatId);
+      else if (data === "premium:trial") await startTrial(env, chatId, cb.from.id);
       else if (data === "premium:buy") await plans(env, chatId);
       else if (data === "premium:status") await status(env, chatId, cb.from.id);
       else if (data === "premium:help") await sendConfigured(env,chatId,"help_text","","",[[await uiButton(env,"help_plans","💎 Посмотреть тарифы",{callback_data:"premium:buy"})],[await uiButton(env,"help_home","⬅️ Главное меню",{callback_data:"premium:home"})]]);
@@ -781,6 +810,7 @@ export default {
       const commands = await telegram(env, "setMyCommands", { commands: [
         { command: "start", description: "Главное меню School Premium" },
         { command: "buy", description: "Купить School Premium" },
+        { command: "trial", description: "Получить 3 дня Premium бесплатно" },
         { command: "premium", description: "Моя подписка" },
         { command: "unlink_device", description: "Отвязать устройство от приложения" },
         { command: "help", description: "Помощь и поддержка" }
