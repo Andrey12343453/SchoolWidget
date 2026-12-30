@@ -60,8 +60,9 @@ function getLessons(day) {
 }
 function getState(now) {
   const day = now.getDay();
+  const scheduleDay = day === 0 ? 7 : day;
   const current = now.getHours() * 60 + now.getMinutes();
-  const lessons = getLessons(day);
+  const lessons = getLessons(scheduleDay);
   const active = lessons.find(x => minutes(x.start) !== null && minutes(x.end) !== null &&
     current >= minutes(x.start) && current < minutes(x.end));
   const next = lessons.find(x => minutes(x.start) !== null && minutes(x.start) > current);
